@@ -69,7 +69,7 @@ export function QrCodeModal({
             <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
               {mode === 'all'
                 ? `باركود جميع القاعات (${items.length})`
-                : `باركود ${items[0].name}${items[0].room.trim() ? ` — ${items[0].room.trim()}` : ''}`}
+                : `باركود ${items[0].name}${(items[0].room ?? '').trim() ? ` — ${(items[0].room ?? '').trim()}` : ''}`}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               امسح الباركود بكاميرا الجوال لفتح شاشة المعلم مشرف اللجنة مباشرة
@@ -116,10 +116,10 @@ export function QrCodeModal({
                   </p>
                   <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1 print:text-black">
                     {committee.name}
-                    {committee.room.trim() ? ` · ${committee.room.trim()}` : ''}
+                    {(committee.room ?? '').trim() ? ` · ${(committee.room ?? '').trim()}` : ''}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 print:text-slate-700">
-                    {[committee.floor.trim(), committee.proctorName, committee.subject]
+                    {[(committee.floor ?? '').trim(), committee.proctorName, committee.subject]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>

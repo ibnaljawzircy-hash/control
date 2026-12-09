@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
-import { auth, db } from '../firebase';
+import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type WriteBatch,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AttendanceStatus,
   Committee,
@@ -13,7 +27,6 @@ import {
   PaperTrackingRecord,
   RequestStatus,
   RequestType,
-  ServerEvent,
   StudentRecord,
   TeacherRecord,
 } from '../types/control';
@@ -23,6 +36,16 @@ import {
   DistributableStudentInput,
 } from '../utils/distribution';
 import { playAlertTone } from '../utils/sound';
+import {
+  createDefaultLocalState,
+  loadLocalState,
+  localAutoDistributeCommittees,
+  localImportCommitteesStudents,
+  localImportTeachers,
+  saveLocalState,
+} from '../utils/localControlStore';
+
+export const SHARED_WORKSPACE_ID = 'school-main';
 
 export type PaperTrackingPatchInput = Partial<Omit<PaperTrackingRecord, 'key' | 'updatedAt'>> & {
   dayId: string;
@@ -52,192 +75,306 @@ export interface CommitteeInput {
   studentCount: number;
 }
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-    ...init,
-  });
-  const text = await res.text();
-  let data: unknown = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = null;
+// ==================== SANITIZATION & BLUEPRINT HELPERS ====================
+
+function makeValidId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12)
+      : Math.random().toString(36).replace(/[^a-zA-Z0-9]/g, '').slice(0, 10);
+  const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'doc';
+  return `${safePrefix}-${rand}`.slice(0, 120);
+}
+
+function sanitizeDocId(raw: string, fallbackPrefix = 'id', maxLen = 128): string {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : makeValidId(fallbackPrefix);
+}
+
+function toTrackingDocId(key: string): string {
+  return sanitizeDocId(key.replace(/::/g, '__'), 'pt', 120);
+}
+
+function clampString(val: unknown, maxLen: number): string {
+  return String(val ?? '').trim().slice(0, maxLen);
+}
+
+function clampOptionalString(val: unknown, maxLen: number): string | undefined {
+  if (val === undefined || val === null) return undefined;
+  const s = String(val).trim().slice(0, maxLen);
+  return s.length > 0 ? s : undefined;
+}
+
+function clampNullableString(val: unknown, maxLen: number): string | null {
+  if (val === undefined || val === null) return null;
+  const s = String(val).trim().slice(0, maxLen);
+  return s.length > 0 ? s : null;
+}
+
+function stripUndefinedDeep<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
     }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
   }
-  if (!res.ok) {
-    const errMsg =
-      data && typeof data === 'object' && 'error' in data && typeof (data as { error?: unknown }).error === 'string'
-        ? (data as { error: string }).error
-        : `تعذر إتمام الطلب (${res.status})`;
-    throw new Error(errMsg);
-  }
-  return data as T;
+  return value;
 }
 
-function upsertById<T extends { id: string }>(list: T[], item: T, prepend = false): T[] {
-  const idx = list.findIndex((x) => x.id === item.id);
-  if (idx === -1) return prepend ? [item, ...list] : [...list, item];
-  const copy = [...list];
-  copy[idx] = item;
-  return copy;
+function sanitizeStudentsList(students: StudentRecord[]): StudentRecord[] {
+  return (students ?? []).slice(0, 200).map((s, idx) =>
+    stripUndefinedDeep({
+      id: sanitizeDocId(s.id || `stu-${idx + 1}`, 'stu', 64),
+      seatNumber: clampString(s.seatNumber || String(idx + 1).padStart(2, '0'), 32),
+      name: clampString(s.name || 'طالب', 120),
+      nationalId: clampOptionalString(s.nationalId, 32),
+      grade: clampOptionalString(s.grade, 64),
+      section: clampOptionalString(s.section, 32),
+      guardianPhone: clampOptionalString(s.guardianPhone, 32),
+      status: s.status || AttendanceStatus.UNMARKED,
+      updatedAt: clampOptionalString(s.updatedAt, 64),
+    })
+  );
 }
 
-async function tryOneTimeCloudCarryover(): Promise<ControlRoomState | null> {
-  try {
-    const status = await apiJson<{ migrated?: boolean }>('/api/state/migration-status');
-    if (status.migrated) return null;
+function buildCommitteeCreateDoc(
+  uid: string,
+  committee: Committee
+): Record<string, unknown> {
+  const students = sanitizeStudentsList(committee.students);
+  const num = Math.max(1, Math.min(999, Math.floor(committee.number || 1)));
+  return stripUndefinedDeep({
+    id: committee.id,
+    ownerId: uid,
+    workspaceId: SHARED_WORKSPACE_ID,
+    number: num,
+    name: clampString(committee.name || `لجنة ${num}`, 100) || `لجنة ${num}`,
+    room: clampString(committee.room ?? '', 100),
+    floor: clampString(committee.floor ?? '', 80),
+    proctorName: clampString(committee.proctorName ?? 'مشرف اللجنة', 120),
+    subject: clampString(committee.subject ?? 'الاختبار العام', 120),
+    stageId: sanitizeDocId(committee.stageId || 'stage-elementary', 'stage', 64),
+    studentCount: Math.max(0, Math.min(200, students.length > 0 ? students.length : Math.floor(committee.studentCount || 0))),
+    students,
+    attendanceSubmittedAt: clampNullableString(committee.attendanceSubmittedAt, 64),
+    papersReceivedAt: clampNullableString(committee.papersReceivedAt, 64),
+    papersReturnedAt: clampNullableString(committee.papersReturnedAt, 64),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
 
-    const cachedUid = await new Promise<string | null>((resolve) => {
-      let settled = false;
-      const timer = window.setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          resolve(null);
-        }
-      }, 2500);
-      const unsub = onAuthStateChanged(auth, (u) => {
-        if (!settled) {
-          settled = true;
-          window.clearTimeout(timer);
-          unsub();
-          resolve(u?.uid ?? null);
-        }
-      });
-    });
+function buildCommitteeReplacePatch(committee: Committee): Record<string, unknown> {
+  const students = sanitizeStudentsList(committee.students);
+  const num = Math.max(1, Math.min(999, Math.floor(committee.number || 1)));
+  return stripUndefinedDeep({
+    number: num,
+    name: clampString(committee.name || `لجنة ${num}`, 100) || `لجنة ${num}`,
+    room: clampString(committee.room ?? '', 100),
+    floor: clampString(committee.floor ?? '', 80),
+    proctorName: clampString(committee.proctorName ?? 'مشرف اللجنة', 120),
+    subject: clampString(committee.subject ?? 'الاختبار العام', 120),
+    stageId: sanitizeDocId(committee.stageId || 'stage-elementary', 'stage', 64),
+    studentCount: Math.max(0, Math.min(200, students.length > 0 ? students.length : Math.floor(committee.studentCount || 0))),
+    students,
+    attendanceSubmittedAt: clampNullableString(committee.attendanceSubmittedAt, 64),
+    papersReceivedAt: clampNullableString(committee.papersReceivedAt, 64),
+    papersReturnedAt: clampNullableString(committee.papersReturnedAt, 64),
+    updatedAt: serverTimestamp(),
+  });
+}
 
-    if (!cachedUid) return null;
-
-    const workspaceId = `ws-${cachedUid}`;
-    const wsSnap = await getDoc(doc(db, 'workspaces', workspaceId));
-    if (!wsSnap.exists()) return null;
-
-    const wsData = wsSnap.data();
-    const [comSnap, tchSnap, reqSnap, ptSnap] = await Promise.all([
-      getDocs(query(collection(db, 'workspaces', workspaceId, 'committees'), limit(100))),
-      getDocs(query(collection(db, 'workspaces', workspaceId, 'teachers'), limit(200))),
-      getDocs(query(collection(db, 'workspaces', workspaceId, 'requests'), limit(300))),
-      getDocs(query(collection(db, 'workspaces', workspaceId, 'paperTracking'), limit(400))),
-    ]);
-
-    const committees: Committee[] = comSnap.docs
-      .map((d) => {
-        const raw = d.data();
-        const students: StudentRecord[] = Array.isArray(raw.students)
-          ? raw.students.map((s: Record<string, unknown>, idx: number) => ({
-              id: String(s.id ?? `${d.id}-stu-${idx + 1}`),
-              seatNumber: String(s.seatNumber ?? String(idx + 1).padStart(2, '0')),
-              name: String(s.name ?? ''),
-              nationalId: s.nationalId ? String(s.nationalId) : undefined,
-              grade: s.grade ? String(s.grade) : undefined,
-              section: s.section ? String(s.section) : undefined,
-              guardianPhone: s.guardianPhone ? String(s.guardianPhone) : undefined,
-              status: (s.status as AttendanceStatus) || AttendanceStatus.UNMARKED,
-              updatedAt: s.updatedAt ? String(s.updatedAt) : undefined,
-            }))
-          : [];
+function mapCommitteeSnapshot(docId: string, raw: Record<string, unknown>): Committee {
+  const students: StudentRecord[] = Array.isArray(raw.students)
+    ? raw.students.map((item: unknown, idx: number) => {
+        const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
         return {
-          id: String(raw.id ?? d.id),
-          number: Number(raw.number ?? 1),
-          name: String(raw.name ?? `لجنة ${raw.number ?? 1}`),
-          room: String(raw.room ?? ''),
-          floor: String(raw.floor ?? ''),
-          proctorName: String(raw.proctorName ?? 'مشرف اللجنة'),
-          subject: String(raw.subject ?? 'الاختبار العام'),
-          stageId: String(raw.stageId ?? 'stage-elementary'),
-          studentCount: students.length > 0 ? students.length : Number(raw.studentCount ?? 0),
-          students,
-          attendanceSubmittedAt: raw.attendanceSubmittedAt ? String(raw.attendanceSubmittedAt) : undefined,
-          papersReceivedAt: raw.papersReceivedAt ? String(raw.papersReceivedAt) : null,
-          papersReturnedAt: raw.papersReturnedAt ? String(raw.papersReturnedAt) : null,
+          id: String(s.id ?? `${docId}-stu-${idx + 1}`),
+          seatNumber: String(s.seatNumber ?? String(idx + 1).padStart(2, '0')),
+          name: String(s.name ?? ''),
+          nationalId: s.nationalId ? String(s.nationalId) : undefined,
+          grade: s.grade ? String(s.grade) : undefined,
+          section: s.section ? String(s.section) : undefined,
+          guardianPhone: s.guardianPhone ? String(s.guardianPhone) : undefined,
+          status: (s.status as AttendanceStatus) || AttendanceStatus.UNMARKED,
+          updatedAt: s.updatedAt ? String(s.updatedAt) : undefined,
         };
       })
-      .sort((a, b) => a.number - b.number);
+    : [];
 
-    const teachers: TeacherRecord[] = tchSnap.docs.map((d) => {
-      const raw = d.data();
-      return {
-        id: String(raw.id ?? d.id),
-        name: String(raw.name ?? ''),
-        specialty: raw.specialty ? String(raw.specialty) : undefined,
-        phone: raw.phone ? String(raw.phone) : undefined,
-        teachingClasses: raw.teachingClasses ? String(raw.teachingClasses) : undefined,
-        assignedCommitteeId: raw.assignedCommitteeId ? String(raw.assignedCommitteeId) : undefined,
-      };
-    });
+  return {
+    id: String(raw.id ?? docId),
+    number: Number(raw.number ?? 1),
+    name: String(raw.name ?? `لجنة ${raw.number ?? 1}`),
+    room: typeof raw.room === 'string' ? raw.room : '',
+    floor: typeof raw.floor === 'string' ? raw.floor : '',
+    proctorName: String(raw.proctorName ?? 'مشرف اللجنة'),
+    subject: String(raw.subject ?? 'الاختبار العام'),
+    stageId: String(raw.stageId ?? 'stage-elementary'),
+    studentCount: students.length > 0 ? students.length : Number(raw.studentCount ?? 0),
+    students,
+    attendanceSubmittedAt: raw.attendanceSubmittedAt ? String(raw.attendanceSubmittedAt) : undefined,
+    papersReceivedAt: raw.papersReceivedAt ? String(raw.papersReceivedAt) : null,
+    papersReturnedAt: raw.papersReturnedAt ? String(raw.papersReturnedAt) : null,
+  };
+}
 
-    const requests: CommitteeRequest[] = reqSnap.docs.map((d) => {
-      const raw = d.data();
-      return {
-        id: String(raw.id ?? d.id),
-        committeeId: String(raw.committeeId ?? ''),
-        type: raw.type as RequestType,
-        status: raw.status as RequestStatus,
-        studentName: raw.studentName ? String(raw.studentName) : undefined,
-        seatNumber: raw.seatNumber ? String(raw.seatNumber) : undefined,
-        guardianPhone: raw.guardianPhone ? String(raw.guardianPhone) : undefined,
-        items: Array.isArray(raw.items) ? raw.items.map(String) : undefined,
-        notes: raw.notes ? String(raw.notes) : undefined,
-        createdAt: String(raw.createdAtIso ?? new Date().toISOString()),
-        acknowledgedAt: raw.acknowledgedAt ? String(raw.acknowledgedAt) : undefined,
-        resolvedAt: raw.resolvedAt ? String(raw.resolvedAt) : undefined,
-        handledBy: raw.handledBy ? String(raw.handledBy) : undefined,
-      };
-    });
+function mapRequestSnapshot(docId: string, raw: Record<string, unknown>): CommitteeRequest {
+  return {
+    id: String(raw.id ?? docId),
+    committeeId: String(raw.committeeId ?? ''),
+    type: raw.type as RequestType,
+    status: raw.status as RequestStatus,
+    studentName: raw.studentName ? String(raw.studentName) : undefined,
+    seatNumber: raw.seatNumber ? String(raw.seatNumber) : undefined,
+    guardianPhone: raw.guardianPhone ? String(raw.guardianPhone) : undefined,
+    items: Array.isArray(raw.items) ? raw.items.map(String) : undefined,
+    notes: raw.notes ? String(raw.notes) : undefined,
+    createdAt: String(raw.createdAtIso ?? new Date().toISOString()),
+    acknowledgedAt: raw.acknowledgedAt ? String(raw.acknowledgedAt) : undefined,
+    resolvedAt: raw.resolvedAt ? String(raw.resolvedAt) : undefined,
+    handledBy: raw.handledBy ? String(raw.handledBy) : undefined,
+  };
+}
 
-    const paperTracking: PaperTrackingMap = {};
-    for (const d of ptSnap.docs) {
-      const raw = d.data();
-      const key = String(raw.key ?? '');
-      if (!key) continue;
-      paperTracking[key] = {
-        key,
-        dayId: String(raw.dayId ?? ''),
-        periodNumber: Number(raw.periodNumber) === 2 ? 2 : 1,
-        stageId: String(raw.stageId ?? ''),
-        classId: String(raw.classId ?? ''),
-        teacherName: raw.teacherName ? String(raw.teacherName) : undefined,
-        questionsCopiedAt: raw.questionsCopiedAt ? String(raw.questionsCopiedAt) : null,
-        receivedFromProctorsAt: raw.receivedFromProctorsAt ? String(raw.receivedFromProctorsAt) : null,
-        essayGradedAt: raw.essayGradedAt ? String(raw.essayGradedAt) : null,
-        autoGradedAt: raw.autoGradedAt ? String(raw.autoGradedAt) : null,
-        recordedAt: raw.recordedAt ? String(raw.recordedAt) : null,
-        auditedAt: raw.auditedAt ? String(raw.auditedAt) : null,
-        printedAt: raw.printedAt ? String(raw.printedAt) : null,
-        matchedAt: raw.matchedAt ? String(raw.matchedAt) : null,
-        answerSheetsReceivedAt: raw.answerSheetsReceivedAt ? String(raw.answerSheetsReceivedAt) : null,
-        archivedAt: raw.archivedAt ? String(raw.archivedAt) : null,
-        notes: raw.notes ? String(raw.notes) : undefined,
-        updatedAt: raw.updatedAtIso ? String(raw.updatedAtIso) : undefined,
-      };
+function mapTeacherSnapshot(docId: string, raw: Record<string, unknown>): TeacherRecord {
+  return {
+    id: String(raw.id ?? docId),
+    name: String(raw.name ?? ''),
+    specialty: raw.specialty ? String(raw.specialty) : undefined,
+    phone: raw.phone ? String(raw.phone) : undefined,
+    teachingClasses: raw.teachingClasses ? String(raw.teachingClasses) : undefined,
+    assignedCommitteeId: raw.assignedCommitteeId ? String(raw.assignedCommitteeId) : undefined,
+  };
+}
+
+function mapPaperTrackingSnapshot(raw: Record<string, unknown>): PaperTrackingRecord | null {
+  const key = String(raw.key ?? '');
+  if (!key) return null;
+  return {
+    key,
+    dayId: String(raw.dayId ?? ''),
+    periodNumber: Number(raw.periodNumber) === 2 ? 2 : 1,
+    stageId: String(raw.stageId ?? ''),
+    classId: String(raw.classId ?? ''),
+    teacherName: raw.teacherName ? String(raw.teacherName) : undefined,
+    questionsCopiedAt: raw.questionsCopiedAt ? String(raw.questionsCopiedAt) : null,
+    receivedFromProctorsAt: raw.receivedFromProctorsAt ? String(raw.receivedFromProctorsAt) : null,
+    essayGradedAt: raw.essayGradedAt ? String(raw.essayGradedAt) : null,
+    autoGradedAt: raw.autoGradedAt ? String(raw.autoGradedAt) : null,
+    recordedAt: raw.recordedAt ? String(raw.recordedAt) : null,
+    auditedAt: raw.auditedAt ? String(raw.auditedAt) : null,
+    printedAt: raw.printedAt ? String(raw.printedAt) : null,
+    matchedAt: raw.matchedAt ? String(raw.matchedAt) : null,
+    answerSheetsReceivedAt: raw.answerSheetsReceivedAt ? String(raw.answerSheetsReceivedAt) : null,
+    archivedAt: raw.archivedAt ? String(raw.archivedAt) : null,
+    notes: raw.notes ? String(raw.notes) : undefined,
+    updatedAt: raw.updatedAtIso ? String(raw.updatedAtIso) : undefined,
+  };
+}
+
+async function commitBatchedOps(
+  ops: Array<(batch: WriteBatch) => void>,
+  opPath: string
+): Promise<void> {
+  const CHUNK_SIZE = 350;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+    const chunk = ops.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const apply of chunk) {
+      apply(batch);
     }
-
-    const res = await apiJson<{ state?: ControlRoomState }>('/api/state/migrate-from-cloud', {
-      method: 'POST',
-      body: JSON.stringify({
-        session: wsData.session,
-        paperClasses: wsData.paperClasses ?? {},
-        committees,
-        teachers,
-        requests,
-        paperTracking,
-      }),
-    });
-
-    return res.state ?? null;
-  } catch {
-    return null;
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, opPath);
+    }
   }
 }
+
+async function loadBestSeedState(): Promise<ControlRoomState> {
+  // 1. If local Node backend (AI Studio) has existing saved data, carry it over into Firestore once
+  try {
+    const res = await fetch('/api/state', { headers: { Accept: 'application/json' } });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.ok && ct.includes('application/json')) {
+      const parsed = (await res.json()) as Partial<ControlRoomState>;
+      if (parsed?.session && Array.isArray(parsed.committees) && parsed.committees.length > 0) {
+        return {
+          session: parsed.session,
+          committees: parsed.committees,
+          requests: Array.isArray(parsed.requests) ? parsed.requests : [],
+          teachers: Array.isArray(parsed.teachers) ? parsed.teachers : [],
+          paperClasses: parsed.paperClasses ?? {},
+          paperTracking: parsed.paperTracking ?? {},
+        };
+      }
+    }
+  } catch {
+    // static hosting (Vercel) has no /api/state
+  }
+
+  // 2. Fall back to local browser cache if available, otherwise clean defaults
+  try {
+    const local = loadLocalState();
+    if (local?.session && Array.isArray(local.committees) && local.committees.length > 0) {
+      return local;
+    }
+  } catch {
+    // ignore
+  }
+  return createDefaultLocalState();
+}
+
+function isAnonymousAuthDisabledError(err: unknown): boolean {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    code === 'auth/operation-not-allowed' ||
+    code === 'auth/admin-restricted-operation' ||
+    msg.includes('operation-not-allowed') ||
+    msg.includes('admin-restricted-operation')
+  );
+}
+
+function resolveStageSubject(session: ExamSession, stageId?: string): string {
+  const stage =
+    session.stages?.find((s) => s.id === stageId) ??
+    session.stages?.find((s) => s.id === session.activeStageId) ??
+    session.stages?.[0];
+  const day = stage?.scheduleDays?.[0] ?? session.scheduleDays?.[0];
+  return day?.period1?.subject || 'الاختبار العام';
+}
+
+// ==================== MAIN HOOK ====================
 
 export function useControlRoom(soundEnabled: boolean) {
   const [state, setState] = useState<ControlRoomState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [anonymousAuthDisabled, setAnonymousAuthDisabled] = useState(false);
   const [connected, setConnected] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
+  const uidRef = useRef<string | null>(null);
+  const stateRef = useRef<ControlRoomState | null>(null);
   const soundRef = useRef(soundEnabled);
   soundRef.current = soundEnabled;
 
@@ -246,259 +383,704 @@ export function useControlRoom(soundEnabled: boolean) {
   const refetch = useCallback(() => {
     setLoading(true);
     setError(null);
+    setAnonymousAuthDisabled(false);
     setReloadNonce((n) => n + 1);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    let ws: WebSocket | null = null;
-    let reconnectTimer: number | null = null;
-    let reconnectDelay = 1200;
+    const unsubs: Array<() => void> = [];
 
-    const applyServerEvent = (msg: ServerEvent) => {
-      setState((prev) => {
-        switch (msg.event) {
-          case 'state:init': {
-            knownRequestIdsRef.current = new Set(msg.payload.requests.map((r) => r.id));
-            return msg.payload;
-          }
-          case 'request:created': {
-            if (!prev) return prev;
-            const known = knownRequestIdsRef.current;
-            const isNew = known && !known.has(msg.payload.id);
-            if (known) known.add(msg.payload.id);
-            if (isNew && msg.payload.status !== RequestStatus.RESOLVED && soundRef.current) {
-              playAlertTone(msg.payload.type);
+    const ensureAuthenticatedUid = (): Promise<string> =>
+      new Promise((resolve, reject) => {
+        let settled = false;
+        const unsub = onAuthStateChanged(
+          auth,
+          async (user) => {
+            if (settled) return;
+            if (user) {
+              settled = true;
+              unsub();
+              resolve(user.uid);
+              return;
             }
-            return { ...prev, requests: upsertById(prev.requests, msg.payload, true) };
+            try {
+              const cred = await signInAnonymously(auth);
+              if (!settled) {
+                settled = true;
+                unsub();
+                resolve(cred.user.uid);
+              }
+            } catch (err) {
+              if (!settled) {
+                settled = true;
+                unsub();
+                reject(err);
+              }
+            }
+          },
+          (err) => {
+            if (!settled) {
+              settled = true;
+              unsub();
+              reject(err);
+            }
           }
-          case 'request:updated': {
-            if (!prev) return prev;
-            return { ...prev, requests: upsertById(prev.requests, msg.payload) };
-          }
-          case 'request:deleted': {
-            if (!prev) return prev;
-            return { ...prev, requests: prev.requests.filter((r) => r.id !== msg.payload.id) };
-          }
-          case 'committee:created':
-          case 'committee:updated': {
-            if (!prev) return prev;
-            const next = upsertById(prev.committees, msg.payload).sort(
-              (a, b) => a.number - b.number
-            );
-            return { ...prev, committees: next };
-          }
-          case 'committee:deleted': {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              committees: prev.committees.filter((c) => c.id !== msg.payload.id),
-              requests: prev.requests.filter((r) => r.committeeId !== msg.payload.id),
-            };
-          }
-          case 'committees:replaced': {
-            if (!prev) return prev;
-            const validIds = new Set(msg.payload.map((c) => c.id));
-            return {
-              ...prev,
-              committees: [...msg.payload].sort((a, b) => a.number - b.number),
-              requests: prev.requests.filter((r) => validIds.has(r.committeeId)),
-            };
-          }
-          case 'teachers:updated': {
-            if (!prev) return prev;
-            return { ...prev, teachers: msg.payload };
-          }
-          case 'paper-classes:updated': {
-            if (!prev) return prev;
-            return { ...prev, paperClasses: msg.payload };
-          }
-          case 'paper-tracking:updated': {
-            if (!prev) return prev;
-            return { ...prev, paperTracking: msg.payload };
-          }
-          case 'session:updated': {
-            if (!prev) return prev;
-            return { ...prev, session: msg.payload };
-          }
-          default:
-            return prev;
-        }
+        );
       });
-    };
 
-    const connectWs = () => {
-      if (cancelled) return;
-      try {
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
-        ws.onopen = () => {
-          if (cancelled) return;
-          setConnected(true);
-          reconnectDelay = 1200;
-        };
-        ws.onmessage = (evt) => {
-          if (cancelled) return;
-          try {
-            const parsed = JSON.parse(String(evt.data)) as ServerEvent;
-            applyServerEvent(parsed);
-          } catch {
-            // ignore malformed frames
-          }
-        };
-        ws.onclose = () => {
-          if (cancelled) return;
-          setConnected(false);
-          reconnectTimer = window.setTimeout(() => {
-            reconnectDelay = Math.min(8000, Math.round(reconnectDelay * 1.5));
-            connectWs();
-          }, reconnectDelay);
-        };
-        ws.onerror = () => {
-          ws?.close();
-        };
-      } catch {
-        setConnected(false);
+    const ensureWorkspaceMembership = async (uid: string): Promise<void> => {
+      const wsPath = `workspaces/${SHARED_WORKSPACE_ID}`;
+      const memberPath = `${wsPath}/members/${uid}`;
+      const memberRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'members', uid);
+
+      // Step 1: Check if this device/session is already enrolled
+      const memberSnap = await getDoc(memberRef);
+      if (memberSnap.exists()) {
+        return;
       }
-    };
 
-    const loadInitial = async () => {
-      setLoading(true);
-      setError(null);
+      // Step 2: Try enrolling into existing shared workspace
       try {
-        const data = await apiJson<ControlRoomState>('/api/state');
-        if (cancelled) return;
-        knownRequestIdsRef.current = new Set(data.requests.map((r) => r.id));
-        setState(data);
-        setLoading(false);
-        connectWs();
+        await setDoc(memberRef, {
+          uid,
+          workspaceId: SHARED_WORKSPACE_ID,
+          role: 'operator',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      } catch {
+        // Workspace likely does not exist yet — proceed to bootstrap it once
+      }
 
-        // One-time silent carryover of any previously saved cloud workspace (never prompts login)
-        void tryOneTimeCloudCarryover().then((migratedState) => {
-          if (!cancelled && migratedState) {
-            knownRequestIdsRef.current = new Set(migratedState.requests.map((r) => r.id));
-            setState(migratedState);
-          }
+      // Step 3: Bootstrap shared workspace (if it doesn't exist) and enroll member
+      const seed = await loadBestSeedState();
+      const wsRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID);
+      let createdFreshWorkspace = false;
+
+      try {
+        await setDoc(
+          wsRef,
+          stripUndefinedDeep({
+            ownerId: uid,
+            workspaceId: SHARED_WORKSPACE_ID,
+            session: seed.session,
+            paperClasses: seed.paperClasses ?? {},
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+        createdFreshWorkspace = true;
+      } catch {
+        // Another device may have just created it simultaneously; enroll now
+      }
+
+      try {
+        await setDoc(memberRef, {
+          uid,
+          workspaceId: SHARED_WORKSPACE_ID,
+          role: 'operator',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
       } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, memberPath);
+      }
+
+      // Step 4: If we just created the shared workspace for the very first time, seed committees & teachers
+      if (createdFreshWorkspace) {
+        const seedOps: Array<(b: WriteBatch) => void> = [];
+
+        for (const c of seed.committees.slice(0, 100)) {
+          const cid = sanitizeDocId(c.id || `com-${c.number}`, `com-${c.number}`, 120);
+          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', cid);
+          seedOps.push((b) => b.set(ref, buildCommitteeCreateDoc(uid, { ...c, id: cid })));
+        }
+
+        for (const t of (seed.teachers ?? []).slice(0, 200)) {
+          const tid = sanitizeDocId(t.id, 'tch', 120);
+          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', tid);
+          seedOps.push((b) =>
+            b.set(
+              ref,
+              stripUndefinedDeep({
+                id: tid,
+                ownerId: uid,
+                workspaceId: SHARED_WORKSPACE_ID,
+                name: clampString(t.name || 'معلم', 120) || 'معلم',
+                specialty: clampOptionalString(t.specialty, 100),
+                phone: clampOptionalString(t.phone, 32),
+                teachingClasses: clampOptionalString(t.teachingClasses, 300),
+                assignedCommitteeId: clampOptionalString(t.assignedCommitteeId, 128),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            )
+          );
+        }
+
+        const validCommitteeIds = new Set(
+          seed.committees
+            .slice(0, 100)
+            .map((c) => sanitizeDocId(c.id || `com-${c.number}`, `com-${c.number}`, 120))
+        );
+
+        for (const r of (seed.requests ?? []).slice(0, 150)) {
+          const cid = sanitizeDocId(r.committeeId, 'com', 120);
+          if (!validCommitteeIds.has(cid)) continue;
+          const rid = sanitizeDocId(r.id, 'req', 120);
+          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', rid);
+          seedOps.push((b) =>
+            b.set(
+              ref,
+              stripUndefinedDeep({
+                id: rid,
+                ownerId: uid,
+                workspaceId: SHARED_WORKSPACE_ID,
+                committeeId: cid,
+                type: r.type,
+                status: r.status,
+                studentName: clampOptionalString(r.studentName, 120),
+                seatNumber: clampOptionalString(r.seatNumber, 32),
+                guardianPhone: clampOptionalString(r.guardianPhone, 32),
+                items:
+                  Array.isArray(r.items) && r.items.length > 0
+                    ? r.items.slice(0, 20).map((it) => clampString(it, 100))
+                    : undefined,
+                notes: clampOptionalString(r.notes, 500),
+                createdAtIso: clampString(r.createdAt || new Date().toISOString(), 64),
+                acknowledgedAt: clampOptionalString(r.acknowledgedAt, 64),
+                resolvedAt: clampOptionalString(r.resolvedAt, 64),
+                handledBy: clampOptionalString(r.handledBy, 120),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            )
+          );
+        }
+
+        for (const rec of Object.values(seed.paperTracking ?? {}).slice(0, 250)) {
+          const docId = toTrackingDocId(rec.key);
+          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking', docId);
+          seedOps.push((b) =>
+            b.set(
+              ref,
+              stripUndefinedDeep({
+                key: clampString(rec.key, 200),
+                ownerId: uid,
+                workspaceId: SHARED_WORKSPACE_ID,
+                dayId: clampString(rec.dayId, 64),
+                periodNumber: rec.periodNumber === 2 ? 2 : 1,
+                stageId: clampString(rec.stageId, 64),
+                classId: clampString(rec.classId, 64),
+                teacherName: clampOptionalString(rec.teacherName, 120),
+                questionsCopiedAt: clampNullableString(rec.questionsCopiedAt, 64),
+                receivedFromProctorsAt: clampNullableString(rec.receivedFromProctorsAt, 64),
+                essayGradedAt: clampNullableString(rec.essayGradedAt, 64),
+                autoGradedAt: clampNullableString(rec.autoGradedAt, 64),
+                recordedAt: clampNullableString(rec.recordedAt, 64),
+                auditedAt: clampNullableString(rec.auditedAt, 64),
+                printedAt: clampNullableString(rec.printedAt, 64),
+                matchedAt: clampNullableString(rec.matchedAt, 64),
+                answerSheetsReceivedAt: clampNullableString(rec.answerSheetsReceivedAt, 64),
+                archivedAt: clampNullableString(rec.archivedAt, 64),
+                notes: clampOptionalString(rec.notes, 500),
+                updatedAtIso: clampOptionalString(rec.updatedAt, 64),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            )
+          );
+        }
+
+        if (seedOps.length > 0) {
+          await commitBatchedOps(seedOps, wsPath);
+        }
+      }
+    };
+
+    const start = async () => {
+      setLoading(true);
+      setError(null);
+      setAnonymousAuthDisabled(false);
+
+      try {
+        const uid = await ensureAuthenticatedUid();
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'تعذر الاتصال بالخادم');
+        uidRef.current = uid;
+
+        await ensureWorkspaceMembership(uid);
+        if (cancelled) return;
+
+        // Track live pieces and publish unified state as soon as workspace + committees arrive
+        let latestSession: ExamSession | null = null;
+        let latestPaperClasses: Record<string, PaperClassSection[]> = {};
+        let latestCommittees: Committee[] | null = null;
+        let latestRequests: CommitteeRequest[] = [];
+        let latestTeachers: TeacherRecord[] = [];
+        let latestPaperTracking: PaperTrackingMap = {};
+
+        const flushState = () => {
+          if (cancelled || !latestSession || latestCommittees === null) return;
+          const next: ControlRoomState = {
+            session: latestSession,
+            committees: latestCommittees,
+            requests: latestRequests,
+            teachers: latestTeachers,
+            paperClasses: latestPaperClasses,
+            paperTracking: latestPaperTracking,
+          };
+          stateRef.current = next;
+          setState(next);
+          setConnected(true);
+          setLoading(false);
+          saveLocalState(next, false);
+        };
+
+        const wsPath = `workspaces/${SHARED_WORKSPACE_ID}`;
+
+        // 1. Workspace document listener (session + paperClasses)
+        unsubs.push(
+          onSnapshot(
+            doc(db, 'workspaces', SHARED_WORKSPACE_ID),
+            (snap) => {
+              if (cancelled) return;
+              if (snap.exists()) {
+                const raw = snap.data();
+                if (raw.session) {
+                  latestSession = raw.session as ExamSession;
+                }
+                latestPaperClasses = (raw.paperClasses ?? {}) as Record<string, PaperClassSection[]>;
+                flushState();
+              }
+            },
+            (err) => {
+              if (cancelled) return;
+              try {
+                handleFirestoreError(err, OperationType.GET, wsPath);
+              } catch (wrapped) {
+                setError(wrapped instanceof Error ? wrapped.message : 'تعذر قراءة بيانات المنصة');
+                setLoading(false);
+              }
+            }
+          )
+        );
+
+        // 2. Committees live listener (scoped & bounded)
+        const comPath = `${wsPath}/committees`;
+        unsubs.push(
+          onSnapshot(
+            query(
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
+              limit(100)
+            ),
+            (snap) => {
+              if (cancelled) return;
+              latestCommittees = snap.docs
+                .map((d) => mapCommitteeSnapshot(d.id, d.data() as Record<string, unknown>))
+                .sort((a, b) => a.number - b.number);
+              flushState();
+            },
+            (err) => {
+              if (cancelled) return;
+              try {
+                handleFirestoreError(err, OperationType.LIST, comPath);
+              } catch (wrapped) {
+                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل اللجان');
+                setLoading(false);
+              }
+            }
+          )
+        );
+
+        // 3. Requests live listener (scoped & bounded + instant audio alerts)
+        const reqPath = `${wsPath}/requests`;
+        unsubs.push(
+          onSnapshot(
+            query(
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
+              limit(300)
+            ),
+            (snap) => {
+              if (cancelled) return;
+              const list = snap.docs
+                .map((d) => mapRequestSnapshot(d.id, d.data() as Record<string, unknown>))
+                .sort(
+                  (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+                );
+
+              if (knownRequestIdsRef.current === null) {
+                knownRequestIdsRef.current = new Set(list.map((r) => r.id));
+              } else {
+                const known = knownRequestIdsRef.current;
+                for (const req of list) {
+                  if (!known.has(req.id)) {
+                    known.add(req.id);
+                    if (req.status !== RequestStatus.RESOLVED && soundRef.current) {
+                      playAlertTone(req.type);
+                    }
+                  }
+                }
+              }
+
+              latestRequests = list;
+              flushState();
+            },
+            (err) => {
+              if (cancelled) return;
+              try {
+                handleFirestoreError(err, OperationType.LIST, reqPath);
+              } catch (wrapped) {
+                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل الطلبات');
+              }
+            }
+          )
+        );
+
+        // 4. Teachers live listener (scoped & bounded)
+        const tchPath = `${wsPath}/teachers`;
+        unsubs.push(
+          onSnapshot(
+            query(
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
+              limit(200)
+            ),
+            (snap) => {
+              if (cancelled) return;
+              latestTeachers = snap.docs.map((d) =>
+                mapTeacherSnapshot(d.id, d.data() as Record<string, unknown>)
+              );
+              flushState();
+            },
+            (err) => {
+              if (cancelled) return;
+              try {
+                handleFirestoreError(err, OperationType.LIST, tchPath);
+              } catch (wrapped) {
+                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل المعلمين');
+              }
+            }
+          )
+        );
+
+        // 5. Paper Tracking live listener (scoped & bounded)
+        const ptPath = `${wsPath}/paperTracking`;
+        unsubs.push(
+          onSnapshot(
+            query(
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
+              limit(400)
+            ),
+            (snap) => {
+              if (cancelled) return;
+              const nextMap: PaperTrackingMap = {};
+              for (const d of snap.docs) {
+                const mapped = mapPaperTrackingSnapshot(d.data() as Record<string, unknown>);
+                if (mapped) nextMap[mapped.key] = mapped;
+              }
+              latestPaperTracking = nextMap;
+              flushState();
+            },
+            (err) => {
+              if (cancelled) return;
+              try {
+                handleFirestoreError(err, OperationType.LIST, ptPath);
+              } catch (wrapped) {
+                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل سجل الأوراق');
+              }
+            }
+          )
+        );
+      } catch (err) {
+        if (cancelled) return;
+        if (isAnonymousAuthDisabledError(err)) {
+          setAnonymousAuthDisabled(true);
+          setError('يلزم تفعيل الدخول المجهول (Anonymous) من لوحة تحكم Firebase لتعمل المنصة مباشرة بدون تسجيل دخول.');
+        } else {
+          setError(err instanceof Error ? err.message : 'تعذر الاتصال بقاعدة البيانات');
+        }
         setLoading(false);
       }
     };
 
-    void loadInitial();
+    void start();
 
     return () => {
       cancelled = true;
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
+      for (const unsub of unsubs) {
+        unsub();
       }
     };
   }, [reloadNonce]);
 
+  const requireUid = (): string => {
+    const uid = uidRef.current ?? auth.currentUser?.uid;
+    if (!uid) throw new Error('لم يتم تهيئة جلسة الاتصال بقاعدة البيانات بعد');
+    return uid;
+  };
+
+  // ==================== FIRESTORE MUTATIONS ====================
+
   const createRequest = useCallback(async (input: CreateRequestInput): Promise<CommitteeRequest> => {
-    const created = await apiJson<CommitteeRequest>('/api/requests', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-    knownRequestIdsRef.current?.add(created.id);
-    setState((prev) =>
-      prev ? { ...prev, requests: upsertById(prev.requests, created, true) } : prev
-    );
+    const uid = requireUid();
+    const curr = stateRef.current;
+    const committee = curr?.committees.find((c) => c.id === input.committeeId);
+    if (!committee) throw new Error('اللجنة المحددة غير موجودة');
+
+    let guardianPhone = clampOptionalString(input.guardianPhone, 32);
+    if (!guardianPhone && (input.studentName || input.seatNumber)) {
+      const matched = committee.students.find(
+        (s) =>
+          (input.seatNumber && s.seatNumber === input.seatNumber.trim()) ||
+          (input.studentName && s.name === input.studentName.trim())
+      );
+      guardianPhone = clampOptionalString(matched?.guardianPhone, 32);
+    }
+
+    const id = makeValidId('req');
+    const createdAtIso = new Date().toISOString();
+    const cleanItems =
+      input.items && input.items.length > 0
+        ? input.items.slice(0, 20).map((it) => clampString(it, 100)).filter(Boolean)
+        : undefined;
+
+    const created: CommitteeRequest = {
+      id,
+      committeeId: committee.id,
+      type: input.type,
+      status: RequestStatus.PENDING,
+      studentName: clampOptionalString(input.studentName, 120),
+      seatNumber: clampOptionalString(input.seatNumber, 32),
+      guardianPhone,
+      items: cleanItems && cleanItems.length > 0 ? cleanItems : undefined,
+      notes: clampOptionalString(input.notes, 500),
+      createdAt: createdAtIso,
+    };
+
+    knownRequestIdsRef.current?.add(id);
+
+    const path = `workspaces/${SHARED_WORKSPACE_ID}/requests/${id}`;
+    try {
+      await setDoc(
+        doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', id),
+        stripUndefinedDeep({
+          id,
+          ownerId: uid,
+          workspaceId: SHARED_WORKSPACE_ID,
+          committeeId: committee.id,
+          type: created.type,
+          status: created.status,
+          studentName: created.studentName,
+          seatNumber: created.seatNumber,
+          guardianPhone: created.guardianPhone,
+          items: created.items,
+          notes: created.notes,
+          createdAtIso,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
     return created;
   }, []);
 
   const updateRequestStatus = useCallback(
     async (id: string, status: RequestStatus, handledBy = 'الكنترول المركزي') => {
-      const updated = await apiJson<CommitteeRequest>(`/api/requests/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status, handledBy }),
-      });
-      setState((prev) =>
-        prev ? { ...prev, requests: upsertById(prev.requests, updated) } : prev
-      );
-      return updated;
+      requireUid();
+      const existing = stateRef.current?.requests.find((r) => r.id === id);
+      if (!existing) throw new Error('الطلب غير موجود');
+      const nowIso = new Date().toISOString();
+      const cleanHandler = clampString(handledBy, 120);
+
+      const patch: Record<string, unknown> =
+        status === RequestStatus.RESOLVED
+          ? {
+              status: RequestStatus.RESOLVED,
+              acknowledgedAt: existing.acknowledgedAt ?? nowIso,
+              resolvedAt: nowIso,
+              handledBy: cleanHandler,
+              updatedAt: serverTimestamp(),
+            }
+          : {
+              status: RequestStatus.IN_PROGRESS,
+              acknowledgedAt: existing.acknowledgedAt ?? nowIso,
+              handledBy: cleanHandler,
+              updatedAt: serverTimestamp(),
+            };
+
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/requests/${id}`;
+      try {
+        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', id), patch);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+
+      return {
+        ...existing,
+        status,
+        handledBy: cleanHandler,
+        acknowledgedAt: existing.acknowledgedAt ?? nowIso,
+        resolvedAt: status === RequestStatus.RESOLVED ? nowIso : existing.resolvedAt,
+      };
     },
     []
   );
 
   const resolveCommitteeRequests = useCallback(
     async (committeeId: string, handledBy = 'الكنترول المركزي') => {
-      const res = await apiJson<{ resolvedCount: number; requests: CommitteeRequest[] }>(
-        `/api/requests/resolve-committee/${encodeURIComponent(committeeId)}`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ handledBy }),
-        }
+      requireUid();
+      const curr = stateRef.current;
+      if (!curr) return { resolvedCount: 0, requests: [] as CommitteeRequest[] };
+
+      const openReqs = curr.requests.filter(
+        (r) => r.committeeId === committeeId && r.status !== RequestStatus.RESOLVED
       );
-      if (res.requests.length > 0) {
-        setState((prev) => {
-          if (!prev) return prev;
-          let nextRequests = prev.requests;
-          for (const item of res.requests) {
-            nextRequests = upsertById(nextRequests, item);
-          }
-          return { ...prev, requests: nextRequests };
+      if (openReqs.length === 0) return { resolvedCount: 0, requests: [] as CommitteeRequest[] };
+
+      const nowIso = new Date().toISOString();
+      const cleanHandler = clampString(handledBy, 120);
+      const ops: Array<(b: WriteBatch) => void> = [];
+      const updatedList: CommitteeRequest[] = [];
+
+      for (const req of openReqs) {
+        const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id);
+        ops.push((b) =>
+          b.update(ref, {
+            status: RequestStatus.RESOLVED,
+            acknowledgedAt: req.acknowledgedAt ?? nowIso,
+            resolvedAt: nowIso,
+            handledBy: cleanHandler,
+            updatedAt: serverTimestamp(),
+          })
+        );
+        updatedList.push({
+          ...req,
+          status: RequestStatus.RESOLVED,
+          acknowledgedAt: req.acknowledgedAt ?? nowIso,
+          resolvedAt: nowIso,
+          handledBy: cleanHandler,
         });
       }
-      return res;
+
+      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/requests`);
+      return { resolvedCount: updatedList.length, requests: updatedList };
     },
     []
   );
 
   const createCommittee = useCallback(async (input: CommitteeInput): Promise<Committee> => {
-    const created = await apiJson<Committee>('/api/committees', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-    setState((prev) =>
-      prev
-        ? {
-            ...prev,
-            committees: upsertById(prev.committees, created).sort((a, b) => a.number - b.number),
-          }
-        : prev
+    const uid = requireUid();
+    const curr = stateRef.current;
+    const num =
+      Number.isFinite(input.number) && input.number > 0
+        ? Math.min(999, Math.floor(input.number))
+        : Math.min(999, (curr?.committees.reduce((m, c) => Math.max(m, c.number), 0) ?? 0) + 1);
+    const stageId = sanitizeDocId(
+      input.stageId || curr?.session.activeStageId || 'stage-elementary',
+      'stage',
+      64
     );
+    const id = makeValidId(`com-${num}`);
+    const created: Committee = {
+      id,
+      number: num,
+      name: clampString(input.name, 100) || `لجنة ${num}`,
+      room: clampString(input.room ?? '', 100),
+      floor: clampString(input.floor ?? '', 80),
+      proctorName: clampString(input.proctorName, 120) || 'مشرف اللجنة',
+      subject:
+        clampString(input.subject, 120) ||
+        (curr ? resolveStageSubject(curr.session, stageId) : 'الاختبار العام'),
+      stageId,
+      studentCount: Math.max(0, Math.min(200, Math.floor(input.studentCount || 0))),
+      students: [],
+      papersReceivedAt: null,
+      papersReturnedAt: null,
+    };
+
+    const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${id}`;
+    try {
+      await setDoc(
+        doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', id),
+        buildCommitteeCreateDoc(uid, created)
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
     return created;
   }, []);
 
   const updateCommittee = useCallback(
     async (id: string, input: Partial<CommitteeInput>): Promise<Committee> => {
-      const updated = await apiJson<Committee>(`/api/committees/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(input),
-      });
-      setState((prev) =>
-        prev
-          ? {
-              ...prev,
-              committees: upsertById(prev.committees, updated).sort(
-                (a, b) => a.number - b.number
-              ),
-            }
-          : prev
-      );
+      requireUid();
+      const existing = stateRef.current?.committees.find((c) => c.id === id);
+      if (!existing) throw new Error('اللجنة غير موجودة');
+
+      const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      const updated: Committee = { ...existing };
+
+      if (input.number !== undefined && Number.isFinite(input.number) && input.number > 0) {
+        updated.number = Math.min(999, Math.floor(input.number));
+        patch.number = updated.number;
+      }
+      if (input.name !== undefined) {
+        updated.name = clampString(input.name, 100) || existing.name;
+        patch.name = updated.name;
+      }
+      if (input.room !== undefined) {
+        updated.room = clampString(input.room, 100);
+        patch.room = updated.room;
+      }
+      if (input.floor !== undefined) {
+        updated.floor = clampString(input.floor, 80);
+        patch.floor = updated.floor;
+      }
+      if (input.proctorName !== undefined) {
+        updated.proctorName = clampString(input.proctorName, 120);
+        patch.proctorName = updated.proctorName;
+      }
+      if (input.subject !== undefined) {
+        updated.subject = clampString(input.subject, 120);
+        patch.subject = updated.subject;
+      }
+      if (input.stageId !== undefined) {
+        updated.stageId = sanitizeDocId(input.stageId, 'stage', 64);
+        patch.stageId = updated.stageId;
+      }
+      if (input.studentCount !== undefined) {
+        updated.studentCount = Math.max(0, Math.min(200, Math.floor(input.studentCount)));
+        patch.studentCount = updated.studentCount;
+      }
+
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${id}`;
+      try {
+        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', id), patch);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
       return updated;
     },
     []
   );
 
   const deleteCommittee = useCallback(async (id: string) => {
-    await apiJson<{ ok: boolean }>(`/api/committees/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    setState((prev) =>
-      prev
-        ? {
-            ...prev,
-            committees: prev.committees.filter((c) => c.id !== id),
-            requests: prev.requests.filter((r) => r.committeeId !== id),
-          }
-        : prev
-    );
+    requireUid();
+    const curr = stateRef.current;
+    const ops: Array<(b: WriteBatch) => void> = [];
+    ops.push((b) => b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', id)));
+
+    for (const req of (curr?.requests ?? []).filter((r) => r.committeeId === id)) {
+      ops.push((b) => b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id)));
+    }
+
+    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees/${id}`);
   }, []);
 
   const updateAttendance = useCallback(
@@ -511,57 +1093,184 @@ export function useControlRoom(soundEnabled: boolean) {
         notifyAbsence?: boolean;
       }
     ) => {
-      const res = await apiJson<{
-        committee: Committee;
-        createdAbsenceRequests: CommitteeRequest[];
-        resolvedAbsenceRequests: CommitteeRequest[];
-      }>(`/api/committees/${encodeURIComponent(committeeId)}/attendance`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
-      setState((prev) => {
-        if (!prev) return prev;
-        let nextRequests = prev.requests;
-        for (const r of res.resolvedAbsenceRequests) {
-          nextRequests = upsertById(nextRequests, r);
+      const uid = requireUid();
+      const curr = stateRef.current;
+      const existing = curr?.committees.find((c) => c.id === committeeId);
+      if (!curr || !existing) throw new Error('اللجنة غير موجودة');
+
+      const nowIso = new Date().toISOString();
+      const updateMap = new Map(
+        (payload.updates ?? []).map((u) => [u.studentId, u.status as AttendanceStatus])
+      );
+
+      const nextStudents = sanitizeStudentsList(
+        existing.students.map((s) => {
+          if (payload.markAllStatus) {
+            return { ...s, status: payload.markAllStatus as AttendanceStatus, updatedAt: nowIso };
+          }
+          const nextStatus = updateMap.get(s.id);
+          return nextStatus ? { ...s, status: nextStatus, updatedAt: nowIso } : s;
+        })
+      );
+
+      const updatedCommittee: Committee = {
+        ...existing,
+        students: nextStudents,
+        studentCount: nextStudents.length,
+        attendanceSubmittedAt: payload.submit ? nowIso : existing.attendanceSubmittedAt,
+      };
+
+      const ops: Array<(b: WriteBatch) => void> = [];
+      const comRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId);
+      const comPatch: Record<string, unknown> = {
+        students: nextStudents,
+        studentCount: nextStudents.length,
+        updatedAt: serverTimestamp(),
+      };
+      if (payload.submit) {
+        comPatch.attendanceSubmittedAt = nowIso;
+      }
+      ops.push((b) => b.update(comRef, comPatch));
+
+      const createdAbsenceRequests: CommitteeRequest[] = [];
+      const resolvedAbsenceRequests: CommitteeRequest[] = [];
+
+      // Resolve open absence requests for students newly marked PRESENT
+      for (const req of curr.requests) {
+        if (
+          req.committeeId !== committeeId ||
+          req.type !== RequestType.ABSENCE ||
+          req.status === RequestStatus.RESOLVED
+        ) {
+          continue;
         }
-        for (const r of res.createdAbsenceRequests) {
-          knownRequestIdsRef.current?.add(r.id);
-          nextRequests = upsertById(nextRequests, r, true);
+        const nowPresent = nextStudents.some(
+          (s) =>
+            s.status === AttendanceStatus.PRESENT &&
+            ((req.seatNumber && req.seatNumber === s.seatNumber) ||
+              (req.studentName && req.studentName === s.name))
+        );
+        if (nowPresent) {
+          const reqRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id);
+          ops.push((b) =>
+            b.update(reqRef, {
+              status: RequestStatus.RESOLVED,
+              acknowledgedAt: req.acknowledgedAt ?? nowIso,
+              resolvedAt: nowIso,
+              handledBy: 'تحديث التحضير (حاضر)',
+              updatedAt: serverTimestamp(),
+            })
+          );
+          resolvedAbsenceRequests.push({
+            ...req,
+            status: RequestStatus.RESOLVED,
+            acknowledgedAt: req.acknowledgedAt ?? nowIso,
+            resolvedAt: nowIso,
+            handledBy: 'تحديث التحضير (حاضر)',
+          });
         }
-        return {
-          ...prev,
-          committees: upsertById(prev.committees, res.committee).sort(
-            (a, b) => a.number - b.number
-          ),
-          requests: nextRequests,
-        };
-      });
-      return res;
+      }
+
+      // Create new absence alerts when requested
+      if (payload.notifyAbsence) {
+        for (const s of nextStudents) {
+          if (s.status !== AttendanceStatus.ABSENT) continue;
+          const alreadyOpen = curr.requests.some(
+            (r) =>
+              r.committeeId === committeeId &&
+              r.type === RequestType.ABSENCE &&
+              r.status !== RequestStatus.RESOLVED &&
+              ((r.seatNumber && r.seatNumber === s.seatNumber) ||
+                (r.studentName && r.studentName === s.name))
+          );
+          if (alreadyOpen) continue;
+
+          const reqId = makeValidId('req');
+          knownRequestIdsRef.current?.add(reqId);
+          const created: CommitteeRequest = {
+            id: reqId,
+            committeeId,
+            type: RequestType.ABSENCE,
+            status: RequestStatus.PENDING,
+            studentName: clampOptionalString(s.name, 120),
+            seatNumber: clampOptionalString(s.seatNumber, 32),
+            guardianPhone: clampOptionalString(s.guardianPhone, 32),
+            notes: 'تم رصد الغياب من كشف التحضير الإلكتروني',
+            createdAt: nowIso,
+          };
+          createdAbsenceRequests.push(created);
+
+          const reqRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', reqId);
+          ops.push((b) =>
+            b.set(
+              reqRef,
+              stripUndefinedDeep({
+                id: reqId,
+                ownerId: uid,
+                workspaceId: SHARED_WORKSPACE_ID,
+                committeeId,
+                type: created.type,
+                status: created.status,
+                studentName: created.studentName,
+                seatNumber: created.seatNumber,
+                guardianPhone: created.guardianPhone,
+                notes: created.notes,
+                createdAtIso: nowIso,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            )
+          );
+        }
+      }
+
+      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`);
+      return {
+        committee: updatedCommittee,
+        createdAbsenceRequests,
+        resolvedAbsenceRequests,
+      };
     },
     []
   );
 
   const addStudent = useCallback(
     async (committeeId: string, name: string, seatNumber?: string, guardianPhone?: string) => {
-      const updated = await apiJson<Committee>(
-        `/api/committees/${encodeURIComponent(committeeId)}/students`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ name, seatNumber, guardianPhone }),
-        }
-      );
-      setState((prev) =>
-        prev
-          ? {
-              ...prev,
-              committees: upsertById(prev.committees, updated).sort(
-                (a, b) => a.number - b.number
-              ),
-            }
-          : prev
-      );
-      return updated;
+      requireUid();
+      const existing = stateRef.current?.committees.find((c) => c.id === committeeId);
+      if (!existing) throw new Error('اللجنة غير موجودة');
+      const cleanedName = clampString(name, 120);
+      if (!cleanedName) throw new Error('يرجى كتابة اسم الطالب');
+      if (existing.students.length >= 200) throw new Error('الحد الأقصى 200 طالب في اللجنة الواحدة');
+
+      const newStudent: StudentRecord = stripUndefinedDeep({
+        id: makeValidId('stu'),
+        seatNumber: clampString(
+          seatNumber || String(existing.students.length + 1).padStart(2, '0'),
+          32
+        ),
+        name: cleanedName,
+        guardianPhone: clampOptionalString(guardianPhone, 32),
+        status: AttendanceStatus.UNMARKED,
+      });
+
+      const nextStudents = sanitizeStudentsList([...existing.students, newStudent]);
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`;
+      try {
+        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId), {
+          students: nextStudents,
+          studentCount: nextStudents.length,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+
+      return {
+        ...existing,
+        students: nextStudents,
+        studentCount: nextStudents.length,
+      };
     },
     []
   );
@@ -571,57 +1280,113 @@ export function useControlRoom(soundEnabled: boolean) {
       committeeId: string,
       payload: { papersReceivedAt?: string | null; papersReturnedAt?: string | null }
     ): Promise<Committee> => {
-      const updated = await apiJson<Committee>(
-        `/api/committees/${encodeURIComponent(committeeId)}/papers`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        }
-      );
-      setState((prev) =>
-        prev
-          ? {
-              ...prev,
-              committees: upsertById(prev.committees, updated).sort(
-                (a, b) => a.number - b.number
-              ),
-            }
-          : prev
-      );
-      return updated;
+      requireUid();
+      const existing = stateRef.current?.committees.find((c) => c.id === committeeId);
+      if (!existing) throw new Error('اللجنة غير موجودة');
+
+      const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      if (payload.papersReceivedAt !== undefined) {
+        patch.papersReceivedAt = clampNullableString(payload.papersReceivedAt, 64);
+      }
+      if (payload.papersReturnedAt !== undefined) {
+        patch.papersReturnedAt = clampNullableString(payload.papersReturnedAt, 64);
+      }
+
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`;
+      try {
+        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId), patch);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+
+      return {
+        ...existing,
+        papersReceivedAt:
+          payload.papersReceivedAt !== undefined
+            ? (patch.papersReceivedAt as string | null)
+            : existing.papersReceivedAt,
+        papersReturnedAt:
+          payload.papersReturnedAt !== undefined
+            ? (patch.papersReturnedAt as string | null)
+            : existing.papersReturnedAt,
+      };
     },
     []
   );
 
   const updateSession = useCallback(async (patch: Partial<ExamSession>): Promise<ExamSession> => {
-    const updated = await apiJson<ExamSession>('/api/session', {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    });
-    setState((prev) => (prev ? { ...prev, session: updated } : prev));
+    requireUid();
+    const curr = stateRef.current;
+    if (!curr) throw new Error('لم يتم تحميل الإعدادات بعد');
+    const updated: ExamSession = { ...curr.session, ...patch };
+    const path = `workspaces/${SHARED_WORKSPACE_ID}`;
+    try {
+      await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID), {
+        session: stripUndefinedDeep(updated),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
     return updated;
   }, []);
 
+  const syncReplacedCommittees = async (
+    uid: string,
+    prevState: ControlRoomState,
+    nextCommittees: Committee[]
+  ) => {
+    const existingIds = new Set(prevState.committees.map((c) => c.id));
+    const nextIds = new Set(nextCommittees.map((c) => c.id));
+    const ops: Array<(b: WriteBatch) => void> = [];
+
+    for (const c of nextCommittees.slice(0, 100)) {
+      const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id);
+      if (existingIds.has(c.id)) {
+        ops.push((b) => b.update(ref, buildCommitteeReplacePatch(c)));
+      } else {
+        ops.push((b) => b.set(ref, buildCommitteeCreateDoc(uid, c)));
+      }
+    }
+
+    for (const old of prevState.committees) {
+      if (!nextIds.has(old.id)) {
+        ops.push((b) =>
+          b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', old.id))
+        );
+      }
+    }
+
+    for (const req of prevState.requests) {
+      if (!nextIds.has(req.committeeId)) {
+        ops.push((b) =>
+          b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id))
+        );
+      }
+    }
+
+    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees`);
+  };
+
   const importCommitteesStudents = useCallback(
     async (rows: ImportedStudentRow[], mode: 'replace' | 'merge', stageId?: string) => {
-      const res = await apiJson<{
-        committees: Committee[];
-        committeesCount: number;
-        studentsCount: number;
-      }>('/api/import/committees-students', {
-        method: 'POST',
-        body: JSON.stringify({ rows, mode, stageId }),
-      });
-      setState((prev) => {
-        if (!prev) return prev;
-        const validIds = new Set(res.committees.map((c) => c.id));
-        return {
-          ...prev,
-          committees: [...res.committees].sort((a, b) => a.number - b.number),
-          requests: prev.requests.filter((r) => validIds.has(r.committeeId)),
-        };
-      });
-      return { committeesCount: res.committeesCount, studentsCount: res.studentsCount };
+      const uid = requireUid();
+      const curr = stateRef.current;
+      if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+
+      const { next, committeesCount, studentsCount } = localImportCommitteesStudents(
+        curr,
+        rows,
+        mode,
+        stageId
+      );
+      const safeCommittees = next.committees.map((c) => ({
+        ...c,
+        id: sanitizeDocId(c.id || `com-${c.number}`, `com-${c.number}`, 120),
+      }));
+
+      await syncReplacedCommittees(uid, curr, safeCommittees);
+      return { committeesCount, studentsCount };
     },
     []
   );
@@ -632,38 +1397,91 @@ export function useControlRoom(soundEnabled: boolean) {
       middleCount: number;
       rows?: DistributableStudentInput[];
     }): Promise<{ committees: Committee[]; distribution: AutoDistributionResult }> => {
-      const res = await apiJson<{
-        committees: Committee[];
-        distribution: AutoDistributionResult;
-      }>('/api/committees/auto-distribute', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
-      setState((prev) => {
-        if (!prev) return prev;
-        const validIds = new Set(res.committees.map((c) => c.id));
-        return {
-          ...prev,
-          committees: [...res.committees].sort((a, b) => a.number - b.number),
-          requests: prev.requests.filter((r) => validIds.has(r.committeeId)),
-        };
-      });
-      return res;
+      const uid = requireUid();
+      const curr = stateRef.current;
+      if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+
+      const { committees, distribution } = localAutoDistributeCommittees(curr, input);
+      const safeCommittees = committees.map((c) => ({
+        ...c,
+        id: sanitizeDocId(c.id || `com-${c.number}`, `com-${c.number}`, 120),
+      }));
+
+      await syncReplacedCommittees(uid, curr, safeCommittees);
+      return { committees: safeCommittees, distribution };
     },
     []
   );
 
   const importTeachers = useCallback(
     async (rows: ImportedTeacherRow[], autoAssign: boolean) => {
-      const res = await apiJson<{ teachers: TeacherRecord[]; assignedCount: number }>(
-        '/api/import/teachers',
-        {
-          method: 'POST',
-          body: JSON.stringify({ rows, autoAssign }),
+      const uid = requireUid();
+      const curr = stateRef.current;
+      if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+
+      const { next, teachers, assignedCount } = localImportTeachers(curr, rows, autoAssign);
+      const existingTeacherIds = new Set(curr.teachers.map((t) => t.id));
+      const nextTeacherIds = new Set(teachers.map((t) => t.id));
+      const ops: Array<(b: WriteBatch) => void> = [];
+
+      for (const t of teachers.slice(0, 200)) {
+        const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', t.id);
+        if (existingTeacherIds.has(t.id)) {
+          ops.push((b) =>
+            b.update(
+              ref,
+              stripUndefinedDeep({
+                name: clampString(t.name, 120) || 'معلم',
+                specialty: clampNullableString(t.specialty, 100),
+                phone: clampNullableString(t.phone, 32),
+                teachingClasses: clampNullableString(t.teachingClasses, 300),
+                assignedCommitteeId: clampNullableString(t.assignedCommitteeId, 128),
+                updatedAt: serverTimestamp(),
+              })
+            )
+          );
+        } else {
+          ops.push((b) =>
+            b.set(
+              ref,
+              stripUndefinedDeep({
+                id: t.id,
+                ownerId: uid,
+                workspaceId: SHARED_WORKSPACE_ID,
+                name: clampString(t.name, 120) || 'معلم',
+                specialty: clampOptionalString(t.specialty, 100),
+                phone: clampOptionalString(t.phone, 32),
+                teachingClasses: clampOptionalString(t.teachingClasses, 300),
+                assignedCommitteeId: clampOptionalString(t.assignedCommitteeId, 128),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            )
+          );
         }
-      );
-      setState((prev) => (prev ? { ...prev, teachers: res.teachers } : prev));
-      return res;
+      }
+
+      for (const old of curr.teachers) {
+        if (!nextTeacherIds.has(old.id)) {
+          ops.push((b) =>
+            b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', old.id))
+          );
+        }
+      }
+
+      if (autoAssign && teachers.length > 0) {
+        for (const c of next.committees) {
+          ops.push((b) =>
+            b.update(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id), {
+              proctorName: clampString(c.proctorName, 120),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        }
+      }
+
+      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/teachers`);
+      return { teachers, assignedCount };
     },
     []
   );
@@ -675,13 +1493,38 @@ export function useControlRoom(soundEnabled: boolean) {
       phone?: string;
       teachingClasses?: string;
     }): Promise<TeacherRecord> => {
-      const created = await apiJson<TeacherRecord>('/api/teachers', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
-      setState((prev) =>
-        prev ? { ...prev, teachers: upsertById(prev.teachers, created) } : prev
-      );
+      const uid = requireUid();
+      const name = clampString(input.name, 120);
+      if (!name) throw new Error('يرجى كتابة اسم المعلم');
+
+      const id = makeValidId('tch');
+      const created: TeacherRecord = {
+        id,
+        name,
+        specialty: clampOptionalString(input.specialty, 100),
+        phone: clampOptionalString(input.phone, 32),
+        teachingClasses: clampOptionalString(input.teachingClasses, 300),
+      };
+
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/teachers/${id}`;
+      try {
+        await setDoc(
+          doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', id),
+          stripUndefinedDeep({
+            id,
+            ownerId: uid,
+            workspaceId: SHARED_WORKSPACE_ID,
+            name: created.name,
+            specialty: created.specialty,
+            phone: created.phone,
+            teachingClasses: created.teachingClasses,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, path);
+      }
       return created;
     },
     []
@@ -697,56 +1540,186 @@ export function useControlRoom(soundEnabled: boolean) {
         teachingClasses?: string;
       }
     ): Promise<TeacherRecord> => {
-      const updated = await apiJson<TeacherRecord>(`/api/teachers/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
-      setState((prev) =>
-        prev ? { ...prev, teachers: upsertById(prev.teachers, updated) } : prev
-      );
+      requireUid();
+      const existing = stateRef.current?.teachers.find((t) => t.id === id);
+      if (!existing) throw new Error('المعلم غير موجود');
+
+      const updatePayload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      const updated: TeacherRecord = { ...existing };
+
+      if (patch.name !== undefined) {
+        updated.name = clampString(patch.name, 120) || existing.name;
+        updatePayload.name = updated.name;
+      }
+      if (patch.specialty !== undefined) {
+        updated.specialty = clampOptionalString(patch.specialty, 100);
+        updatePayload.specialty = clampNullableString(patch.specialty, 100);
+      }
+      if (patch.phone !== undefined) {
+        updated.phone = clampOptionalString(patch.phone, 32);
+        updatePayload.phone = clampNullableString(patch.phone, 32);
+      }
+      if (patch.teachingClasses !== undefined) {
+        updated.teachingClasses = clampOptionalString(patch.teachingClasses, 300);
+        updatePayload.teachingClasses = clampNullableString(patch.teachingClasses, 300);
+      }
+
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/teachers/${id}`;
+      try {
+        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', id), updatePayload);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
       return updated;
     },
     []
   );
 
   const deleteTeacher = useCallback(async (id: string) => {
-    await apiJson<{ ok: boolean }>(`/api/teachers/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    setState((prev) =>
-      prev ? { ...prev, teachers: prev.teachers.filter((t) => t.id !== id) } : prev
-    );
+    requireUid();
+    const path = `workspaces/${SHARED_WORKSPACE_ID}/teachers/${id}`;
+    try {
+      await deleteDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', id));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
   }, []);
 
   const autoAssignTeachers = useCallback(async () => {
-    const res = await apiJson<{ committees: Committee[] }>('/api/teachers/auto-assign', {
-      method: 'POST',
+    requireUid();
+    const curr = stateRef.current;
+    if (!curr || curr.teachers.length === 0) return;
+
+    const ops: Array<(b: WriteBatch) => void> = [];
+    curr.committees.forEach((c, idx) => {
+      const teacher = curr.teachers[idx % curr.teachers.length];
+      ops.push((b) =>
+        b.update(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id), {
+          proctorName: clampString(teacher.name, 120),
+          updatedAt: serverTimestamp(),
+        })
+      );
     });
-    setState((prev) =>
-      prev
-        ? { ...prev, committees: [...res.committees].sort((a, b) => a.number - b.number) }
-        : prev
-    );
+
+    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees`);
   }, []);
 
   const updatePaperClasses = useCallback(
     async (stageId: string, classes: PaperClassSection[]) => {
-      const nextMap = await apiJson<Record<string, PaperClassSection[]>>('/api/paper-classes', {
-        method: 'PUT',
-        body: JSON.stringify({ stageId, classes }),
-      });
-      setState((prev) => (prev ? { ...prev, paperClasses: nextMap } : prev));
+      requireUid();
+      const curr = stateRef.current;
+      if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+
+      const nextMap: Record<string, PaperClassSection[]> = {
+        ...(curr.paperClasses ?? {}),
+        [stageId]: classes.slice(0, 60),
+      };
+      const path = `workspaces/${SHARED_WORKSPACE_ID}`;
+      try {
+        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID), {
+          paperClasses: stripUndefinedDeep(nextMap),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
       return nextMap;
     },
     []
   );
 
   const updatePaperTracking = useCallback(async (records: PaperTrackingPatchInput[]) => {
-    const nextMap = await apiJson<PaperTrackingMap>('/api/paper-tracking', {
-      method: 'PATCH',
-      body: JSON.stringify({ records }),
-    });
-    setState((prev) => (prev ? { ...prev, paperTracking: nextMap } : prev));
+    const uid = requireUid();
+    const curr = stateRef.current;
+    if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+
+    const nowIso = new Date().toISOString();
+    const nextMap: PaperTrackingMap = { ...(curr.paperTracking ?? {}) };
+    const ops: Array<(b: WriteBatch) => void> = [];
+
+    for (const patch of records) {
+      const key = `${patch.dayId}::p${patch.periodNumber}::${patch.stageId}::${patch.classId}`;
+      const docId = toTrackingDocId(key);
+      const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking', docId);
+      const existing = curr.paperTracking?.[key];
+
+      const fieldPatch: Record<string, unknown> = {
+        updatedAtIso: nowIso,
+        updatedAt: serverTimestamp(),
+      };
+      if (patch.teacherName !== undefined) {
+        fieldPatch.teacherName = clampNullableString(patch.teacherName, 120);
+      }
+      if (patch.questionsCopiedAt !== undefined) {
+        fieldPatch.questionsCopiedAt = clampNullableString(patch.questionsCopiedAt, 64);
+      }
+      if (patch.receivedFromProctorsAt !== undefined) {
+        fieldPatch.receivedFromProctorsAt = clampNullableString(patch.receivedFromProctorsAt, 64);
+      }
+      if (patch.essayGradedAt !== undefined) {
+        fieldPatch.essayGradedAt = clampNullableString(patch.essayGradedAt, 64);
+      }
+      if (patch.autoGradedAt !== undefined) {
+        fieldPatch.autoGradedAt = clampNullableString(patch.autoGradedAt, 64);
+      }
+      if (patch.recordedAt !== undefined) {
+        fieldPatch.recordedAt = clampNullableString(patch.recordedAt, 64);
+      }
+      if (patch.auditedAt !== undefined) {
+        fieldPatch.auditedAt = clampNullableString(patch.auditedAt, 64);
+      }
+      if (patch.printedAt !== undefined) {
+        fieldPatch.printedAt = clampNullableString(patch.printedAt, 64);
+      }
+      if (patch.matchedAt !== undefined) {
+        fieldPatch.matchedAt = clampNullableString(patch.matchedAt, 64);
+      }
+      if (patch.answerSheetsReceivedAt !== undefined) {
+        fieldPatch.answerSheetsReceivedAt = clampNullableString(patch.answerSheetsReceivedAt, 64);
+      }
+      if (patch.archivedAt !== undefined) {
+        fieldPatch.archivedAt = clampNullableString(patch.archivedAt, 64);
+      }
+      if (patch.notes !== undefined) {
+        fieldPatch.notes = clampNullableString(patch.notes, 500);
+      }
+
+      if (existing) {
+        ops.push((b) => b.update(ref, fieldPatch));
+      } else {
+        ops.push((b) =>
+          b.set(
+            ref,
+            stripUndefinedDeep({
+              key: clampString(key, 200),
+              ownerId: uid,
+              workspaceId: SHARED_WORKSPACE_ID,
+              dayId: clampString(patch.dayId, 64),
+              periodNumber: patch.periodNumber === 2 ? 2 : 1,
+              stageId: clampString(patch.stageId, 64),
+              classId: clampString(patch.classId, 64),
+              ...fieldPatch,
+              createdAt: serverTimestamp(),
+            })
+          )
+        );
+      }
+
+      nextMap[key] = {
+        ...(existing ?? {
+          key,
+          dayId: patch.dayId,
+          periodNumber: patch.periodNumber,
+          stageId: patch.stageId,
+          classId: patch.classId,
+        }),
+        ...patch,
+        key,
+        updatedAt: nowIso,
+      };
+    }
+
+    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/paperTracking`);
     return nextMap;
   }, []);
 
@@ -754,6 +1727,7 @@ export function useControlRoom(soundEnabled: boolean) {
     state,
     loading,
     error,
+    anonymousAuthDisabled,
     connected,
     refetch,
     createRequest,

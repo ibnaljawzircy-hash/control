@@ -33,14 +33,20 @@
     },
     "Workspace": {
       "title": "Workspace",
-      "description": "School exam control room workspace storing exam schedules, stages, and paper class definitions.",
+      "description": "Shared school exam control room workspace storing exam schedules, stages, and paper class definitions.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Owner Firebase Auth UID."
+          "description": "Creator Firebase Auth UID."
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical workspace identifier matching document ID."
         },
         "session": {
           "type": "object",
@@ -61,11 +67,45 @@
           "description": "Server last-updated timestamp."
         }
       },
-      "required": ["ownerId", "session", "createdAt", "updatedAt"]
+      "required": ["ownerId", "workspaceId", "session", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Active authenticated device/operator session enrolled in a shared school control room workspace (including silent Anonymous Auth sessions for proctor phones and control room screens).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the enrolled session."
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent workspace ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["operator"],
+          "maxLength": 32,
+          "description": "Non-privileged operator role for control room and proctor screens."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "workspaceId", "role", "createdAt", "updatedAt"]
     },
     "Committee": {
       "title": "Committee",
-      "description": "Exam committee hall with assigned room, stage, proctor, bounded student roster, and paper timestamps.",
+      "description": "Exam committee hall with optional room/floor, stage, proctor, bounded student roster, and paper timestamps.",
       "type": "object",
       "properties": {
         "id": {
@@ -376,6 +416,10 @@
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/Workspace" },
       "description": "Root control room workspace containing exam session schedules and paper classes."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Enrolled authenticated device/operator sessions for revocable Master Gate access."
     },
     "/workspaces/{workspaceId}/committees/{committeeId}": {
       "schema": { "$ref": "#/entities/Committee" },

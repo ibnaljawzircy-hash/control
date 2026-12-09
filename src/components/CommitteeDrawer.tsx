@@ -101,7 +101,7 @@ export function CommitteeDrawer({
               </h2>
               {(() => {
                 const loc = [committee.room, committee.floor]
-                  .map((v) => v.trim())
+                  .map((v) => (v ?? '').trim())
                   .filter(Boolean)
                   .join(' · ');
                 return loc ? (

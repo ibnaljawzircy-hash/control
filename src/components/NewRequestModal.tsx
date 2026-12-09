@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Send, X } from 'lucide-react';
 import {
   Committee,
@@ -44,8 +44,10 @@ export function NewRequestModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setCommitteeId(initialCommitteeId || committees[0]?.id || '');
       setType(RequestType.ABSENCE);
       setSelectedStudentId('');
@@ -56,7 +58,23 @@ export function NewRequestModal({
       setNotes('');
       setError(null);
     }
+    wasOpenRef.current = open;
   }, [open, initialCommitteeId, committees]);
+
+  useEffect(() => {
+    if (open && committees.length > 0 && !committees.some((c) => c.id === committeeId)) {
+      setCommitteeId(committees[0].id);
+    }
+  }, [open, committees, committeeId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -169,7 +187,7 @@ export function NewRequestModal({
               {committees.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
-                  {c.room.trim() ? ` — ${c.room.trim()}` : ''} ({c.proctorName})
+                  {(c.room ?? '').trim() ? ` — ${(c.room ?? '').trim()}` : ''} ({c.proctorName})
                 </option>
               ))}
             </select>

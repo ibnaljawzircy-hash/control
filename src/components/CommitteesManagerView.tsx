@@ -1185,7 +1185,7 @@ export function CommitteesManagerView({
                                       />
                                     </div>
                                     <div className="flex items-center justify-end gap-1.5">
-                                      {(c.room.trim() || c.floor.trim() || quickRoom.trim() || quickFloor.trim()) && (
+                                      {((c.room ?? '').trim() || (c.floor ?? '').trim() || quickRoom.trim() || quickFloor.trim()) && (
                                         <button
                                           type="button"
                                           disabled={isBusy}
@@ -1399,7 +1399,7 @@ export function CommitteesManagerView({
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     كشف القاعة — {printCommittee.name}
-                    {printCommittee.room.trim() ? ` (${printCommittee.room.trim()})` : ''}
+                    {(printCommittee.room ?? '').trim() ? ` (${(printCommittee.room ?? '').trim()})` : ''}
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {stName} · {sortedStudents.length} طالب

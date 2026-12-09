@@ -56,6 +56,8 @@ import { LatinDateInput, LatinTimeInput } from './LatinDateTimeInputs';
 
 interface SettingsViewProps {
   mode?: 'settings' | 'halls';
+  initialSubTab?: SettingsSubTab;
+  initialSubTabNonce?: number;
   session: ExamSession;
   committees: Committee[];
   sessionStages: StageSchedule[];
@@ -103,7 +105,7 @@ interface SettingsViewProps {
   onDeleteTeacher: (id: string) => Promise<unknown>;
 }
 
-type SettingsSubTab = 'schedule' | 'committees_excel' | 'teachers';
+export type SettingsSubTab = 'schedule' | 'committees_excel' | 'teachers';
 
 const STAGE_HEADER_STYLES = [
   'bg-sky-50/90 dark:bg-sky-950/35 text-sky-950 dark:text-sky-100 border-sky-200 dark:border-sky-900/70',
@@ -127,6 +129,8 @@ function cloneStage(stage: StageSchedule): StageSchedule {
 
 export function SettingsView({
   mode = 'settings',
+  initialSubTab,
+  initialSubTabNonce,
   session,
   committees,
   sessionStages,
@@ -149,8 +153,14 @@ export function SettingsView({
   onUpdateTeacher,
   onDeleteTeacher,
 }: SettingsViewProps) {
-  const [subTab, setSubTab] = useState<SettingsSubTab>('schedule');
+  const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab ?? 'schedule');
   const effectiveSubTab: SettingsSubTab = mode === 'halls' ? 'committees_excel' : subTab;
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab, initialSubTabNonce]);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showHallSetupTools, setShowHallSetupTools] = useState<boolean>(true);

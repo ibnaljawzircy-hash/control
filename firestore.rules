@@ -57,6 +57,16 @@ service cloud.firestore {
         get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
     }
 
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+
+    function hasWorkspaceAccess(workspaceId) {
+      return isWorkspaceMember(workspaceId) || isWorkspaceOwner(workspaceId) || isAdmin();
+    }
+
     // ==================== VALIDATION BLUEPRINTS ====================
 
     function isValidAdminDoc(data) {
@@ -68,12 +78,27 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    function isValidWorkspace(data) {
-      return data.keys().hasAll(['ownerId', 'session', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'session', 'paperClasses', 'createdAt', 'updatedAt']) &&
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['ownerId', 'workspaceId', 'session', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'workspaceId', 'session', 'paperClasses', 'createdAt', 'updatedAt']) &&
         isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
         data.session is map && data.session.keys().size() <= 30 &&
         (!('paperClasses' in data) || (data.paperClasses is map && data.paperClasses.keys().size() <= 20)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, workspaceId, memberId) {
+      return data.keys().hasAll(['uid', 'workspaceId', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'workspaceId', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == memberId &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.role is string && data.role.size() <= 32 &&
+        data.role in ['operator'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -223,31 +248,33 @@ service cloud.firestore {
     }
 
     match /workspaces/{workspaceId} {
-      allow get: if isVerifiedUser() && isValidId(workspaceId) && (
-        (resource == null && workspaceId == 'ws-' + request.auth.uid) ||
-        (resource != null && existing().ownerId == request.auth.uid) ||
+      allow get: if isSignedIn() && isValidId(workspaceId) && (
+        (resource == null && workspaceId == 'school-main') ||
+        (resource == null && isVerifiedUser() && workspaceId == 'ws-' + request.auth.uid) ||
+        (resource != null && (existing().ownerId == request.auth.uid || isWorkspaceMember(workspaceId))) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isValidId(workspaceId) &&
-        isValidWorkspace(incoming()) &&
+        isValidWorkspace(incoming(), workspaceId) &&
         incoming().ownerId == request.auth.uid &&
-        (workspaceId == 'ws-' + request.auth.uid || isAdmin()) &&
+        (workspaceId == 'school-main' || (isVerifiedUser() && workspaceId == 'ws-' + request.auth.uid) || isAdmin()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() &&
         isValidId(workspaceId) &&
-        isValidWorkspace(incoming()) &&
+        isValidWorkspace(incoming(), workspaceId) &&
         incoming().ownerId == existing().ownerId &&
+        incoming().workspaceId == existing().workspaceId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
           (
-            existing().ownerId == request.auth.uid && (
+            (existing().ownerId == request.auth.uid || isWorkspaceMember(workspaceId)) && (
               incoming().diff(existing()).affectedKeys().hasOnly(['session', 'updatedAt']) ||
               incoming().diff(existing()).affectedKeys().hasOnly(['paperClasses', 'updatedAt']) ||
               incoming().diff(existing()).affectedKeys().hasOnly(['session', 'paperClasses', 'updatedAt'])
@@ -258,27 +285,51 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(workspaceId) &&
         (existing().ownerId == request.auth.uid || isAdmin());
 
+      // ---------------- MEMBERS SUBCOLLECTION (MASTER GATE) ----------------
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(memberId) && (
+          request.auth.uid == memberId || isAdmin()
+        );
+        allow list: if isAdmin();
+
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          memberId == request.auth.uid &&
+          workspaceId == 'school-main' &&
+          isValidMember(incoming(), workspaceId, memberId) &&
+          incoming().uid == request.auth.uid &&
+          incoming().role == 'operator' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(memberId);
+      }
+
       // ---------------- COMMITTEES SUBCOLLECTION ----------------
       match /committees/{committeeId} {
-        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(committeeId) && (
-          (resource == null && isWorkspaceOwner(workspaceId)) ||
-          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(committeeId) && (
+          (resource == null && hasWorkspaceAccess(workspaceId)) ||
+          (resource != null && existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) ||
           isAdmin()
         );
 
-        allow list: if isVerifiedUser() &&
-          (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+          existing().workspaceId == workspaceId &&
+          hasWorkspaceAccess(workspaceId);
 
-        allow create: if isVerifiedUser() &&
+        allow create: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(committeeId) &&
           isValidCommittee(incoming(), workspaceId, committeeId) &&
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
+          hasWorkspaceAccess(workspaceId);
 
-        allow update: if isVerifiedUser() &&
+        allow update: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(committeeId) &&
           isValidCommittee(incoming(), workspaceId, committeeId) &&
@@ -290,8 +341,7 @@ service cloud.firestore {
           (
             isAdmin() ||
             (
-              existing().ownerId == request.auth.uid &&
-              isWorkspaceOwner(workspaceId) && (
+              hasWorkspaceAccess(workspaceId) && (
                 // Action: Edit hall metadata
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'number', 'name', 'room', 'floor', 'proctorName', 'subject', 'stageId', 'studentCount', 'updatedAt'
@@ -314,32 +364,33 @@ service cloud.firestore {
             )
           );
 
-        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(committeeId) &&
-          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(committeeId) &&
+          ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
       }
 
       // ---------------- REQUESTS SUBCOLLECTION ----------------
       match /requests/{requestId} {
-        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(requestId) && (
-          (resource == null && isWorkspaceOwner(workspaceId)) ||
-          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(requestId) && (
+          (resource == null && hasWorkspaceAccess(workspaceId)) ||
+          (resource != null && existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) ||
           isAdmin()
         );
 
-        allow list: if isVerifiedUser() &&
-          (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+          existing().workspaceId == workspaceId &&
+          hasWorkspaceAccess(workspaceId);
 
-        allow create: if isVerifiedUser() &&
+        allow create: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(requestId) &&
           isValidRequest(incoming(), workspaceId, requestId) &&
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin()) &&
+          hasWorkspaceAccess(workspaceId) &&
           exists(/databases/$(database)/documents/workspaces/$(workspaceId)/committees/$(incoming().committeeId));
 
-        allow update: if isVerifiedUser() &&
+        allow update: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(requestId) &&
           isValidRequest(incoming(), workspaceId, requestId) &&
@@ -353,8 +404,7 @@ service cloud.firestore {
           (
             isAdmin() ||
             (
-              existing().ownerId == request.auth.uid &&
-              isWorkspaceOwner(workspaceId) &&
+              hasWorkspaceAccess(workspaceId) &&
               // Terminal state lock: once resolved, non-admins cannot reopen or alter
               existing().status != 'resolved' && (
                 // Action: Acknowledge request
@@ -371,31 +421,32 @@ service cloud.firestore {
             )
           );
 
-        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(requestId) &&
-          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(requestId) &&
+          ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
       }
 
       // ---------------- TEACHERS SUBCOLLECTION ----------------
       match /teachers/{teacherId} {
-        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(teacherId) && (
-          (resource == null && isWorkspaceOwner(workspaceId)) ||
-          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(teacherId) && (
+          (resource == null && hasWorkspaceAccess(workspaceId)) ||
+          (resource != null && existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) ||
           isAdmin()
         );
 
-        allow list: if isVerifiedUser() &&
-          (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+          existing().workspaceId == workspaceId &&
+          hasWorkspaceAccess(workspaceId);
 
-        allow create: if isVerifiedUser() &&
+        allow create: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(teacherId) &&
           isValidTeacher(incoming(), workspaceId, teacherId) &&
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
+          hasWorkspaceAccess(workspaceId);
 
-        allow update: if isVerifiedUser() &&
+        allow update: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(teacherId) &&
           isValidTeacher(incoming(), workspaceId, teacherId) &&
@@ -407,8 +458,7 @@ service cloud.firestore {
           (
             isAdmin() ||
             (
-              existing().ownerId == request.auth.uid &&
-              isWorkspaceOwner(workspaceId) && (
+              hasWorkspaceAccess(workspaceId) && (
                 // Action: Edit teacher details
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'name', 'specialty', 'phone', 'teachingClasses', 'updatedAt'
@@ -416,36 +466,41 @@ service cloud.firestore {
                 // Action: Assign committee
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'assignedCommitteeId', 'updatedAt'
+                ]) ||
+                // Action: Full teacher update during Excel import
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'specialty', 'phone', 'teachingClasses', 'assignedCommitteeId', 'updatedAt'
                 ])
               )
             )
           );
 
-        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(teacherId) &&
-          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(teacherId) &&
+          ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
       }
 
       // ---------------- PAPER TRACKING SUBCOLLECTION ----------------
       match /paperTracking/{trackingId} {
-        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(trackingId) && (
-          (resource == null && isWorkspaceOwner(workspaceId)) ||
-          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(trackingId) && (
+          (resource == null && hasWorkspaceAccess(workspaceId)) ||
+          (resource != null && existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) ||
           isAdmin()
         );
 
-        allow list: if isVerifiedUser() &&
-          (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+          existing().workspaceId == workspaceId &&
+          hasWorkspaceAccess(workspaceId);
 
-        allow create: if isVerifiedUser() &&
+        allow create: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(trackingId) &&
           isValidPaperTracking(incoming(), workspaceId) &&
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
+          hasWorkspaceAccess(workspaceId);
 
-        allow update: if isVerifiedUser() &&
+        allow update: if isSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(trackingId) &&
           isValidPaperTracking(incoming(), workspaceId) &&
@@ -461,8 +516,7 @@ service cloud.firestore {
           (
             isAdmin() ||
             (
-              existing().ownerId == request.auth.uid &&
-              isWorkspaceOwner(workspaceId) &&
+              hasWorkspaceAccess(workspaceId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'teacherName', 'questionsCopiedAt', 'receivedFromProctorsAt',
                 'essayGradedAt', 'autoGradedAt', 'recordedAt', 'auditedAt',
@@ -472,8 +526,8 @@ service cloud.firestore {
             )
           );
 
-        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(trackingId) &&
-          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(trackingId) &&
+          ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
       }
     }
   }

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BellRing,
@@ -171,6 +171,25 @@ export function ProctorPortalView({
     setFeedback(msg);
     window.setTimeout(() => setFeedback((curr) => (curr === msg ? null : curr)), 5000);
   };
+
+  const activeCommitteeId = committee?.id;
+  useEffect(() => {
+    setStudentSearch('');
+    setConfirmResetAttendance(false);
+    setShowAddStudent(false);
+    setNewStudentName('');
+    setNewStudentSeat('');
+    setNewStudentPhone('');
+    setSelectedStudentId('');
+    setManualStudentName('');
+    setManualSeatNumber('');
+    setExitReasons([]);
+    setExitNotes('');
+    setUrgentReasons([]);
+    setUrgentNotes('');
+    setError(null);
+    setFeedback(null);
+  }, [activeCommitteeId]);
 
   if (!committee) {
     return (
@@ -431,7 +450,7 @@ export function ProctorPortalView({
             </div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1 truncate">
               {committee.name}
-              {committee.room.trim() ? ` · ${committee.room.trim()}` : ''}
+              {(committee.room ?? '').trim() ? ` · ${(committee.room ?? '').trim()}` : ''}
             </h1>
             {(() => {
               const resolvedPeriod = resolveScheduledPeriodForDisplay(schedule);
@@ -440,10 +459,10 @@ export function ProctorPortalView({
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                     {proctorDuty?.proctorName || committee.proctorName}{' '}
                     <span aria-hidden="true">·</span> {resolvedPeriod.subject}
-                    {committee.floor.trim() && (
+                    {(committee.floor ?? '').trim() && (
                       <>
                         {' '}
-                        <span aria-hidden="true">·</span> {committee.floor.trim()}
+                        <span aria-hidden="true">·</span> {(committee.floor ?? '').trim()}
                       </>
                     )}
                   </p>
@@ -520,7 +539,7 @@ export function ProctorPortalView({
               {committees.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
-                  {c.room.trim() ? ` — ${c.room.trim()}` : ''} ({c.proctorName})
+                  {(c.room ?? '').trim() ? ` — ${(c.room ?? '').trim()}` : ''} ({c.proctorName})
                 </option>
               ))}
             </select>
@@ -1104,7 +1123,7 @@ export function ProctorPortalView({
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
               يُطلق تنبيهاً صوتياً فورياً وتتحول {committee.name}
-              {committee.room.trim() ? ` (${committee.room.trim()})` : ''} للأحمر على شاشة الكنترول لحضور المشرف فوراً.
+              {(committee.room ?? '').trim() ? ` (${(committee.room ?? '').trim()})` : ''} للأحمر على شاشة الكنترول لحضور المشرف فوراً.
             </p>
           </div>
 

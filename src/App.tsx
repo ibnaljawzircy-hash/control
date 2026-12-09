@@ -26,6 +26,7 @@ import {
   RequestType,
 } from './types/control';
 import { useControlRoom } from './hooks/useControlRoom';
+import { FIREBASE_AUTH_PROVIDERS_URL } from './firebase';
 import {
   computeLiveScheduleState,
   formatCompactRemaining,
@@ -38,10 +39,9 @@ import { CommitteeCard } from './components/CommitteeCard';
 import { CommitteeDrawer } from './components/CommitteeDrawer';
 import { NewRequestModal } from './components/NewRequestModal';
 import { RequestsLogView } from './components/RequestsLogView';
-import { CommitteesManagerView } from './components/CommitteesManagerView';
 import { ExamPapersTrackingView } from './components/ExamPapersTrackingView';
 import { ProctorPortalView } from './components/ProctorPortalView';
-import { SettingsView } from './components/SettingsView';
+import { SettingsSubTab, SettingsView } from './components/SettingsView';
 import { QrCodeModal } from './components/QrCodeModal';
 
 type ActiveTab = 'board' | 'log' | 'papers' | 'proctor' | 'settings';
@@ -75,13 +75,30 @@ export default function App() {
   );
   const [canReturnToControl, setCanReturnToControl] = useState<boolean>(false);
 
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [darkMode, setDarkMode] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('control_room_sound_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('control_room_dark_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [wallboardMode, setWallboardMode] = useState(false);
   const [boardFilter, setBoardFilter] = useState<BoardFilter>('all');
   const [stageFilter, setStageFilter] = useState<string>('all');
   const [prioritizeAlerts, setPrioritizeAlerts] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [settingsSubTabTarget, setSettingsSubTabTarget] = useState<{
+    tab: SettingsSubTab;
+    nonce: number;
+  } | null>(null);
 
   const [selectedCommitteeId, setSelectedCommitteeId] = useState<string | null>(null);
   const [requestModalOpen, setRequestModalOpen] = useState(false);
@@ -95,6 +112,7 @@ export default function App() {
     state,
     loading,
     error,
+    anonymousAuthDisabled,
     refetch,
     createRequest,
     updateRequestStatus,
@@ -122,10 +140,83 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Sync dark mode class on <html>
+  // Sync & persist dark mode class on <html>
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      window.localStorage.setItem('control_room_dark_mode', String(darkMode));
+    } catch {
+      // ignore storage errors
+    }
   }, [darkMode]);
+
+  // Persist audio alert preference
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('control_room_sound_enabled', String(soundEnabled));
+    } catch {
+      // ignore storage errors
+    }
+  }, [soundEnabled]);
+
+  // Keep proctorCommitteeId & selectedCommitteeId valid if a committee is deleted or replaced
+  useEffect(() => {
+    if (!state || state.committees.length === 0) {
+      if (selectedCommitteeId) setSelectedCommitteeId(null);
+      return;
+    }
+    if (!state.committees.some((c) => c.id === proctorCommitteeId)) {
+      setProctorCommitteeId(state.committees[0].id);
+    }
+    if (selectedCommitteeId && !state.committees.some((c) => c.id === selectedCommitteeId)) {
+      setSelectedCommitteeId(null);
+    }
+  }, [state?.committees, proctorCommitteeId, selectedCommitteeId]);
+
+  // React to URL query/hash changes (e.g. browser back/forward or QR deep link)
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const param = getInitialTeacherFromUrl();
+      if (param) {
+        setProctorCommitteeId(param);
+        setLockedProctorMode(true);
+        setCanReturnToControl(false);
+        setActiveTab('proctor');
+      } else if (lockedProctorMode && !canReturnToControl) {
+        setLockedProctorMode(false);
+        setActiveTab('board');
+      }
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener('hashchange', syncFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener('hashchange', syncFromUrl);
+    };
+  }, [lockedProctorMode, canReturnToControl]);
+
+  // Global Escape key shortcut for closing overlays or exiting wallboard fullscreen
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (qrModalMode) {
+        setQrModalMode(null);
+      } else if (requestModalOpen) {
+        setRequestModalOpen(false);
+      } else if (selectedCommitteeId) {
+        setSelectedCommitteeId(null);
+      } else if (wallboardMode) {
+        setWallboardMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [qrModalMode, requestModalOpen, selectedCommitteeId, wallboardMode]);
+
+  // Scroll to top cleanly when switching primary tabs
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeTab]);
 
   // All configured educational stages (Elementary, Middle, custom...)
   const stages = useMemo(
@@ -357,18 +448,32 @@ export default function App() {
     if (error || !state || !liveSchedule) {
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-3">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-3">
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              تعذر تحميل بيانات اللجنة
+              {anonymousAuthDisabled
+                ? 'يلزم تفعيل الدخول المجهول (Anonymous) في Firebase'
+                : 'تعذر تحميل بيانات اللجنة'}
             </p>
-            {error && <p className="text-xs text-slate-500 dark:text-slate-400">{error}</p>}
-            <button
-              type="button"
-              onClick={refetch}
-              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
-            >
-              إعادة المحاولة
-            </button>
+            {error && <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{error}</p>}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {anonymousAuthDisabled && (
+                <a
+                  href={FIREBASE_AUTH_PROVIDERS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg"
+                >
+                  فتح إعدادات Firebase للتفعيل
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={refetch}
+                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+              >
+                {anonymousAuthDisabled ? 'إعادة المحاولة بعد التفعيل' : 'إعادة المحاولة'}
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -487,18 +592,36 @@ export default function App() {
             ))}
           </div>
         ) : error || !state || !liveSchedule ? (
-          <div className="max-w-md mx-auto my-16 p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-3">
+          <div className="max-w-lg mx-auto my-16 p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-3.5">
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              تعذر تحميل بيانات اللجان
+              {anonymousAuthDisabled
+                ? 'خطوة أخيرة: تفعيل الدخول المجهول (Anonymous) في Firebase'
+                : 'تعذر تحميل بيانات اللجان'}
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{error}</p>
-            <button
-              type="button"
-              onClick={refetch}
-              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 rounded-lg cursor-pointer"
-            >
-              إعادة المحاولة
-            </button>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              {anonymousAuthDisabled
+                ? 'لتعمل المنصة مباشرة على Vercel وجوالات المعلمين بدون أي صفحة تسجيل دخول، افتح Authentication → Sign-in method في Firebase وفعّل خيار «مجهول / Anonymous» ثم اضغط حفظ.'
+                : error}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {anonymousAuthDisabled && (
+                <a
+                  href={FIREBASE_AUTH_PROVIDERS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg"
+                >
+                  فتح لوحة Firebase للتفعيل
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={refetch}
+                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 rounded-lg cursor-pointer"
+              >
+                {anonymousAuthDisabled ? 'إعادة المحاولة بعد التفعيل' : 'إعادة المحاولة'}
+              </button>
+            </div>
           </div>
         ) : activeTab === 'board' ? (
           <div className="space-y-4">
@@ -810,20 +933,44 @@ export default function App() {
 
             {/* Single-Page Committees Grid */}
             {visibleCommittees.length === 0 ? (
-              <div className="py-16 px-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-2">
-                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  لا توجد لجان تطابق التصفية المحددة
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBoardFilter('all');
-                    setStageFilter('all');
-                  }}
-                  className="text-xs font-semibold text-red-700 dark:text-red-400 hover:underline cursor-pointer"
-                >
-                  عرض جميع اللجان
-                </button>
+              <div className="py-16 px-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-3">
+                {stats.total === 0 ? (
+                  <>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      لا توجد لجان مضافة حالياً
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsSubTabTarget((prev) => ({
+                          tab: 'committees_excel',
+                          nonce: (prev?.nonce ?? 0) + 1,
+                        }));
+                        setActiveTab('settings');
+                      }}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      إضافة اللجان من الإعدادات
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      لا توجد لجان تطابق التصفية المحددة
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBoardFilter('all');
+                        setStageFilter('all');
+                      }}
+                      className="text-xs font-semibold text-red-700 dark:text-red-400 hover:underline cursor-pointer"
+                    >
+                      عرض جميع اللجان
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
               <section
@@ -885,6 +1032,8 @@ export default function App() {
           />
         ) : activeTab === 'settings' ? (
           <SettingsView
+            initialSubTab={settingsSubTabTarget?.tab}
+            initialSubTabNonce={settingsSubTabTarget?.nonce}
             session={state.session}
             committees={state.committees}
             sessionStages={stages}

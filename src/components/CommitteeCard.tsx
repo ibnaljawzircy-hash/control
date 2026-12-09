@@ -101,7 +101,7 @@ export function CommitteeCard({
                 <h3 className={`font-bold text-white tabular-nums ${wallboardMode ? 'text-xl' : 'text-lg'}`}>
                   {committee.name}
                 </h3>
-                {committee.room.trim() && (
+                {(committee.room ?? '').trim() && (
                   <span className="text-xs text-red-100 truncate">{committee.room}</span>
                 )}
               </div>
@@ -217,7 +217,7 @@ export function CommitteeCard({
               <h3 className={`font-bold text-slate-900 dark:text-slate-100 tabular-nums ${wallboardMode ? 'text-xl' : 'text-lg'}`}>
                 {committee.name}
               </h3>
-              {committee.room.trim() && (
+              {(committee.room ?? '').trim() && (
                 <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   {committee.room}
                 </span>
@@ -237,7 +237,7 @@ export function CommitteeCard({
                 <span>{effectiveSubject}</span>
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">{committee.studentCount} طالب</span>
-                {(showStageLabel ? schedule.stageName : committee.floor.trim()) && (
+                {(showStageLabel ? schedule.stageName : (committee.floor ?? '').trim()) && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span>{showStageLabel ? schedule.stageName : committee.floor}</span>
