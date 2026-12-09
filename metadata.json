@@ -1,0 +1,6 @@
+{
+  "name": "منصة كنترول الاختبارات",
+  "description": "شاشة متابعة فورية للجان الاختبارات وإدارة طلبات اللجان (غياب طالب، أدوات مدرسية، خروج طالب طارئ) في صفحة واحدة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

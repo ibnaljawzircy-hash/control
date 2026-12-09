@@ -1,0 +1,296 @@
+import { AlertTriangle, Check, CheckCircle2, Clock, Plus } from 'lucide-react';
+import {
+  AttendanceStatus,
+  Committee,
+  CommitteeRequest,
+  REQUEST_STATUS_META,
+  REQUEST_TYPE_META,
+  RequestStatus,
+  RequestType,
+} from '../types/control';
+import {
+  LiveScheduleState,
+  ResolvedProctorDuty,
+  resolveScheduledPeriodForDisplay,
+} from '../utils/schedule';
+import { resolveRequestPhone } from '../utils/phone';
+import { formatElapsed } from '../utils/time';
+import { CircularCountdown } from './CircularCountdown';
+import { QuickContactActions } from './QuickContactActions';
+import { RequestIcon } from './RequestIcon';
+
+interface CommitteeCardProps {
+  committee: Committee;
+  activeRequests: CommitteeRequest[];
+  schedule: LiveScheduleState;
+  proctorDuty?: ResolvedProctorDuty;
+  showStageLabel?: boolean;
+  nowMs: number;
+  wallboardMode: boolean;
+  onSelect: (committee: Committee) => void;
+  onQuickRequest: (committee: Committee) => void;
+  onAcknowledge: (requestId: string) => void;
+  onResolveAll: (committeeId: string) => void;
+}
+
+export function CommitteeCard({
+  committee,
+  activeRequests,
+  schedule,
+  proctorDuty,
+  showStageLabel = false,
+  nowMs,
+  wallboardMode,
+  onSelect,
+  onQuickRequest,
+  onAcknowledge,
+  onResolveAll,
+}: CommitteeCardProps) {
+  const hasAlert = activeRequests.length > 0;
+  const primaryRequest = activeRequests[0];
+  const hasPending = activeRequests.some((r) => r.status === RequestStatus.PENDING);
+
+  const students = committee.students ?? [];
+  const presentCount = students.filter((s) => s.status === AttendanceStatus.PRESENT).length;
+  const absentCount = students.filter((s) => s.status === AttendanceStatus.ABSENT).length;
+  const attendanceStarted = presentCount > 0 || absentCount > 0;
+
+  const displayProctor = proctorDuty?.proctorName || committee.proctorName;
+  const resolvedPeriod = resolveScheduledPeriodForDisplay(schedule);
+  const effectiveSubject = resolvedPeriod.subject || committee.subject;
+
+  const getDetailSummary = (req: CommitteeRequest): string => {
+    const parts: string[] = [];
+    if (req.studentName) {
+      parts.push(req.seatNumber ? `${req.studentName} (مقعد ${req.seatNumber})` : req.studentName);
+    } else if (req.seatNumber) {
+      parts.push(`مقعد ${req.seatNumber}`);
+    }
+    if (req.items && req.items.length > 0) {
+      parts.push(req.items.join('، '));
+    }
+    if (parts.length === 0 && req.notes) {
+      parts.push(req.notes);
+    }
+    return parts.join(' · ') || 'بانتظار متابعة الكنترول';
+  };
+
+  if (hasAlert && primaryRequest) {
+    return (
+      <article
+        onClick={() => onSelect(committee)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(committee);
+          }
+        }}
+        className={`group relative flex flex-col justify-between rounded-xl border transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-600 dark:focus-visible:ring-offset-slate-950 ${
+          hasPending
+            ? 'bg-red-700 border-red-800 text-white shadow-sm hover:bg-red-800/95'
+            : 'bg-red-800 border-red-900 text-white shadow-sm hover:bg-red-900/95'
+        } ${wallboardMode ? 'p-5 min-h-[224px]' : 'p-4 min-h-[206px]'}`}
+      >
+        {/* Top Row: Committee ID + Alert Timer on start, Circular Exam Countdown in top-left corner */}
+        <div>
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <h3 className={`font-bold text-white tabular-nums ${wallboardMode ? 'text-xl' : 'text-lg'}`}>
+                  {committee.name}
+                </h3>
+                {committee.room.trim() && (
+                  <span className="text-xs text-red-100 truncate">{committee.room}</span>
+                )}
+              </div>
+              <p className="text-xs text-red-100/90 mt-0.5 truncate">
+                {displayProctor} <span aria-hidden="true">·</span> {effectiveSubject}
+                {showStageLabel && (
+                  <>
+                    {' '}
+                    <span aria-hidden="true">·</span> {schedule.stageName}
+                  </>
+                )}
+              </p>
+
+              {/* Alert Elapsed Timer */}
+              <div className="mt-2 inline-flex items-center gap-1.5 font-mono tabular-nums text-xs font-semibold text-white bg-black/25 rounded-md px-2 py-0.5">
+                <AlertTriangle
+                  className={`w-3.5 h-3.5 shrink-0 ${hasPending ? 'animate-alert-beacon' : ''}`}
+                  aria-hidden="true"
+                />
+                <span dir="ltr">{formatElapsed(primaryRequest.createdAt, nowMs)}</span>
+              </div>
+            </div>
+
+            {/* Circular Countdown Timer in Top-Left Corner */}
+            <CircularCountdown schedule={schedule} size="sm" onAlertCard={true} />
+          </div>
+
+          {/* Primary Active Request Block */}
+          <div className="mt-3 pt-3 border-t border-white/20">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <RequestIcon type={primaryRequest.type} className="w-4 h-4 shrink-0 text-white" />
+                <span className={`font-bold text-white truncate ${wallboardMode ? 'text-base' : 'text-sm'}`}>
+                  {REQUEST_TYPE_META[primaryRequest.type].label}
+                </span>
+              </div>
+              <span className="text-xs font-medium text-red-100 shrink-0 whitespace-nowrap">
+                {REQUEST_STATUS_META[primaryRequest.status].label}
+              </span>
+            </div>
+
+            <p className="mt-1.5 text-xs text-red-50 line-clamp-2 leading-relaxed">
+              {getDetailSummary(primaryRequest)}
+            </p>
+
+            {/* Immediate Phone + Call / WhatsApp Actions on Student Absence (or student-linked alert) */}
+            {(primaryRequest.type === RequestType.ABSENCE || primaryRequest.guardianPhone) && (
+              <QuickContactActions
+                phone={resolveRequestPhone(primaryRequest, committee)}
+                studentName={primaryRequest.studentName}
+                committeeName={committee.name}
+                room={committee.room}
+                variant="onRed"
+              />
+            )}
+
+            {activeRequests.length > 1 && (
+              <p className="mt-1.5 text-xs font-semibold text-white">
+                + {activeRequests.length - 1} طلب إضافي في نفس اللجنة
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Direct Action Bar */}
+        <div
+          className="mt-4 pt-3 border-t border-white/20 flex items-center gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {primaryRequest.status === RequestStatus.PENDING && (
+            <button
+              type="button"
+              onClick={() => onAcknowledge(primaryRequest.id)}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3 py-2 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 active:scale-[0.98] rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+              تم التوجيه
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onResolveAll(committee.id)}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3 py-2 text-xs font-bold text-red-800 bg-white hover:bg-red-50 active:scale-[0.98] rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+            إنهاء الطلب
+          </button>
+        </div>
+      </article>
+    );
+  }
+
+  // Calm Normal Committee State with Circular Countdown in Top-Left Corner
+  return (
+    <article
+      onClick={() => onSelect(committee)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(committee);
+        }
+      }}
+      className={`group flex flex-col justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-slate-100 ${
+        wallboardMode ? 'p-5 min-h-[224px]' : 'p-4 min-h-[198px]'
+      }`}
+    >
+      <div>
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <h3 className={`font-bold text-slate-900 dark:text-slate-100 tabular-nums ${wallboardMode ? 'text-xl' : 'text-lg'}`}>
+                {committee.name}
+              </h3>
+              {committee.room.trim() && (
+                <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {committee.room}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>مستقرة</span>
+            </div>
+
+            <div className="mt-2.5 space-y-1 text-xs text-slate-600 dark:text-slate-400">
+              <p className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                {displayProctor}
+              </p>
+              <p className="flex items-center gap-1.5 flex-wrap text-slate-500 dark:text-slate-400">
+                <span>{effectiveSubject}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{committee.studentCount} طالب</span>
+                {(showStageLabel ? schedule.stageName : committee.floor.trim()) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{showStageLabel ? schedule.stageName : committee.floor}</span>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          {/* Circular Countdown Timer in Top-Left Corner */}
+          <CircularCountdown schedule={schedule} size="sm" onAlertCard={false} />
+        </div>
+      </div>
+
+      <div
+        className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
+          {attendanceStarted ? (
+            <>
+              الحضور <strong className="font-mono text-slate-800 dark:text-slate-200">{presentCount}/{students.length}</strong>
+              {absentCount > 0 && (
+                <>
+                  {' · '}
+                  <strong className="font-mono text-red-700 dark:text-red-400">غائب {absentCount}</strong>
+                </>
+              )}
+            </>
+          ) : (
+            'بانتظار التحضير'
+          )}
+          {committee.papersReturnedAt ? (
+            <>
+              {' · '}
+              <strong className="text-emerald-700 dark:text-emerald-400">سُلّمت للكنترول</strong>
+            </>
+          ) : committee.papersReceivedAt ? (
+            <>
+              {' · '}
+              <strong className="text-blue-700 dark:text-blue-400">استُلمت الأوراق</strong>
+            </>
+          ) : null}
+        </span>
+        <button
+          type="button"
+          onClick={() => onQuickRequest(committee)}
+          className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+        >
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          تسجيل طلب
+        </button>
+      </div>
+    </article>
+  );
+}

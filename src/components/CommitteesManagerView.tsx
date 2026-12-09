@@ -1,0 +1,1528 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
+  GraduationCap,
+  MapPin,
+  Pencil,
+  Plus,
+  Printer,
+  QrCode,
+  Save,
+  Shuffle,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  Committee,
+  DEFAULT_EXAM_DAYS,
+  DEFAULT_MORNING_BLOCKS,
+  ExamSession,
+  StageSchedule,
+} from '../types/control';
+import { CommitteeInput } from '../hooks/useControlRoom';
+import {
+  AutoDistributionResult,
+  canonicalGradeLabel,
+  DistributableStudentInput,
+  inferStageBucketFromStudent,
+} from '../utils/distribution';
+import {
+  computeDateFromSunday,
+  getDefaultSundayISO,
+  LiveScheduleState,
+  resolveScheduledPeriodForDisplay,
+} from '../utils/schedule';
+import { AutoDistributeCommitteesCard } from './AutoDistributeCommitteesCard';
+import { getTeacherScreenUrl } from './QrCodeModal';
+import { parseLatinInt } from '../utils/digits';
+
+interface GradeRangeSummary {
+  grade: string;
+  count: number;
+  rangeText: string;
+  firstName: string;
+  lastName: string;
+  rank: number;
+}
+
+function buildCommitteeGradeBreakdown(committee: Committee): GradeRangeSummary[] {
+  if (!committee.students || committee.students.length === 0) return [];
+  const stageKey =
+    committee.stageId === 'stage-middle' ? 'stage-middle' : 'stage-elementary';
+  const groups = new Map<
+    string,
+    { label: string; rank: number; names: string[] }
+  >();
+
+  for (const s of committee.students) {
+    const bucketStage = inferStageBucketFromStudent(s.grade, stageKey);
+    const { label, rank } = canonicalGradeLabel(s.grade, bucketStage);
+    const existing = groups.get(label);
+    if (existing) {
+      existing.names.push(s.name);
+    } else {
+      groups.set(label, { label, rank, names: [s.name] });
+    }
+  }
+
+  return Array.from(groups.values())
+    .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'ar'))
+    .map((g) => {
+      const sortedNames = [...g.names].sort((a, b) => a.localeCompare(b, 'ar'));
+      const firstName = sortedNames[0] || '';
+      const lastName = sortedNames[sortedNames.length - 1] || '';
+      const firstChar = firstName.trim().charAt(0);
+      const lastChar = lastName.trim().charAt(0);
+      const rangeText =
+        firstChar && lastChar
+          ? firstChar === lastChar
+            ? firstChar
+            : `${firstChar}–${lastChar}`
+          : '';
+      return {
+        grade: g.label,
+        count: sortedNames.length,
+        rangeText,
+        firstName,
+        lastName,
+        rank: g.rank,
+      };
+    });
+}
+
+interface CommitteesManagerViewProps {
+  session: ExamSession;
+  committees: Committee[];
+  stages: StageSchedule[];
+  defaultStageId: string;
+  schedule: LiveScheduleState;
+  schedulesByStageId: Map<string, LiveScheduleState>;
+  onUpdateSession: (patch: Partial<ExamSession>) => Promise<unknown>;
+  onCreate: (input: CommitteeInput) => Promise<unknown>;
+  onUpdate: (id: string, input: Partial<CommitteeInput>) => Promise<unknown>;
+  onDelete: (id: string) => Promise<unknown>;
+  onAutoDistributeCommittees?: (input: {
+    elementaryCount: number;
+    middleCount: number;
+    rows?: DistributableStudentInput[];
+  }) => Promise<{ committees: Committee[]; distribution: AutoDistributionResult }>;
+  onShowQr: (committee: Committee) => void;
+  onShowAllQr: () => void;
+  onOpenProctorView: (committeeId: string) => void;
+  onJumpToSetupTools?: () => void;
+  setupToolsOpen?: boolean;
+  topSlot?: React.ReactNode;
+  renderTopSlot?: (actionsBelowGenerate: React.ReactNode) => React.ReactNode;
+}
+
+const STAGE_SUGGESTIONS = ['المرحلة الثانوية', 'الطفولة المبكرة', 'مسار تحفيظ القرآن'];
+
+export function CommitteesManagerView({
+  session,
+  committees,
+  stages,
+  defaultStageId,
+  schedule,
+  schedulesByStageId,
+  onUpdateSession,
+  onCreate,
+  onUpdate,
+  onDelete,
+  onAutoDistributeCommittees,
+  onShowQr,
+  onShowAllQr,
+  onOpenProctorView,
+  onJumpToSetupTools,
+  setupToolsOpen,
+  topSlot,
+  renderTopSlot,
+}: CommitteesManagerViewProps) {
+  const [notice, setNotice] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showAutoDistribute, setShowAutoDistribute] = useState(false);
+  const [printCommittee, setPrintCommittee] = useState<Committee | null>(null);
+
+  // Stage filter & add/delete stage state
+  const [stageFilter, setStageFilter] = useState<string>('all');
+  const [showAddStage, setShowAddStage] = useState(false);
+  const [newStageName, setNewStageName] = useState('');
+  const [copyFromStageId, setCopyFromStageId] = useState<string>(
+    defaultStageId || stages[0]?.id || 'stage-elementary'
+  );
+  const [savingStage, setSavingStage] = useState(false);
+  const [confirmDeleteStageId, setConfirmDeleteStageId] = useState<string | null>(null);
+
+  // Add committee inline form state
+  const [showAddCommittee, setShowAddCommittee] = useState(false);
+  const [newCommitteeNumber, setNewCommitteeNumber] = useState<number>(1);
+  const [newCommitteeName, setNewCommitteeName] = useState('');
+  const [newCommitteeRoom, setNewCommitteeRoom] = useState('');
+  const [newCommitteeFloor, setNewCommitteeFloor] = useState('');
+  const [newCommitteeStageId, setNewCommitteeStageId] = useState<string>(
+    defaultStageId || stages[0]?.id || 'stage-elementary'
+  );
+  const [creatingCommittee, setCreatingCommittee] = useState(false);
+
+  // Inline row editing, quick location editing, QR copy, and delete state
+  const [editingCommitteeId, setEditingCommitteeId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRoom, setEditRoom] = useState('');
+  const [editFloor, setEditFloor] = useState('');
+  const [editStageId, setEditStageId] = useState('');
+  const [editingLocationId, setEditingLocationId] = useState<string | null>(null);
+  const [quickRoom, setQuickRoom] = useState('');
+  const [quickFloor, setQuickFloor] = useState('');
+  const [busyCommitteeId, setBusyCommitteeId] = useState<string | null>(null);
+  const [confirmDeleteCommitteeId, setConfirmDeleteCommitteeId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setErrorMsg(null);
+    setNotice(msg);
+    window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 4500);
+  };
+
+  const sortedCommittees = useMemo(
+    () => [...committees].sort((a, b) => a.number - b.number),
+    [committees]
+  );
+
+  const activeStageId = defaultStageId || stages[0]?.id || 'stage-elementary';
+
+  const stageCommitteeCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of committees) {
+      const stId = c.stageId || activeStageId;
+      map.set(stId, (map.get(stId) ?? 0) + 1);
+    }
+    return map;
+  }, [committees, activeStageId]);
+
+  const visibleCommittees = useMemo(() => {
+    if (stageFilter === 'all') return sortedCommittees;
+    return sortedCommittees.filter((c) => (c.stageId || activeStageId) === stageFilter);
+  }, [sortedCommittees, stageFilter, activeStageId]);
+
+  const getInheritedScheduleInfo = (stageId?: string) => {
+    const targetId = stageId || activeStageId || stages[0]?.id;
+    const live = schedulesByStageId.get(targetId) ?? schedule;
+    return resolveScheduledPeriodForDisplay(live);
+  };
+
+  const getStatusToneClass = (
+    tone: ReturnType<typeof resolveScheduledPeriodForDisplay>['tone']
+  ) => {
+    switch (tone) {
+      case 'running':
+        return 'text-emerald-700 dark:text-emerald-400';
+      case 'midpoint':
+        return 'text-amber-700 dark:text-amber-400';
+      case 'break':
+        return 'text-amber-700 dark:text-amber-400';
+      case 'finished':
+        return 'text-rose-700 dark:text-rose-400';
+      case 'closed':
+        return 'text-slate-500 dark:text-slate-400';
+      default:
+        return 'text-slate-500 dark:text-slate-400';
+    }
+  };
+
+  const persistStages = async (nextStages: StageSchedule[], nextActiveStageId: string) => {
+    const sundayIso = session.weekStartDate || getDefaultSundayISO();
+    const datedStages = nextStages.map((st) => ({
+      ...st,
+      scheduleDays: st.scheduleDays.map((d, idx) => {
+        const computed = computeDateFromSunday(sundayIso, idx);
+        return computed ? { ...d, dateLabel: `${d.dayName} ${computed.hijri}` } : d;
+      }),
+    }));
+    const activeSt = datedStages.find((s) => s.id === nextActiveStageId) ?? datedStages[0];
+    await onUpdateSession({
+      activeStageId: activeSt.id,
+      stages: datedStages,
+      morningBlocks: activeSt.morningBlocks,
+      scheduleDays: activeSt.scheduleDays,
+    });
+  };
+
+  const handleAddStage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = newStageName.trim();
+    if (!cleanedName) return;
+
+    const templateSource = stages.find((s) => s.id === copyFromStageId) ?? stages[0];
+    const newId = `stage-${Date.now().toString(36)}`;
+    const createdStage: StageSchedule = {
+      id: newId,
+      name: cleanedName,
+      morningBlocks: templateSource
+        ? templateSource.morningBlocks.map((b) => ({ ...b }))
+        : DEFAULT_MORNING_BLOCKS.map((b) => ({ ...b })),
+      scheduleDays: templateSource
+        ? templateSource.scheduleDays.map((d) => ({
+            ...d,
+            period1: { ...d.period1 },
+            period2: { ...d.period2 },
+          }))
+        : DEFAULT_EXAM_DAYS.map((d) => ({
+            ...d,
+            period1: { ...d.period1 },
+            period2: { ...d.period2 },
+          })),
+    };
+
+    setSavingStage(true);
+    setErrorMsg(null);
+    try {
+      await persistStages([...stages, createdStage], activeStageId);
+      setNewStageName('');
+      setShowAddStage(false);
+      showToast(`تمت إضافة «${cleanedName}» بنجاح وأُدرج جدولها في إعدادات الجدول الأسبوعي.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر إضافة المرحلة');
+    } finally {
+      setSavingStage(false);
+    }
+  };
+
+  const handleDeleteStage = async (stageId: string) => {
+    if (stages.length <= 1) return;
+    const target = stages.find((s) => s.id === stageId);
+    const nextStages = stages.filter((s) => s.id !== stageId);
+    const nextActive = activeStageId === stageId ? nextStages[0].id : activeStageId;
+    setSavingStage(true);
+    setErrorMsg(null);
+    try {
+      await persistStages(nextStages, nextActive);
+      if (stageFilter === stageId) setStageFilter('all');
+      setConfirmDeleteStageId(null);
+      showToast(`تم حذف «${target?.name ?? 'المرحلة'}» ونقل لجانها تلقائياً للمرحلة الافتراضية.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف المرحلة');
+    } finally {
+      setSavingStage(false);
+    }
+  };
+
+  const openAddCommitteeForm = () => {
+    const nextNum = committees.reduce((max, c) => Math.max(max, c.number), 0) + 1;
+    setNewCommitteeNumber(nextNum);
+    setNewCommitteeName(`لجنة ${nextNum}`);
+    setNewCommitteeRoom('');
+    setNewCommitteeFloor('');
+    setNewCommitteeStageId(
+      stageFilter !== 'all' ? stageFilter : stages[0]?.id || activeStageId || 'stage-elementary'
+    );
+    setShowAddCommittee(true);
+    setShowAddStage(false);
+  };
+
+  const handleCreateCommittee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingCommittee(true);
+    setErrorMsg(null);
+    try {
+      const inherited = getInheritedScheduleInfo(newCommitteeStageId);
+      const finalName = newCommitteeName.trim() || `لجنة ${newCommitteeNumber}`;
+      await onCreate({
+        number: newCommitteeNumber,
+        name: finalName,
+        room: newCommitteeRoom.trim(),
+        floor: newCommitteeFloor.trim(),
+        proctorName: 'مشرف اللجنة',
+        subject: inherited.subject,
+        stageId: newCommitteeStageId,
+        studentCount: 0,
+      });
+      setShowAddCommittee(false);
+      showToast(`تمت إضافة «${finalName}» (${inherited.stageName}) وظهرت مباشرة في شاشة اللجان.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر إضافة اللجنة');
+    } finally {
+      setCreatingCommittee(false);
+    }
+  };
+
+  const startEditCommittee = (c: Committee) => {
+    setEditingLocationId(null);
+    setEditingCommitteeId(c.id);
+    setEditName(c.name);
+    setEditRoom(c.room);
+    setEditFloor(c.floor);
+    setEditStageId(c.stageId || activeStageId || stages[0]?.id || 'stage-elementary');
+    setConfirmDeleteCommitteeId(null);
+  };
+
+  const handleSaveCommitteeEdit = async (committeeId: string) => {
+    setBusyCommitteeId(committeeId);
+    setErrorMsg(null);
+    try {
+      const inherited = getInheritedScheduleInfo(editStageId);
+      await onUpdate(committeeId, {
+        name: editName.trim(),
+        room: editRoom.trim(),
+        floor: editFloor.trim(),
+        stageId: editStageId,
+        subject: inherited.subject,
+      });
+      setEditingCommitteeId(null);
+      showToast('تم حفظ تعديل اللجنة وتحديثها مباشرة في شاشة اللجان وشاشة المعلم.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر تعديل اللجنة');
+    } finally {
+      setBusyCommitteeId(null);
+    }
+  };
+
+  const startQuickLocationEdit = (c: Committee) => {
+    setEditingCommitteeId(null);
+    setEditingLocationId(c.id);
+    setQuickRoom(c.room);
+    setQuickFloor(c.floor);
+    setConfirmDeleteCommitteeId(null);
+  };
+
+  const handleSaveQuickLocation = async (
+    committeeId: string,
+    overrideRoom?: string,
+    overrideFloor?: string
+  ) => {
+    const nextRoom = (overrideRoom !== undefined ? overrideRoom : quickRoom).trim();
+    const nextFloor = (overrideFloor !== undefined ? overrideFloor : quickFloor).trim();
+    setBusyCommitteeId(committeeId);
+    setErrorMsg(null);
+    try {
+      await onUpdate(committeeId, {
+        room: nextRoom,
+        floor: nextFloor,
+      });
+      setEditingLocationId(null);
+      showToast(
+        nextRoom || nextFloor
+          ? 'تم تحديث موقع اللجنة بنجاح.'
+          : 'تم تعيين اللجنة بدون موقع.'
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث موقع اللجنة');
+    } finally {
+      setBusyCommitteeId(null);
+    }
+  };
+
+  const handleQuickStageChange = async (c: Committee, nextStageId: string) => {
+    setBusyCommitteeId(c.id);
+    setErrorMsg(null);
+    try {
+      const inherited = getInheritedScheduleInfo(nextStageId);
+      await onUpdate(c.id, { stageId: nextStageId, subject: inherited.subject });
+      showToast(
+        `تم تصنيف «${c.name}» ضمن «${inherited.stageName}» واكتسبت التوقيت والمادة تلقائياً.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث تصنيف اللجنة');
+    } finally {
+      setBusyCommitteeId(null);
+    }
+  };
+
+  const handleDeleteCommittee = async (c: Committee) => {
+    setBusyCommitteeId(c.id);
+    setErrorMsg(null);
+    try {
+      await onDelete(c.id);
+      setConfirmDeleteCommitteeId(null);
+      showToast(`تم حذف «${c.name}» وأُزيلت مباشرة من شاشة اللجان.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف اللجنة');
+    } finally {
+      setBusyCommitteeId(null);
+    }
+  };
+
+  const handleCopyProctorUrl = async (committeeId: string) => {
+    const url = getTeacherScreenUrl(committeeId);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(committeeId);
+      window.setTimeout(() => setCopiedId((curr) => (curr === committeeId ? null : curr)), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  return (
+    <section className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <GraduationCap className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0" />
+            <span>إدارة القاعات وتصنيف اللجان حسب المرحلة ({committees.length} لجنة)</span>
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!(renderTopSlot && setupToolsOpen) && (
+            <>
+              {onJumpToSetupTools ? (
+                <button
+                  type="button"
+                  onClick={onJumpToSetupTools}
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    setupToolsOpen
+                      ? 'bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-300 dark:border-red-800'
+                      : 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/70 hover:bg-red-50/70 dark:hover:bg-red-950/30'
+                  }`}
+                >
+                  <Shuffle className="w-4 h-4" />
+                  التوزيع التلقائي وإكسل
+                </button>
+              ) : (
+                onAutoDistributeCommittees && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAutoDistribute((v) => !v);
+                      setShowAddCommittee(false);
+                      setShowAddStage(false);
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      showAutoDistribute
+                        ? 'bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-300 dark:border-red-800'
+                        : 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/70 hover:bg-red-50/70 dark:hover:bg-red-950/30'
+                    }`}
+                  >
+                    <Shuffle className="w-4 h-4" />
+                    توليد تلقائي للجان
+                  </button>
+                )
+              )}
+              <button
+                type="button"
+                onClick={onShowAllQr}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <QrCode className="w-4 h-4" />
+                باركود جميع القاعات
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (showAddCommittee) {
+                    setShowAddCommittee(false);
+                  } else {
+                    setShowAutoDistribute(false);
+                    openAddCommitteeForm();
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                إضافة لجنة
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCopyFromStageId(stages[0]?.id || activeStageId);
+              setShowAddStage((v) => !v);
+              setShowAddCommittee(false);
+              setShowAutoDistribute(false);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            إضافة مرحلة أخرى
+          </button>
+        </div>
+      </div>
+
+      {/* Feedback Banners */}
+      {notice && (
+        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Auto Distribute Mixed-Grade Committees Panel */}
+      {showAutoDistribute && onAutoDistributeCommittees && (
+        <AutoDistributeCommitteesCard
+          committees={committees}
+          stages={stages}
+          onAutoDistribute={onAutoDistributeCommittees}
+          onSuccess={(msg) => showToast(msg)}
+        />
+      )}
+
+      {/* Auto-Distribution & Excel Setup Section (directly below header, above stage filter strip) */}
+      {renderTopSlot
+        ? renderTopSlot(
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onShowAllQr}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-[11px] font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5 shrink-0" />
+                  <span>باركود جميع القاعات</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (showAddCommittee) {
+                      setShowAddCommittee(false);
+                    } else {
+                      setShowAutoDistribute(false);
+                      openAddCommitteeForm();
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-[11px] font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>إضافة لجنة</span>
+                </button>
+              </div>
+              {onJumpToSetupTools && (
+                <button
+                  type="button"
+                  onClick={onJumpToSetupTools}
+                  className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-bold rounded-lg border bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-300 dark:border-red-800 hover:bg-red-100/70 dark:hover:bg-red-950/60 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                  <span>التوزيع التلقائي وإكسل</span>
+                </button>
+              )}
+            </div>
+          )
+        : topSlot}
+
+      {/* Stage Filter & Live Schedule Sync Strip */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStageFilter('all')}
+            className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+              stageFilter === 'all'
+                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+            }`}
+          >
+            <span>جميع اللجان</span>
+            <span className="font-mono tabular-nums opacity-80">({committees.length})</span>
+          </button>
+
+          {stages.map((st) => {
+            const count = stageCommitteeCounts.get(st.id) ?? 0;
+            const active = stageFilter === st.id;
+            const canDeleteStage = stages.length > 1;
+            return (
+              <div
+                key={st.id}
+                className={`inline-flex items-center rounded-lg border transition-colors ${
+                  active
+                    ? 'bg-red-700 text-white border-red-800'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setStageFilter(st.id)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold cursor-pointer"
+                >
+                  <span>{st.name}</span>
+                  <span className="font-mono tabular-nums opacity-80">({count})</span>
+                </button>
+                {canDeleteStage &&
+                  (confirmDeleteStageId === st.id ? (
+                    <div className="inline-flex items-center gap-1 pl-1.5">
+                      <button
+                        type="button"
+                        disabled={savingStage}
+                        onClick={() => handleDeleteStage(st.id)}
+                        className="px-1.5 py-0.5 text-[10px] font-bold bg-red-600 text-white rounded cursor-pointer"
+                      >
+                        حذف؟
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteStageId(null)}
+                        className="p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        aria-label="إلغاء حذف المرحلة"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteStageId(st.id)}
+                      title={`حذف ${st.name}`}
+                      aria-label={`حذف ${st.name}`}
+                      className={`pl-2 pr-0.5 h-8 inline-flex items-center cursor-pointer ${
+                        active ? 'text-red-200 hover:text-white' : 'text-slate-400 hover:text-red-600'
+                      }`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  ))}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Live Date & Time Synchronization Indicator */}
+        <div className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+          <Clock className="w-3.5 h-3.5 text-red-700 dark:text-red-400 shrink-0" aria-hidden="true" />
+          <span className="font-bold text-slate-900 dark:text-slate-100">
+            {schedule.day.dayName}
+          </span>
+          {schedule.dateText && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{schedule.dateText}</span>
+            </>
+          )}
+          {schedule.gregorianDateText && (
+            <span dir="ltr" className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              ({schedule.gregorianDateText})
+            </span>
+          )}
+          <span aria-hidden="true">·</span>
+          <span dir="ltr" className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+            {schedule.effectiveClockHHMMSS}
+          </span>
+          {schedule.isSimulated && (
+            <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
+              (معاينة)
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Inline New Stage Creator */}
+      {showAddStage && (
+        <form
+          onSubmit={handleAddStage}
+          className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+              إضافة مرحلة دراسية جديدة بجدول مستقل
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAddStage(false)}
+              aria-label="إغلاق"
+              className="p-1 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                اسم المرحلة
+              </label>
+              <input
+                type="text"
+                required
+                value={newStageName}
+                onChange={(e) => setNewStageName(e.target.value)}
+                placeholder="مثال: المرحلة الثانوية"
+                className="w-full h-9 px-3 py-0 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                نسخ التوقيت المبدئي من
+              </label>
+              <select
+                value={copyFromStageId}
+                onChange={(e) => setCopyFromStageId(e.target.value)}
+                className="w-full h-9 px-3 py-0 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+              >
+                {stages.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-end gap-2">
+              <button
+                type="submit"
+                disabled={savingStage}
+                className="flex-1 h-9 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                {savingStage ? 'جاري الإضافة...' : 'إضافة المرحلة'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-[11px] text-slate-500">اقتراحات سريعة:</span>
+            {STAGE_SUGGESTIONS.filter((sug) => !stages.some((s) => s.name === sug)).map((sug) => (
+              <button
+                key={sug}
+                type="button"
+                onClick={() => setNewStageName(sug)}
+                className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-red-400 cursor-pointer"
+              >
+                + {sug}
+              </button>
+            ))}
+          </div>
+        </form>
+      )}
+
+      {/* Inline Add New Committee Form */}
+      {showAddCommittee && (
+        <form
+          onSubmit={handleCreateCommittee}
+          className="rounded-xl border border-red-200 dark:border-red-900/70 bg-red-50/40 dark:bg-red-950/20 p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+              إضافة لجنة جديدة (تظهر مباشرة على شاشة اللجان ويُنشأ لها باركود تلقائياً)
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAddCommittee(false)}
+              aria-label="إغلاق"
+              className="p-1 rounded-md text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                رقم اللجنة
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
+                lang="en"
+                required
+                value={String(newCommitteeNumber)}
+                onChange={(e) => {
+                  const n = Math.max(1, parseLatinInt(e.target.value, 1));
+                  setNewCommitteeNumber(n);
+                  setNewCommitteeName(`لجنة ${n}`);
+                }}
+                className="w-full h-9 px-2.5 py-0 text-xs font-mono tabular-nums rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                اسم اللجنة
+              </label>
+              <input
+                type="text"
+                required
+                value={newCommitteeName}
+                onChange={(e) => setNewCommitteeName(e.target.value)}
+                placeholder="مثال: لجنة 13"
+                className="w-full h-9 px-2.5 py-0 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                موقع اللجنة / القاعة (اختياري)
+              </label>
+              <input
+                type="text"
+                value={newCommitteeRoom}
+                onChange={(e) => setNewCommitteeRoom(e.target.value)}
+                placeholder="بدون موقع"
+                className="w-full h-9 px-2.5 py-0 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                الدور (اختياري)
+              </label>
+              <input
+                type="text"
+                value={newCommitteeFloor}
+                onChange={(e) => setNewCommitteeFloor(e.target.value)}
+                placeholder="اختياري"
+                className="w-full h-9 px-2.5 py-0 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                التصنيف (المرحلة)
+              </label>
+              <select
+                value={newCommitteeStageId}
+                onChange={(e) => setNewCommitteeStageId(e.target.value)}
+                className="w-full h-9 px-2.5 py-0 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              >
+                {stages.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {(() => {
+              const preview = getInheritedScheduleInfo(newCommitteeStageId);
+              return (
+                <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                  ستكتسب اللجنة تلقائياً من جدول <strong>{preview.stageName}</strong>: المادة{' '}
+                  <strong>{preview.subject}</strong> · التوقيت{' '}
+                  <span dir="ltr" className="font-mono tabular-nums font-semibold">
+                    {preview.timeRange}
+                  </span>
+                </span>
+              );
+            })()}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddCommittee(false)}
+                className="h-9 px-3 text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={creatingCommittee}
+                className="h-9 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                {creatingCommittee ? 'جاري الإضافة...' : 'حفظ وإضافة لشاشة اللجان'}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* Unified Stage-Grouped Hall Cards Grid (Grades + Barcode + Edit/Save + Print + Open + Copy + Delete) */}
+      {visibleCommittees.length === 0 ? (
+        <div className="py-12 px-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-2">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            لا توجد لجان ضمن هذا التصنيف حالياً.
+          </p>
+          <button
+            type="button"
+            onClick={openAddCommitteeForm}
+            className="text-xs font-bold text-red-700 dark:text-red-400 hover:underline cursor-pointer"
+          >
+            + إضافة لجنة جديدة
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {(() => {
+            const stageGroups: Array<{
+              stageId: string;
+              stageName: string;
+              items: Committee[];
+            }> = [];
+
+            const knownStageIds = new Set(stages.map((s) => s.id));
+            for (const st of stages) {
+              const items = visibleCommittees.filter((c) => {
+                const eff = c.stageId || activeStageId || stages[0]?.id || 'stage-elementary';
+                return eff === st.id;
+              });
+              if (items.length > 0) {
+                stageGroups.push({ stageId: st.id, stageName: st.name, items });
+              }
+            }
+
+            const ungrouped = visibleCommittees.filter((c) => {
+              const eff = c.stageId || activeStageId || stages[0]?.id || 'stage-elementary';
+              return !knownStageIds.has(eff);
+            });
+            if (ungrouped.length > 0) {
+              stageGroups.push({
+                stageId: 'other',
+                stageName: 'لجان أخرى',
+                items: ungrouped,
+              });
+            }
+
+            return stageGroups.map((group) => {
+              const isMiddle = group.stageId === 'stage-middle';
+              const totalStudents = group.items.reduce(
+                (acc, item) => acc + (item.students?.length || item.studentCount || 0),
+                0
+              );
+
+              return (
+                <div key={group.stageId} className="space-y-2.5">
+                  {/* Stage Group Header */}
+                  <div className="flex items-center justify-between gap-2 text-xs px-0.5">
+                    <span
+                      className={`font-bold ${
+                        isMiddle
+                          ? 'text-indigo-800 dark:text-indigo-300'
+                          : 'text-sky-800 dark:text-sky-300'
+                      }`}
+                    >
+                      {group.stageName} ({group.items.length} لجنة)
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      إجمالي الطلاب:{' '}
+                      <strong className="font-mono text-slate-800 dark:text-slate-200">
+                        {totalStudents}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {/* Unified Hall Cards Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {group.items.map((c) => {
+                      const isEditing = editingCommitteeId === c.id;
+                      const isBusy = busyCommitteeId === c.id;
+                      const effectiveStageId =
+                        c.stageId || activeStageId || stages[0]?.id || 'stage-elementary';
+                      const inherited = getInheritedScheduleInfo(
+                        isEditing ? editStageId : effectiveStageId
+                      );
+                      const gradeBreakdown = buildCommitteeGradeBreakdown(c);
+                      const countDisplay = c.students?.length || c.studentCount || 0;
+
+                      return (
+                        <article
+                          key={c.id}
+                          className={`rounded-xl border bg-white dark:bg-slate-900 p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                            isEditing
+                              ? 'border-red-400 dark:border-red-700 ring-1 ring-red-500/20'
+                              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                          }`}
+                        >
+                          {/* Top Section: Identity + Edit Inputs + Grades */}
+                          <div className="space-y-2.5">
+                            {isEditing ? (
+                              <div className="space-y-2">
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                      اسم اللجنة
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={editName}
+                                      onChange={(e) => setEditName(e.target.value)}
+                                      aria-label="اسم اللجنة"
+                                      className="w-full h-8 px-2 py-0 text-xs font-bold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                      موقع اللجنة (اختياري)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={editRoom}
+                                      onChange={(e) => setEditRoom(e.target.value)}
+                                      placeholder="بدون موقع"
+                                      aria-label="موقع اللجنة"
+                                      className="w-full h-8 px-2 py-0 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                      الدور (اختياري)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={editFloor}
+                                      onChange={(e) => setEditFloor(e.target.value)}
+                                      placeholder="اختياري"
+                                      aria-label="الدور"
+                                      className="w-full h-8 px-2 py-0 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                                    />
+                                  </div>
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                    المرحلة
+                                  </label>
+                                  <select
+                                    aria-label={`تصنيف ${c.name}`}
+                                    disabled={isBusy}
+                                    value={editStageId}
+                                    onChange={(e) => setEditStageId(e.target.value)}
+                                    className="w-full h-8 px-2 py-0 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                                  >
+                                    {stages.map((st) => (
+                                      <option key={st.id} value={st.id}>
+                                        {st.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                                        {c.name}
+                                      </h3>
+                                      {editingLocationId !== c.id &&
+                                        (() => {
+                                          const locLabel = [c.room, c.floor]
+                                            .map((v) => v.trim())
+                                            .filter(Boolean)
+                                            .join(' · ');
+                                          return (
+                                            <button
+                                              type="button"
+                                              onClick={() => startQuickLocationEdit(c)}
+                                              title={
+                                                locLabel
+                                                  ? 'اضغط لتعديل أو مسح موقع اللجنة'
+                                                  : 'اضغط لتحديد موقع اللجنة'
+                                              }
+                                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+                                                locLabel
+                                                  ? 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+                                                  : 'text-slate-400 dark:text-slate-500 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50/70 dark:hover:bg-red-950/30'
+                                              }`}
+                                            >
+                                              {locLabel ? (
+                                                <>
+                                                  <span>{locLabel}</span>
+                                                  <Pencil className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <MapPin className="w-3 h-3 shrink-0" />
+                                                  <span>تحديد الموقع</span>
+                                                </>
+                                              )}
+                                            </button>
+                                          );
+                                        })()}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                        {inherited.subject}
+                                      </span>
+                                      {inherited.timeRange && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span dir="ltr" className="font-mono tabular-nums text-[10px]">
+                                            {inherited.timeRange}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <span className="text-xs font-mono tabular-nums font-bold text-red-700 dark:text-red-400 whitespace-nowrap shrink-0">
+                                    {countDisplay} طالب
+                                  </span>
+                                </div>
+
+                                {editingLocationId === c.id && (
+                                  <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/70 p-2 space-y-1.5">
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        value={quickRoom}
+                                        onChange={(e) => setQuickRoom(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleSaveQuickLocation(c.id);
+                                          } else if (e.key === 'Escape') {
+                                            setEditingLocationId(null);
+                                          }
+                                        }}
+                                        placeholder="موقع اللجنة (مثال: قاعة 101)"
+                                        aria-label="موقع اللجنة"
+                                        className="w-full h-7 px-2 text-[11px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={quickFloor}
+                                        onChange={(e) => setQuickFloor(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleSaveQuickLocation(c.id);
+                                          } else if (e.key === 'Escape') {
+                                            setEditingLocationId(null);
+                                          }
+                                        }}
+                                        placeholder="الدور (اختياري)"
+                                        aria-label="الدور"
+                                        className="w-full h-7 px-2 text-[11px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                                      />
+                                    </div>
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      {(c.room.trim() || c.floor.trim() || quickRoom.trim() || quickFloor.trim()) && (
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() => handleSaveQuickLocation(c.id, '', '')}
+                                          className="h-7 px-2 text-[11px] font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md cursor-pointer"
+                                        >
+                                          بدون موقع
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingLocationId(null)}
+                                        className="h-7 px-2 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-md cursor-pointer"
+                                      >
+                                        إلغاء
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleSaveQuickLocation(c.id)}
+                                        className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md cursor-pointer"
+                                      >
+                                        <Check className="w-3 h-3" />
+                                        حفظ
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Grades Breakdown (الصفوف) */}
+                            {gradeBreakdown.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {gradeBreakdown.map((g) => (
+                                  <span
+                                    key={g.grade}
+                                    title={
+                                      g.firstName && g.lastName
+                                        ? `${g.grade}: من «${g.firstName}» إلى «${g.lastName}»`
+                                        : g.grade
+                                    }
+                                    className="text-[11px] px-2 py-0.5 rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 tabular-nums"
+                                  >
+                                    {g.grade}: <strong className="font-mono">{g.count}</strong>
+                                    {g.rangeText && (
+                                      <span className="text-[10px] text-slate-400 dark:text-slate-500 mr-1">
+                                        ({g.rangeText})
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                                لا يوجد طلاب موزّعون في هذه القاعة حالياً
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Unified Action Bar: Barcode · Print · Copy · Open · Edit/Save · Delete */}
+                          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+                            {isEditing ? (
+                              <div className="flex items-center gap-1.5 w-full">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleSaveCommitteeEdit(c.id)}
+                                  className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  حفظ
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCommitteeId(null)}
+                                  className="h-8 px-3 text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                                >
+                                  إلغاء
+                                </button>
+                              </div>
+                            ) : confirmDeleteCommitteeId === c.id ? (
+                              <div className="flex items-center justify-between gap-2 w-full">
+                                <span className="text-[11px] font-semibold text-red-700 dark:text-red-400">
+                                  تأكيد حذف {c.name}؟
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleDeleteCommittee(c)}
+                                    className="h-8 px-2.5 text-[11px] font-bold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer"
+                                  >
+                                    حذف
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteCommitteeId(null)}
+                                    className="h-8 px-2.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
+                                  >
+                                    إلغاء
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => onShowQr(c)}
+                                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-md cursor-pointer"
+                                  >
+                                    <QrCode className="w-3.5 h-3.5" />
+                                    <span>الباركود</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPrintCommittee(c)}
+                                    title="طباعة كشف القاعة والصفوف"
+                                    className="inline-flex items-center gap-1 h-8 px-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer"
+                                  >
+                                    <Printer className="w-3.5 h-3.5" />
+                                    <span>طباعة</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyProctorUrl(c.id)}
+                                    title="نسخ رابط شاشة المعلم"
+                                    className="inline-flex items-center gap-1 h-8 px-2 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md cursor-pointer"
+                                  >
+                                    {copiedId === c.id ? (
+                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>{copiedId === c.id ? 'نُسخ' : 'نسخ'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenProctorView(c.id)}
+                                    title="فتح شاشة المعلم"
+                                    className="inline-flex items-center gap-1 h-8 px-2 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <span>فتح</span>
+                                  </button>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditCommittee(c)}
+                                    title="تحرير بيانات القاعة"
+                                    aria-label={`تحرير ${c.name}`}
+                                    className="inline-flex items-center gap-1 h-8 px-2 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span className="hidden sm:inline">تحرير</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteCommitteeId(c.id)}
+                                    title="حذف القاعة"
+                                    aria-label={`حذف ${c.name}`}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            });
+          })()}
+        </div>
+      )}
+
+      {/* Printable Hall Roster & Grades Modal */}
+      {printCommittee && (() => {
+        const effStageId =
+          printCommittee.stageId || activeStageId || stages[0]?.id || 'stage-elementary';
+        const stName =
+          stages.find((s) => s.id === effStageId)?.name || 'المرحلة الدراسية';
+        const grades = buildCommitteeGradeBreakdown(printCommittee);
+        const sortedStudents = [...(printCommittee.students || [])].sort(
+          (a, b) =>
+            (a.grade || '').localeCompare(b.grade || '', 'ar') ||
+            a.name.localeCompare(b.name, 'ar')
+        );
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`طباعة كشف ${printCommittee.name}`}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-[2px] print:static print:bg-white print:p-0 print:block"
+            onClick={() => setPrintCommittee(null)}
+          >
+            <div
+              className="w-full max-w-3xl max-h-[92vh] rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pb-safe print:max-w-none print:max-h-none print:border-0 print:rounded-none print:shadow-none print:bg-white"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Controls Header (hidden on print) */}
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    كشف القاعة — {printCommittee.name}
+                    {printCommittee.room.trim() ? ` (${printCommittee.room.trim()})` : ''}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {stName} · {sortedStudents.length} طالب
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = printCommittee;
+                      setPrintCommittee(null);
+                      onShowQr(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    الباركود
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    طباعة الكشف
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintCommittee(null)}
+                    aria-label="إغلاق"
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Printable Body */}
+              <div className="p-5 overflow-y-auto space-y-4 print:overflow-visible print:p-4">
+                <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 print:border-slate-400">
+                  <div>
+                    <p className="text-xs font-semibold text-red-700 print:text-black">
+                      منصة كنترول الاختبارات · {stName}
+                    </p>
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 print:text-black">
+                      {printCommittee.name}
+                      {(() => {
+                        const loc = [printCommittee.room, printCommittee.floor]
+                          .map((v) => v.trim())
+                          .filter(Boolean)
+                          .join(' · ');
+                        return loc ? ` — ${loc}` : '';
+                      })()}
+                    </h3>
+                  </div>
+                  <div className="text-left text-xs text-slate-600 dark:text-slate-300 tabular-nums print:text-black">
+                    <div>
+                      إجمالي الطلاب: <strong className="font-mono">{sortedStudents.length}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                {grades.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {grades.map((g) => (
+                      <span
+                        key={g.grade}
+                        className="text-xs px-2.5 py-1 rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 tabular-nums print:bg-white print:border-slate-400 print:text-black"
+                      >
+                        {g.grade}: <strong className="font-mono">{g.count}</strong>
+                        {g.rangeText && <span className="mr-1 text-slate-500">({g.rangeText})</span>}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {sortedStudents.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-6">
+                    لا يوجد طلاب مسجلون في هذه القاعة حالياً.
+                  </p>
+                ) : (
+                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto print:border-slate-400">
+                    <table className="w-full text-right border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 print:bg-slate-100 print:text-black print:border-slate-400">
+                          <th className="py-2 px-2.5 text-center w-10">#</th>
+                          <th className="py-2 px-3">اسم الطالب</th>
+                          <th className="py-2 px-3 whitespace-nowrap">الصف</th>
+                          <th className="py-2 px-2.5 text-center whitespace-nowrap">الشعبة</th>
+                          <th className="py-2 px-2.5 text-center whitespace-nowrap">رقم الجلوس</th>
+                          <th className="py-2 px-3 whitespace-nowrap">الهوية</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 print:divide-slate-300">
+                        {sortedStudents.map((st, idx) => (
+                          <tr key={st.id || idx} className="print:text-black">
+                            <td className="py-1.5 px-2.5 text-center font-mono tabular-nums text-slate-500 print:text-black">
+                              {idx + 1}
+                            </td>
+                            <td className="py-1.5 px-3 font-semibold text-slate-900 dark:text-slate-100 print:text-black">
+                              {st.name}
+                            </td>
+                            <td className="py-1.5 px-3 whitespace-nowrap">{st.grade || '—'}</td>
+                            <td className="py-1.5 px-2.5 text-center font-mono tabular-nums">
+                              {st.section || '—'}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-center font-mono tabular-nums font-bold">
+                              {st.seatNumber || '—'}
+                            </td>
+                            <td className="py-1.5 px-3 font-mono tabular-nums">
+                              {st.nationalId || '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+    </section>
+  );
+}

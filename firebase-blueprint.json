@@ -1,0 +1,397 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized control room administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified administrator email."
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "email", "addedBy", "createdAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "School exam control room workspace storing exam schedules, stages, and paper class definitions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "session": {
+          "type": "object",
+          "description": "ExamSession configuration including weekly multi-stage schedules and proctor duties."
+        },
+        "paperClasses": {
+          "type": "object",
+          "description": "Map of stageId to PaperClassSection lists."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerId", "session", "createdAt", "updatedAt"]
+    },
+    "Committee": {
+      "title": "Committee",
+      "description": "Exam committee hall with assigned room, stage, proctor, bounded student roster, and paper timestamps.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "number": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "room": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "floor": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "proctorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "stageId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentCount": {
+          "type": "number"
+        },
+        "students": {
+          "type": "array",
+          "description": "Bounded roster of up to 200 students in this committee."
+        },
+        "attendanceSubmittedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "papersReceivedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "papersReturnedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "number",
+        "name",
+        "room",
+        "floor",
+        "proctorName",
+        "subject",
+        "stageId",
+        "studentCount",
+        "students",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommitteeRequest": {
+      "title": "CommitteeRequest",
+      "description": "Live alert or assistance request submitted from an exam committee.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "committeeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["absence", "supplies", "emergency_exit", "urgent_attendance"],
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "in_progress", "resolved"],
+          "maxLength": 30
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "seatNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "guardianPhone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "items": {
+          "type": "array",
+          "description": "Requested supplies list (max 20 items)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "acknowledgedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "resolvedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "handledBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "committeeId",
+        "type",
+        "status",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Teacher or proctor record within a control room workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "specialty": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "teachingClasses": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "assignedCommitteeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "createdAt", "updatedAt"]
+    },
+    "PaperTracking": {
+      "title": "PaperTracking",
+      "description": "Exam paper lifecycle tracking record for a class section in a given day and period.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "periodNumber": {
+          "type": "number"
+        },
+        "stageId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "classId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "questionsCopiedAt": { "type": "string", "maxLength": 64 },
+        "receivedFromProctorsAt": { "type": "string", "maxLength": 64 },
+        "essayGradedAt": { "type": "string", "maxLength": 64 },
+        "autoGradedAt": { "type": "string", "maxLength": 64 },
+        "recordedAt": { "type": "string", "maxLength": 64 },
+        "auditedAt": { "type": "string", "maxLength": 64 },
+        "printedAt": { "type": "string", "maxLength": 64 },
+        "matchedAt": { "type": "string", "maxLength": 64 },
+        "answerSheetsReceivedAt": { "type": "string", "maxLength": 64 },
+        "archivedAt": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "updatedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "key",
+        "ownerId",
+        "workspaceId",
+        "dayId",
+        "periodNumber",
+        "stageId",
+        "classId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Authorized control room administrators."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Root control room workspace containing exam session schedules and paper classes."
+    },
+    "/workspaces/{workspaceId}/committees/{committeeId}": {
+      "schema": { "$ref": "#/entities/Committee" },
+      "description": "Exam halls/committees and their student rosters."
+    },
+    "/workspaces/{workspaceId}/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/CommitteeRequest" },
+      "description": "Live alerts and assistance requests linked to committees."
+    },
+    "/workspaces/{workspaceId}/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Teachers and proctors directory."
+    },
+    "/workspaces/{workspaceId}/paperTracking/{trackingId}": {
+      "schema": { "$ref": "#/entities/PaperTracking" },
+      "description": "Exam paper lifecycle tracking records per day, period, stage, and class."
+    }
+  }
+}

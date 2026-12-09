@@ -1,0 +1,480 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net — default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES & IDENTITY HELPERS ====================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ibnaljawzircy@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['uid', 'email', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 200) &&
+        isValidId(data.addedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['ownerId', 'session', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'session', 'paperClasses', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.session is map && data.session.keys().size() <= 30 &&
+        (!('paperClasses' in data) || (data.paperClasses is map && data.paperClasses.keys().size() <= 20)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCommittee(data, workspaceId, committeeId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'number', 'name', 'room', 'floor',
+          'proctorName', 'subject', 'stageId', 'studentCount', 'students',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'number', 'name', 'room', 'floor',
+          'proctorName', 'subject', 'stageId', 'studentCount', 'students',
+          'attendanceSubmittedAt', 'papersReceivedAt', 'papersReturnedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == committeeId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.number is number && data.number >= 1 && data.number <= 999 &&
+        isNonEmptyString(data.name, 100) &&
+        isBoundedString(data.room, 100) &&
+        isBoundedString(data.floor, 80) &&
+        isBoundedString(data.proctorName, 120) &&
+        isBoundedString(data.subject, 120) &&
+        isValidId(data.stageId) && data.stageId.size() <= 64 &&
+        data.studentCount is number && data.studentCount >= 0 && data.studentCount <= 200 &&
+        data.students is list && data.students.size() <= 200 &&
+        (data.students.size() == 0 || data.students[0] is map) &&
+        isOptionalString(data, 'attendanceSubmittedAt', 64) &&
+        isOptionalString(data, 'papersReceivedAt', 64) &&
+        isOptionalString(data, 'papersReturnedAt', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRequest(data, workspaceId, requestId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'committeeId', 'type', 'status',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'committeeId', 'type', 'status',
+          'studentName', 'seatNumber', 'guardianPhone', 'items', 'notes',
+          'createdAtIso', 'acknowledgedAt', 'resolvedAt', 'handledBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == requestId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        isValidId(data.committeeId) &&
+        data.type is string && data.type.size() <= 40 &&
+        data.type in ['absence', 'supplies', 'emergency_exit', 'urgent_attendance'] &&
+        data.status is string && data.status.size() <= 30 &&
+        data.status in ['pending', 'in_progress', 'resolved'] &&
+        isOptionalString(data, 'studentName', 120) &&
+        isOptionalString(data, 'seatNumber', 32) &&
+        isOptionalString(data, 'guardianPhone', 32) &&
+        (!('items' in data) || data.items == null || (
+          data.items is list && data.items.size() <= 20 &&
+          (data.items.size() == 0 || (data.items[0] is string && data.items[0].size() <= 100))
+        )) &&
+        isOptionalString(data, 'notes', 500) &&
+        isNonEmptyString(data.createdAtIso, 64) &&
+        isOptionalString(data, 'acknowledgedAt', 64) &&
+        isOptionalString(data, 'resolvedAt', 64) &&
+        isOptionalString(data, 'handledBy', 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeacher(data, workspaceId, teacherId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'name', 'specialty', 'phone',
+          'teachingClasses', 'assignedCommitteeId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == teacherId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        isNonEmptyString(data.name, 120) &&
+        isOptionalString(data, 'specialty', 100) &&
+        isOptionalString(data, 'phone', 32) &&
+        isOptionalString(data, 'teachingClasses', 300) &&
+        isOptionalString(data, 'assignedCommitteeId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaperTracking(data, workspaceId) {
+      return data.keys().hasAll([
+          'key', 'ownerId', 'workspaceId', 'dayId', 'periodNumber',
+          'stageId', 'classId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'key', 'ownerId', 'workspaceId', 'dayId', 'periodNumber',
+          'stageId', 'classId', 'teacherName', 'questionsCopiedAt',
+          'receivedFromProctorsAt', 'essayGradedAt', 'autoGradedAt',
+          'recordedAt', 'auditedAt', 'printedAt', 'matchedAt',
+          'answerSheetsReceivedAt', 'archivedAt', 'notes', 'updatedAtIso',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.key, 200) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        isNonEmptyString(data.dayId, 64) &&
+        data.periodNumber is number && (data.periodNumber == 1 || data.periodNumber == 2) &&
+        isNonEmptyString(data.stageId, 64) &&
+        isNonEmptyString(data.classId, 64) &&
+        isOptionalString(data, 'teacherName', 120) &&
+        isOptionalString(data, 'questionsCopiedAt', 64) &&
+        isOptionalString(data, 'receivedFromProctorsAt', 64) &&
+        isOptionalString(data, 'essayGradedAt', 64) &&
+        isOptionalString(data, 'autoGradedAt', 64) &&
+        isOptionalString(data, 'recordedAt', 64) &&
+        isOptionalString(data, 'auditedAt', 64) &&
+        isOptionalString(data, 'printedAt', 64) &&
+        isOptionalString(data, 'matchedAt', 64) &&
+        isOptionalString(data, 'answerSheetsReceivedAt', 64) &&
+        isOptionalString(data, 'archivedAt', 64) &&
+        isOptionalString(data, 'notes', 500) &&
+        isOptionalString(data, 'updatedAtIso', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminDoc(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isVerifiedUser() && isValidId(workspaceId) && (
+        (resource == null && workspaceId == 'ws-' + request.auth.uid) ||
+        (resource != null && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        (workspaceId == 'ws-' + request.auth.uid || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['session', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['paperClasses', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['session', 'paperClasses', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(workspaceId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+
+      // ---------------- COMMITTEES SUBCOLLECTION ----------------
+      match /committees/{committeeId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(committeeId) && (
+          (resource == null && isWorkspaceOwner(workspaceId)) ||
+          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+          isAdmin()
+        );
+
+        allow list: if isVerifiedUser() &&
+          (existing().ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(committeeId) &&
+          isValidCommittee(incoming(), workspaceId, committeeId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(committeeId) &&
+          isValidCommittee(incoming(), workspaceId, committeeId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isWorkspaceOwner(workspaceId) && (
+                // Action: Edit hall metadata
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'number', 'name', 'room', 'floor', 'proctorName', 'subject', 'stageId', 'studentCount', 'updatedAt'
+                ]) ||
+                // Action: Update attendance & roster
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'students', 'studentCount', 'attendanceSubmittedAt', 'updatedAt'
+                ]) ||
+                // Action: Update paper handoff timestamps
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'papersReceivedAt', 'papersReturnedAt', 'updatedAt'
+                ]) ||
+                // Action: Full committee replacement during Excel import / auto-distribution
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'number', 'name', 'room', 'floor', 'proctorName', 'subject', 'stageId',
+                  'studentCount', 'students', 'attendanceSubmittedAt', 'papersReceivedAt',
+                  'papersReturnedAt', 'updatedAt'
+                ])
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(committeeId) &&
+          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+      }
+
+      // ---------------- REQUESTS SUBCOLLECTION ----------------
+      match /requests/{requestId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(requestId) && (
+          (resource == null && isWorkspaceOwner(workspaceId)) ||
+          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+          isAdmin()
+        );
+
+        allow list: if isVerifiedUser() &&
+          (existing().ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(requestId) &&
+          isValidRequest(incoming(), workspaceId, requestId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isWorkspaceOwner(workspaceId) || isAdmin()) &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/committees/$(incoming().committeeId));
+
+        allow update: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(requestId) &&
+          isValidRequest(incoming(), workspaceId, requestId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().committeeId == existing().committeeId &&
+          incoming().createdAtIso == existing().createdAtIso &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isWorkspaceOwner(workspaceId) &&
+              // Terminal state lock: once resolved, non-admins cannot reopen or alter
+              existing().status != 'resolved' && (
+                // Action: Acknowledge request
+                (
+                  incoming().status == 'in_progress' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedAt', 'handledBy', 'updatedAt'])
+                ) ||
+                // Action: Resolve request
+                (
+                  incoming().status == 'resolved' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedAt', 'resolvedAt', 'handledBy', 'updatedAt'])
+                )
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(requestId) &&
+          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+      }
+
+      // ---------------- TEACHERS SUBCOLLECTION ----------------
+      match /teachers/{teacherId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(teacherId) && (
+          (resource == null && isWorkspaceOwner(workspaceId)) ||
+          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+          isAdmin()
+        );
+
+        allow list: if isVerifiedUser() &&
+          (existing().ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(teacherId) &&
+          isValidTeacher(incoming(), workspaceId, teacherId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(teacherId) &&
+          isValidTeacher(incoming(), workspaceId, teacherId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isWorkspaceOwner(workspaceId) && (
+                // Action: Edit teacher details
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'specialty', 'phone', 'teachingClasses', 'updatedAt'
+                ]) ||
+                // Action: Assign committee
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'assignedCommitteeId', 'updatedAt'
+                ])
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(teacherId) &&
+          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+      }
+
+      // ---------------- PAPER TRACKING SUBCOLLECTION ----------------
+      match /paperTracking/{trackingId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(trackingId) && (
+          (resource == null && isWorkspaceOwner(workspaceId)) ||
+          (resource != null && existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) ||
+          isAdmin()
+        );
+
+        allow list: if isVerifiedUser() &&
+          (existing().ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(trackingId) &&
+          isValidPaperTracking(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(trackingId) &&
+          isValidPaperTracking(incoming(), workspaceId) &&
+          incoming().key == existing().key &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().dayId == existing().dayId &&
+          incoming().periodNumber == existing().periodNumber &&
+          incoming().stageId == existing().stageId &&
+          incoming().classId == existing().classId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'teacherName', 'questionsCopiedAt', 'receivedFromProctorsAt',
+                'essayGradedAt', 'autoGradedAt', 'recordedAt', 'auditedAt',
+                'printedAt', 'matchedAt', 'answerSheetsReceivedAt',
+                'archivedAt', 'notes', 'updatedAtIso', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(trackingId) &&
+          ((existing().ownerId == request.auth.uid && isWorkspaceOwner(workspaceId)) || isAdmin());
+      }
+    }
+  }
+}
