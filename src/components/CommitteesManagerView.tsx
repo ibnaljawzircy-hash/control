@@ -33,6 +33,7 @@ import {
 import {
   computeDateFromSunday,
   getDefaultSundayISO,
+  getSchoolDayOffset,
   LiveScheduleState,
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
@@ -237,7 +238,8 @@ export function CommitteesManagerView({
     const datedStages = nextStages.map((st) => ({
       ...st,
       scheduleDays: st.scheduleDays.map((d, idx) => {
-        const computed = computeDateFromSunday(sundayIso, idx);
+        const offset = Number.isFinite(d.weekdayIndex) ? d.weekdayIndex : getSchoolDayOffset(idx);
+        const computed = computeDateFromSunday(sundayIso, offset);
         return computed ? { ...d, dateLabel: `${d.dayName} ${computed.hijri}` } : d;
       }),
     }));

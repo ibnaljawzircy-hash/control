@@ -94,6 +94,29 @@ export function getDefaultSundayISO(referenceDate: Date = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
+export const SCHOOL_WEEKDAY_NAMES = [
+  'الأحد',
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+] as const;
+
+/**
+ * Computes the calendar day offset from Week-1 Sunday for any 0-based school day index,
+ * automatically skipping Friday (+5) and Saturday (+6) weekends:
+ * 0..4 => 0..4 (Week 1 Sun..Thu), 5..9 => 7..11 (Week 2 Sun..Thu), etc.
+ */
+export function getSchoolDayOffset(schoolDayIndex: number): number {
+  const safeIdx = Math.max(0, Math.floor(schoolDayIndex));
+  return Math.floor(safeIdx / 5) * 7 + (safeIdx % 5);
+}
+
+export function getSchoolDayName(schoolDayIndex: number): string {
+  const safeIdx = Math.max(0, Math.floor(schoolDayIndex));
+  return SCHOOL_WEEKDAY_NAMES[safeIdx % 5];
+}
+
 export function computeDateFromSunday(
   sundayIso: string | undefined,
   dayOffset: number
@@ -206,7 +229,7 @@ export function resolveActiveDay(
       nowDate.getDate()
     ).padStart(2, '0')}`;
     const exactDateMatch = days.find((d, idx) => {
-      const offset = Number.isFinite(d.weekdayIndex) ? d.weekdayIndex : idx;
+      const offset = Number.isFinite(d.weekdayIndex) ? d.weekdayIndex : getSchoolDayOffset(idx);
       return computeDateFromSunday(session.weekStartDate, offset)?.iso === todayIso;
     });
     if (exactDateMatch) return exactDateMatch;
@@ -214,7 +237,7 @@ export function resolveActiveDay(
 
   // Fallback to matching weekday (Sun=0 .. Thu=4)
   const todayIdx = nowDate.getDay(); // 0=Sun..6=Sat
-  const matched = days.find((d) => d.weekdayIndex === todayIdx);
+  const matched = days.find((d) => d.weekdayIndex % 7 === todayIdx);
   return matched ?? days[0];
 }
 
@@ -266,7 +289,11 @@ export function computeLiveScheduleState(
   const breakStart = parseTimeToSeconds(day.breakStart || day.period1.endTime);
   const breakEnd = parseTimeToSeconds(day.breakEnd || day.period2?.startTime || day.period1.endTime);
 
-  const computedDate = computeDateFromSunday(session.weekStartDate, day.weekdayIndex);
+  const dayIdxInStage = targetStage.scheduleDays.findIndex((d) => d.id === day.id);
+  const dateOffset = Number.isFinite(day.weekdayIndex)
+    ? day.weekdayIndex
+    : getSchoolDayOffset(Math.max(0, dayIdxInStage));
+  const computedDate = computeDateFromSunday(session.weekStartDate, dateOffset);
   const stageMeta = {
     stageId: targetStage.id,
     stageName: targetStage.name,
