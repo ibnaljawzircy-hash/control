@@ -5,6 +5,7 @@ import {
   BellRing,
   ClipboardList,
   FileCheck2,
+  FileInput,
   LayoutGrid,
   Maximize2,
   Minimize2,
@@ -16,6 +17,7 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {
   Committee,
@@ -34,7 +36,14 @@ import {
   LiveScheduleState,
   resolveCommitteeProctorDuty,
 } from './utils/schedule';
-import { playFinishTone, playMidpointTone } from './utils/sound';
+import {
+  playDispatchNoticeTone,
+  playFinishTone,
+  playMidpointTone,
+  playResolvedNoticeTone,
+  unlockAudioContext,
+} from './utils/sound';
+import { formatTimeShort } from './utils/time';
 import { CommitteeCard } from './components/CommitteeCard';
 import { CommitteeDrawer } from './components/CommitteeDrawer';
 import { NewRequestModal } from './components/NewRequestModal';
@@ -108,6 +117,24 @@ export default function App() {
   const [qrModalMode, setQrModalMode] = useState<'single' | 'all' | null>(null);
   const [qrSelectedCommittee, setQrSelectedCommittee] = useState<Committee | null>(null);
 
+  // Real-time exam papers handover notifications (استلام الأسئلة / تسليم الأوراق للكنترول)
+  interface PaperHandoverNotice {
+    id: string;
+    committeeId: string;
+    committeeName: string;
+    proctorName: string;
+    kind: 'received' | 'returned';
+    timestamp: string;
+  }
+  const [paperNotices, setPaperNotices] = useState<PaperHandoverNotice[]>([]);
+  const [highlightedPaperCards, setHighlightedPaperCards] = useState<
+    Record<string, 'received' | 'returned'>
+  >({});
+  const prevPapersMapRef = useRef<Map<
+    string,
+    { receivedAt: string | null; returnedAt: string | null }
+  > | null>(null);
+
   const {
     state,
     loading,
@@ -158,6 +185,17 @@ export default function App() {
       // ignore storage errors
     }
   }, [soundEnabled]);
+
+  // Unlock Web Audio on first user interaction so control room notifications play reliably
+  useEffect(() => {
+    const handleGesture = () => unlockAudioContext();
+    window.addEventListener('pointerdown', handleGesture, { once: true, passive: true });
+    window.addEventListener('keydown', handleGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
+  }, []);
 
   // Keep proctorCommitteeId & selectedCommitteeId valid if a committee is deleted or replaced
   useEffect(() => {
@@ -281,6 +319,32 @@ export default function App() {
     return schedulesByStageId.get(stId) ?? liveSchedule;
   };
 
+  // Resolve each committee's active proctor directly from proctorSchedule + teachers table
+  const resolvedProctorByCommitteeId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof resolveCommitteeProctorDuty>>();
+    if (!state || !liveSchedule) return map;
+    const teachersList = state.teachers ?? [];
+    for (const c of state.committees) {
+      const stId = c.stageId || state.session.activeStageId;
+      const sch = schedulesByStageId.get(stId) ?? liveSchedule;
+      map.set(
+        c.id,
+        resolveCommitteeProctorDuty(state.session, c, sch, teachersList, state.committees)
+      );
+    }
+    return map;
+  }, [state, schedulesByStageId, liveSchedule]);
+
+  // Display-enriched committees with live resolved proctor names (used in dropdowns, logs, and QR cards)
+  const displayCommittees = useMemo(() => {
+    if (!state) return [];
+    return state.committees.map((c) => {
+      const duty = resolvedProctorByCommitteeId.get(c.id);
+      if (!duty || duty.proctorName === c.proctorName) return c;
+      return { ...c, proctorName: duty.proctorName };
+    });
+  }, [state, resolvedProctorByCommitteeId]);
+
   // Trigger audio cues automatically when any stage crosses into Midpoint or Time Finished
   const lastCuesRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -314,6 +378,100 @@ export default function App() {
     lastCuesRef.current = activeCues;
   }, [schedulesByStageId, soundEnabled]);
 
+  // Detect live exam paper pickup (استلام الأسئلة) & return (تسليم الأوراق للكنترول) from teachers
+  useEffect(() => {
+    if (!state) return;
+
+    if (prevPapersMapRef.current === null) {
+      prevPapersMapRef.current = new Map(
+        state.committees.map((c) => [
+          c.id,
+          {
+            receivedAt: c.papersReceivedAt ?? null,
+            returnedAt: c.papersReturnedAt ?? null,
+          },
+        ])
+      );
+      return;
+    }
+
+    const prevMap = prevPapersMapRef.current;
+    const newlyTriggered: PaperHandoverNotice[] = [];
+
+    for (const c of state.committees) {
+      const prev = prevMap.get(c.id);
+      const currReceived = c.papersReceivedAt ?? null;
+      const currReturned = c.papersReturnedAt ?? null;
+      const resolvedName =
+        resolvedProctorByCommitteeId.get(c.id)?.proctorName || c.proctorName;
+
+      if (prev && !prev.receivedAt && currReceived) {
+        newlyTriggered.push({
+          id: `rcv-${c.id}-${currReceived}`,
+          committeeId: c.id,
+          committeeName: c.name,
+          proctorName: resolvedName,
+          kind: 'received',
+          timestamp: currReceived,
+        });
+      }
+      if (prev && !prev.returnedAt && currReturned) {
+        newlyTriggered.push({
+          id: `ret-${c.id}-${currReturned}`,
+          committeeId: c.id,
+          committeeName: c.name,
+          proctorName: resolvedName,
+          kind: 'returned',
+          timestamp: currReturned,
+        });
+      }
+    }
+
+    prevPapersMapRef.current = new Map(
+      state.committees.map((c) => [
+        c.id,
+        {
+          receivedAt: c.papersReceivedAt ?? null,
+          returnedAt: c.papersReturnedAt ?? null,
+        },
+      ])
+    );
+
+    if (newlyTriggered.length === 0) return;
+
+    if (soundEnabled && !lockedProctorMode) {
+      if (newlyTriggered.some((n) => n.kind === 'returned')) {
+        playResolvedNoticeTone();
+      } else {
+        playDispatchNoticeTone();
+      }
+    }
+
+    setPaperNotices((curr) => [...newlyTriggered, ...curr].slice(0, 5));
+
+    setHighlightedPaperCards((curr) => {
+      const next = { ...curr };
+      for (const n of newlyTriggered) {
+        next[n.committeeId] = n.kind;
+      }
+      return next;
+    });
+
+    for (const n of newlyTriggered) {
+      window.setTimeout(() => {
+        setPaperNotices((curr) => curr.filter((item) => item.id !== n.id));
+      }, 9000);
+      window.setTimeout(() => {
+        setHighlightedPaperCards((curr) => {
+          if (curr[n.committeeId] !== n.kind) return curr;
+          const next = { ...curr };
+          delete next[n.committeeId];
+          return next;
+        });
+      }, 6500);
+    }
+  }, [state?.committees, resolvedProctorByCommitteeId, soundEnabled, lockedProctorMode]);
+
   // Map active requests per committee
   const activeRequestsByCommittee = useMemo(() => {
     const map = new Map<string, CommitteeRequest[]>();
@@ -330,7 +488,15 @@ export default function App() {
   // Dashboard summary metrics
   const stats = useMemo(() => {
     if (!state) {
-      return { total: 0, alerted: 0, normal: 0, activeRequestsCount: 0, resolvedCount: 0 };
+      return {
+        total: 0,
+        alerted: 0,
+        normal: 0,
+        activeRequestsCount: 0,
+        resolvedCount: 0,
+        papersReceivedCount: 0,
+        papersReturnedCount: 0,
+      };
     }
     const alerted = state.committees.filter(
       (c) => (activeRequestsByCommittee.get(c.id)?.length ?? 0) > 0
@@ -341,6 +507,8 @@ export default function App() {
     const resolvedCount = state.requests.filter(
       (r) => r.status === RequestStatus.RESOLVED
     ).length;
+    const papersReceivedCount = state.committees.filter((c) => Boolean(c.papersReceivedAt)).length;
+    const papersReturnedCount = state.committees.filter((c) => Boolean(c.papersReturnedAt)).length;
 
     return {
       total: state.committees.length,
@@ -348,6 +516,8 @@ export default function App() {
       normal: state.committees.length - alerted,
       activeRequestsCount,
       resolvedCount,
+      papersReceivedCount,
+      papersReturnedCount,
     };
   }, [state, activeRequestsByCommittee]);
 
@@ -480,21 +650,24 @@ export default function App() {
     }
 
     const activeProctorCommittee =
-      state.committees.find((c) => c.id === proctorCommitteeId) ?? state.committees[0];
+      displayCommittees.find((c) => c.id === proctorCommitteeId) ?? displayCommittees[0];
     const proctorSchedule = getScheduleForCommittee(activeProctorCommittee) ?? liveSchedule;
+    const resolvedQrSelected = qrSelectedCommittee
+      ? displayCommittees.find((c) => c.id === qrSelectedCommittee.id) ?? qrSelectedCommittee
+      : null;
 
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-3 sm:p-6">
         <div className={qrModalMode ? 'print:hidden' : ''}>
           <ProctorPortalView
-            committees={state.committees}
+            committees={displayCommittees}
             requests={state.requests}
             selectedCommitteeId={proctorCommitteeId}
             lockedCommittee={true}
             schedule={proctorSchedule}
             proctorDuty={
               activeProctorCommittee
-                ? resolveCommitteeProctorDuty(state.session, activeProctorCommittee, proctorSchedule)
+                ? resolvedProctorByCommitteeId.get(activeProctorCommittee.id) ?? null
                 : null
             }
             nowMs={nowMs}
@@ -508,9 +681,9 @@ export default function App() {
           />
         </div>
         <QrCodeModal
-          committees={state.committees}
+          committees={displayCommittees}
           mode={qrModalMode}
-          selectedCommittee={qrSelectedCommittee}
+          selectedCommittee={resolvedQrSelected}
           onClose={() => setQrModalMode(null)}
           onOpenTeacherScreen={handleOpenProctorView}
         />
@@ -716,6 +889,32 @@ export default function App() {
                       {stats.resolvedCount}
                     </strong>
                   </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    استلام الأسئلة:{' '}
+                    <strong
+                      className={`font-mono tabular-nums ${
+                        stats.papersReceivedCount > 0
+                          ? 'text-blue-700 dark:text-blue-400'
+                          : 'text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {stats.papersReceivedCount}/{stats.total}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    تسليم للكنترول:{' '}
+                    <strong
+                      className={`font-mono tabular-nums ${
+                        stats.papersReturnedCount > 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {stats.papersReturnedCount}/{stats.total}
+                    </strong>
+                  </span>
                 </div>
               </div>
 
@@ -841,6 +1040,67 @@ export default function App() {
                 </button>
               </div>
             </section>
+
+            {/* Live Exam Papers Pickup / Return Notifications Banner */}
+            {paperNotices.length > 0 && (
+              <section
+                aria-label="إشعارات استلام وتسليم أوراق الاختبارات"
+                aria-live="polite"
+                className="space-y-2"
+              >
+                {paperNotices.map((notice) => {
+                  const isReturned = notice.kind === 'returned';
+                  return (
+                    <div
+                      key={notice.id}
+                      role="status"
+                      className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-sm transition-all ${
+                        isReturned
+                          ? 'bg-emerald-600 text-white border-emerald-700'
+                          : 'bg-blue-600 text-white border-blue-700'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCommitteeId(notice.committeeId)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-right cursor-pointer"
+                      >
+                        <span className="w-8 h-8 rounded-lg bg-white/15 inline-flex items-center justify-center shrink-0">
+                          {isReturned ? (
+                            <FileCheck2 className="w-4 h-4 animate-bounce" aria-hidden="true" />
+                          ) : (
+                            <FileInput className="w-4 h-4 animate-bounce" aria-hidden="true" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-bold truncate">
+                            {isReturned
+                              ? `تم تسليم أوراق الاختبار للكنترول — ${notice.committeeName}`
+                              : `تم استلام أوراق الأسئلة — ${notice.committeeName}`}
+                          </p>
+                          <p className="text-[11px] text-white/90 truncate">
+                            {notice.proctorName} · الساعة{' '}
+                            <span dir="ltr" className="font-mono tabular-nums">
+                              {formatTimeShort(notice.timestamp)}
+                            </span>
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPaperNotices((curr) => curr.filter((item) => item.id !== notice.id))
+                        }
+                        aria-label="إغلاق الإشعار"
+                        className="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
 
             {/* Unified Horizontal Sliding Filter & Sort Strip */}
             <div
@@ -985,11 +1245,17 @@ export default function App() {
                       committee={committee}
                       activeRequests={activeRequestsByCommittee.get(committee.id) ?? []}
                       schedule={committeeSchedule}
-                      proctorDuty={resolveCommitteeProctorDuty(
-                        state.session,
-                        committee,
-                        committeeSchedule
-                      )}
+                      proctorDuty={
+                        resolvedProctorByCommitteeId.get(committee.id) ??
+                        resolveCommitteeProctorDuty(
+                          state.session,
+                          committee,
+                          committeeSchedule,
+                          state.teachers ?? [],
+                          state.committees
+                        )
+                      }
+                      paperHighlight={highlightedPaperCards[committee.id] ?? null}
                       showStageLabel={stages.length > 1}
                       nowMs={nowMs}
                       wallboardMode={wallboardMode}
@@ -1008,7 +1274,7 @@ export default function App() {
         ) : activeTab === 'log' ? (
           <RequestsLogView
             requests={state.requests}
-            committees={state.committees}
+            committees={displayCommittees}
             nowMs={nowMs}
             onAcknowledge={(reqId) =>
               updateRequestStatus(reqId, RequestStatus.IN_PROGRESS, 'الكنترول المركزي')
@@ -1058,23 +1324,19 @@ export default function App() {
           />
         ) : (() => {
           const activeProctorCommittee =
-            state.committees.find((c) => c.id === proctorCommitteeId) ?? state.committees[0];
+            displayCommittees.find((c) => c.id === proctorCommitteeId) ?? displayCommittees[0];
           const proctorSchedule =
             getScheduleForCommittee(activeProctorCommittee) ?? liveSchedule;
           return (
             <ProctorPortalView
-              committees={state.committees}
+              committees={displayCommittees}
               requests={state.requests}
               selectedCommitteeId={proctorCommitteeId}
               lockedCommittee={false}
               schedule={proctorSchedule}
               proctorDuty={
                 activeProctorCommittee
-                  ? resolveCommitteeProctorDuty(
-                      state.session,
-                      activeProctorCommittee,
-                      proctorSchedule
-                    )
+                  ? resolvedProctorByCommitteeId.get(activeProctorCommittee.id) ?? null
                   : null
               }
               nowMs={nowMs}
@@ -1139,7 +1401,14 @@ export default function App() {
         const drawerSchedule = getScheduleForCommittee(selectedCommittee ?? undefined);
         const drawerDuty =
           state && selectedCommittee && drawerSchedule
-            ? resolveCommitteeProctorDuty(state.session, selectedCommittee, drawerSchedule)
+            ? resolvedProctorByCommitteeId.get(selectedCommittee.id) ??
+              resolveCommitteeProctorDuty(
+                state.session,
+                selectedCommittee,
+                drawerSchedule,
+                state.teachers ?? [],
+                state.committees
+              )
             : null;
         return (
           <CommitteeDrawer
@@ -1169,7 +1438,7 @@ export default function App() {
       {state && (
         <NewRequestModal
           open={requestModalOpen}
-          committees={state.committees}
+          committees={displayCommittees}
           initialCommitteeId={requestModalCommitteeId}
           onClose={() => setRequestModalOpen(false)}
           onSubmit={createRequest}
@@ -1179,9 +1448,13 @@ export default function App() {
       {/* Scannable & Printable QR Code Modal */}
       {state && (
         <QrCodeModal
-          committees={state.committees}
+          committees={displayCommittees}
           mode={qrModalMode}
-          selectedCommittee={qrSelectedCommittee}
+          selectedCommittee={
+            qrSelectedCommittee
+              ? displayCommittees.find((c) => c.id === qrSelectedCommittee.id) ?? qrSelectedCommittee
+              : null
+          }
           onClose={() => setQrModalMode(null)}
           onOpenTeacherScreen={handleOpenProctorView}
         />

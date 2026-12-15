@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BellRing,
@@ -39,6 +39,12 @@ import {
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
 import { formatElapsed, formatTimeShort } from '../utils/time';
+import {
+  playDispatchNoticeTone,
+  playResolvedNoticeTone,
+  triggerShortVibration,
+  unlockAudioContext,
+} from '../utils/sound';
 import { CircularCountdown } from './CircularCountdown';
 import { RequestIcon } from './RequestIcon';
 
@@ -136,7 +142,11 @@ export function ProctorPortalView({
 
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [resolvedToast, setResolvedToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const prevStatusesRef = useRef<Map<string, RequestStatus> | null>(null);
+  const prevCommitteeIdRef = useRef<string | undefined>(undefined);
+  const resolvedTimerRef = useRef<number | null>(null);
 
   const committeeRequests = useMemo(() => {
     if (!committee) return [];
@@ -144,6 +154,7 @@ export function ProctorPortalView({
   }, [requests, committee]);
 
   const activeRequests = committeeRequests.filter((r) => r.status !== RequestStatus.RESOLVED);
+  const hasDispatchedRequest = activeRequests.some((r) => r.status === RequestStatus.IN_PROGRESS);
 
   const students = committee?.students ?? [];
   const attendanceStats = useMemo(() => {
@@ -172,7 +183,79 @@ export function ProctorPortalView({
     window.setTimeout(() => setFeedback((curr) => (curr === msg ? null : curr)), 5000);
   };
 
+  // Unlock AudioContext on first user interaction (required by mobile Safari/Chrome autoplay policies)
+  useEffect(() => {
+    const handleFirstGesture = () => {
+      unlockAudioContext();
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
+    window.addEventListener('touchstart', handleFirstGesture, { once: true, passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('touchstart', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+  }, []);
+
+  // Cleanup completion toast timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (resolvedTimerRef.current !== null) {
+        window.clearTimeout(resolvedTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Detect live status transitions from Control Room (IN_PROGRESS -> sound+vibrate, RESOLVED -> green toast)
   const activeCommitteeId = committee?.id;
+  useEffect(() => {
+    if (!activeCommitteeId) return;
+
+    // Reset baseline without firing alerts when opening or switching committees
+    if (prevCommitteeIdRef.current !== activeCommitteeId || prevStatusesRef.current === null) {
+      prevCommitteeIdRef.current = activeCommitteeId;
+      prevStatusesRef.current = new Map(committeeRequests.map((r) => [r.id, r.status]));
+      return;
+    }
+
+    const prevMap = prevStatusesRef.current;
+    let newlyDispatched = false;
+    let newlyResolved = false;
+
+    for (const req of committeeRequests) {
+      const prevStatus = prevMap.get(req.id);
+      if (prevStatus && prevStatus !== req.status) {
+        if (req.status === RequestStatus.IN_PROGRESS) {
+          newlyDispatched = true;
+        } else if (req.status === RequestStatus.RESOLVED) {
+          newlyResolved = true;
+        }
+      }
+    }
+
+    prevStatusesRef.current = new Map(committeeRequests.map((r) => [r.id, r.status]));
+
+    if (newlyDispatched) {
+      playDispatchNoticeTone();
+      triggerShortVibration([120, 60, 140]);
+    }
+
+    if (newlyResolved) {
+      playResolvedNoticeTone();
+      triggerShortVibration(80);
+      const msg = 'تمت معالجة الطلب وإغلاقه بنجاح';
+      setResolvedToast(msg);
+      if (resolvedTimerRef.current !== null) {
+        window.clearTimeout(resolvedTimerRef.current);
+      }
+      resolvedTimerRef.current = window.setTimeout(() => {
+        setResolvedToast((curr) => (curr === msg ? null : curr));
+        resolvedTimerRef.current = null;
+      }, 4500);
+    }
+  }, [activeCommitteeId, committeeRequests]);
+
   useEffect(() => {
     setStudentSearch('');
     setConfirmResetAttendance(false);
@@ -189,6 +272,7 @@ export function ProctorPortalView({
     setUrgentNotes('');
     setError(null);
     setFeedback(null);
+    setResolvedToast(null);
   }, [activeCommitteeId]);
 
   if (!committee) {
@@ -206,6 +290,7 @@ export function ProctorPortalView({
     targetStatus: AttendanceStatus,
     studentName: string
   ) => {
+    unlockAudioContext();
     setError(null);
     const nextStatus =
       currentStatus === targetStatus ? AttendanceStatus.UNMARKED : targetStatus;
@@ -261,6 +346,7 @@ export function ProctorPortalView({
   };
 
   const handleSubmitAttendance = async () => {
+    unlockAudioContext();
     setSavingAttendance(true);
     setError(null);
     try {
@@ -327,6 +413,7 @@ export function ProctorPortalView({
   };
 
   const handleQuickSupplyRequest = async (id: string, label: string, item: string) => {
+    unlockAudioContext();
     setSendingQuickSupply(id);
     setError(null);
     try {
@@ -370,6 +457,7 @@ export function ProctorPortalView({
 
   const handleSubmitEmergencyExit = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudioContext();
     setSubmitting(true);
     setError(null);
     try {
@@ -397,6 +485,7 @@ export function ProctorPortalView({
 
   const handleSubmitUrgentCall = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudioContext();
     setSubmitting(true);
     setError(null);
     try {
@@ -645,47 +734,107 @@ export function ProctorPortalView({
         </div>
       </header>
 
-      {/* Live Active Requests Banner */}
+      {/* Live Active Requests Banner (Red when pending -> Amber with animated icon when dispatched) */}
       {activeRequests.length > 0 && (
         <section
           aria-label="الطلبات المفتوحة حالياً في الكنترول"
-          className="rounded-2xl border border-red-800 bg-red-700 text-white p-4 space-y-2.5"
+          aria-live="polite"
+          className={`rounded-2xl border p-4 space-y-2.5 transition-colors duration-300 ${
+            hasDispatchedRequest
+              ? 'border-amber-400 dark:border-amber-600 bg-amber-400 dark:bg-amber-600 text-slate-950 dark:text-white shadow-sm'
+              : 'border-red-800 bg-red-700 text-white'
+          }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold">
-              طلبات نشطة الآن على شاشة الكنترول ({activeRequests.length})
+            <div className="flex items-center gap-2 min-w-0">
+              {hasDispatchedRequest ? (
+                <BellRing
+                  className="w-4 h-4 shrink-0 animate-bounce text-slate-950 dark:text-white"
+                  aria-hidden="true"
+                />
+              ) : (
+                <BellRing className="w-4 h-4 shrink-0 text-red-100" aria-hidden="true" />
+              )}
+              <span className="text-xs font-extrabold">
+                {hasDispatchedRequest
+                  ? 'تم استلام طلبك، يتم التوجيه الآن'
+                  : `طلبات نشطة الآن على شاشة الكنترول (${activeRequests.length})`}
+              </span>
+            </div>
+            <span
+              className={`text-[11px] font-semibold shrink-0 ${
+                hasDispatchedRequest ? 'text-amber-950/80 dark:text-amber-100' : 'text-red-100'
+              }`}
+            >
+              تحديث لحظي
             </span>
-            <span className="text-[11px] text-red-100">تحديث لحظي</span>
           </div>
-          <div className="divide-y divide-white/20">
-            {activeRequests.map((req) => (
-              <div key={req.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0 font-semibold">
-                  <RequestIcon type={req.type} className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
-                    {REQUEST_TYPE_META[req.type].label}
-                    {req.studentName
-                      ? ` — ${req.studentName}`
-                      : req.items && req.items.length > 0
-                        ? ` — ${req.items.join('، ')}`
-                        : ''}
-                  </span>
+          <div
+            className={`divide-y ${
+              hasDispatchedRequest ? 'divide-slate-950/15 dark:divide-white/20' : 'divide-white/20'
+            }`}
+          >
+            {activeRequests.map((req) => {
+              const isDispatched = req.status === RequestStatus.IN_PROGRESS;
+              return (
+                <div key={req.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0 font-semibold">
+                    <RequestIcon type={req.type} className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      {REQUEST_TYPE_META[req.type].label}
+                      {req.studentName
+                        ? ` — ${req.studentName}`
+                        : req.items && req.items.length > 0
+                          ? ` — ${req.items.join('، ')}`
+                          : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 text-[11px]">
+                    <span
+                      className={`inline-flex items-center gap-1 font-bold ${
+                        hasDispatchedRequest
+                          ? isDispatched
+                            ? 'text-slate-950 dark:text-white'
+                            : 'text-amber-950/80 dark:text-amber-100'
+                          : 'text-red-100 font-medium'
+                      }`}
+                    >
+                      {isDispatched && (
+                        <span
+                          className="w-2 h-2 rounded-full bg-emerald-700 dark:bg-emerald-300 animate-pulse"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isDispatched ? 'تم التوجيه' : REQUEST_STATUS_META[req.status].label}
+                    </span>
+                    <span
+                      className={`font-mono tabular-nums px-1.5 py-0.5 rounded ${
+                        hasDispatchedRequest
+                          ? 'bg-slate-950/10 dark:bg-black/25'
+                          : 'bg-black/20'
+                      }`}
+                      dir="ltr"
+                    >
+                      {formatElapsed(req.createdAt, nowMs)}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 text-[11px]">
-                  <span className="text-red-100 font-medium">
-                    {REQUEST_STATUS_META[req.status].label}
-                  </span>
-                  <span
-                    className="font-mono tabular-nums bg-black/20 px-1.5 py-0.5 rounded"
-                    dir="ltr"
-                  >
-                    {formatElapsed(req.createdAt, nowMs)}
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
+      )}
+
+      {/* Green Completion Toast when Control resolves/closes a request */}
+      {resolvedToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-600 text-white border border-emerald-700 shadow-sm text-xs font-bold"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{resolvedToast}</span>
+        </div>
       )}
 
       {/* Feedback / Error Notice */}
@@ -1201,10 +1350,14 @@ export function ProctorPortalView({
                     className={`font-semibold ${
                       req.status === RequestStatus.RESOLVED
                         ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-red-700 dark:text-red-400'
+                        : req.status === RequestStatus.IN_PROGRESS
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-red-700 dark:text-red-400'
                     }`}
                   >
-                    {REQUEST_STATUS_META[req.status].label}
+                    {req.status === RequestStatus.RESOLVED
+                      ? 'مُعالج / محفوظ'
+                      : REQUEST_STATUS_META[req.status].label}
                   </span>
                   <span className="text-slate-400 font-mono">
                     <Clock className="w-3 h-3 inline ml-0.5" aria-hidden="true" />

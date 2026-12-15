@@ -72,6 +72,84 @@ export function playMidpointTone(): void {
 }
 
 /**
+ * Unlocks Web Audio API on mobile browsers (iOS Safari / Android Chrome)
+ * during the first user gesture so subsequent real-time alerts can play reliably.
+ */
+export function unlockAudioContext(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const silentBuffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = silentBuffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Ignore autoplay unlock errors on restricted browsers
+  }
+}
+
+/**
+ * Triggers a short, non-intrusive haptic vibration on supported mobile devices.
+ */
+export function triggerShortVibration(pattern: number | number[] = [120, 60, 140]): void {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Ignore unsupported vibration calls
+  }
+}
+
+/**
+ * Gentle, distinctive two-note notification chime played on the teacher screen
+ * when Control acknowledges/dispatches a request («تم التوجيه»).
+ */
+export function playDispatchNoticeTone(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const playNotes = () => {
+    scheduleTone(ctx, 0, 587.33, 0.16, 0.2, 'sine'); // D5
+    scheduleTone(ctx, 0.18, 880, 0.28, 0.22, 'sine'); // A5
+  };
+
+  if (ctx.state === 'suspended') {
+    ctx
+      .resume()
+      .then(playNotes)
+      .catch(() => {});
+  } else {
+    playNotes();
+  }
+}
+
+/**
+ * Soft completion chime played on the teacher screen when Control resolves/closes a request.
+ */
+export function playResolvedNoticeTone(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const playNotes = () => {
+    scheduleTone(ctx, 0, 659.25, 0.14, 0.15, 'sine'); // E5
+    scheduleTone(ctx, 0.15, 987.77, 0.24, 0.16, 'sine'); // B5
+  };
+
+  if (ctx.state === 'suspended') {
+    ctx
+      .resume()
+      .then(playNotes)
+      .catch(() => {});
+  } else {
+    playNotes();
+  }
+}
+
+/**
  * Resonant three-note school bell played when an exam period finishes (انتهاء الوقت).
  */
 export function playFinishTone(): void {

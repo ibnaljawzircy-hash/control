@@ -159,7 +159,7 @@ export function TeachersManagementPanel({
 
   // Excel import preview state
   const [parsedTeachers, setParsedTeachers] = useState<ImportedTeacherRow[]>([]);
-  const [autoAssignOnImport, setAutoAssignOnImport] = useState(false);
+  const [autoAssignOnImport, setAutoAssignOnImport] = useState(true);
   const [importingTeachers, setImportingTeachers] = useState(false);
 
   // Search & filter state

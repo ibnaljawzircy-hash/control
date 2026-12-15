@@ -753,28 +753,172 @@ export interface ResolvedProctorDuty {
   fromSchedule: boolean;
 }
 
+const GENERIC_PROCTOR_PLACEHOLDERS = new Set([
+  '',
+  'مشرف اللجنة',
+  'المراقب',
+  'مراقب اللجنة',
+  'غير محدد',
+]);
+
+export function isRealProctorName(name?: string | null): boolean {
+  const cleaned = (name ?? '').trim();
+  return cleaned.length > 0 && !GENERIC_PROCTOR_PLACEHOLDERS.has(cleaned);
+}
+
+function findCommitteeSlotInDay(
+  dayMap: Record<string, { period1?: Record<string, CommitteeProctorDuty>; period2?: Record<string, CommitteeProctorDuty> }> | undefined,
+  preferredStageId: string,
+  committee: Committee,
+  primaryPeriod: 'period1' | 'period2'
+): CommitteeProctorDuty | null {
+  if (!dayMap) return null;
+
+  const stageKeys = [
+    preferredStageId,
+    ...Object.keys(dayMap).filter((k) => k !== preferredStageId),
+  ];
+  const periodKeys: Array<'period1' | 'period2'> =
+    primaryPeriod === 'period2' ? ['period2', 'period1'] : ['period1', 'period2'];
+  const committeeKeys = Array.from(
+    new Set([committee.id, `com-${committee.number}`].filter(Boolean))
+  );
+
+  for (const stKey of stageKeys) {
+    const stageEntry = dayMap[stKey];
+    if (!stageEntry) continue;
+    for (const pKey of periodKeys) {
+      const periodMap = stageEntry[pKey];
+      if (!periodMap) continue;
+      for (const cKey of committeeKeys) {
+        const slot = periodMap[cKey];
+        if (slot && isRealProctorName(slot.proctor)) {
+          return slot;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export function resolveCommitteeProctorDuty(
   session: ExamSession,
   committee: Committee,
-  schedule: LiveScheduleState
+  schedule: LiveScheduleState,
+  teachers: TeacherRecord[] = [],
+  allCommittees: Committee[] = []
 ): ResolvedProctorDuty {
   const stageId = committee.stageId || session.activeStageId || schedule.stageId;
-  const dayStage = session.proctorSchedule?.[schedule.day.id]?.[stageId];
   const displayPeriod = resolveScheduledPeriodForDisplay(schedule);
-  const slot =
-    displayPeriod.periodNumber === 2
-      ? dayStage?.period2?.[committee.id]
-      : dayStage?.period1?.[committee.id];
+  const primaryPeriod: 'period1' | 'period2' =
+    displayPeriod.periodNumber === 2 ? 'period2' : 'period1';
 
-  const proctorName = slot?.proctor?.trim() || committee.proctorName;
-  const reserve1 = slot?.reserve1?.trim() || '';
-  const reserve2 = slot?.reserve2?.trim() || '';
+  // 1. Exact active day in weekly proctor schedule (preferred stage -> any stage -> fallback period)
+  const todayMap = session.proctorSchedule?.[schedule.day.id];
+  const todaySlot = findCommitteeSlotInDay(todayMap, stageId, committee, primaryPeriod);
+  if (todaySlot && isRealProctorName(todaySlot.proctor)) {
+    return {
+      proctorName: todaySlot.proctor.trim(),
+      reserve1: todaySlot.reserve1?.trim() || '',
+      reserve2: todaySlot.reserve2?.trim() || '',
+      fromSchedule: true,
+    };
+  }
 
+  // Collect teachers already explicitly assigned on today's schedule so fallbacks avoid duplicates
+  const usedNamesToday = new Set<string>();
+  if (todayMap) {
+    for (const stEntry of Object.values(todayMap)) {
+      const pMap = stEntry?.[primaryPeriod] ?? stEntry?.period1;
+      if (!pMap) continue;
+      for (const duty of Object.values(pMap)) {
+        if (isRealProctorName(duty?.proctor)) {
+          usedNamesToday.add(duty.proctor.trim());
+        }
+      }
+    }
+  }
+
+  // 2. Teacher explicitly linked to this committee in the teachers table (assignedCommitteeId)
+  const linkedTeacher = teachers.find(
+    (t) =>
+      (t.assignedCommitteeId === committee.id ||
+        t.assignedCommitteeId === `com-${committee.number}`) &&
+      isRealProctorName(t.name)
+  );
+  if (linkedTeacher) {
+    return {
+      proctorName: linkedTeacher.name.trim(),
+      reserve1: '',
+      reserve2: '',
+      fromSchedule: false,
+    };
+  }
+
+  // 3. Explicit non-placeholder proctorName saved directly on the committee
+  if (isRealProctorName(committee.proctorName)) {
+    return {
+      proctorName: committee.proctorName.trim(),
+      reserve1: '',
+      reserve2: '',
+      fromSchedule: false,
+    };
+  }
+
+  // 4. Nearest populated day in proctorSchedule for this committee (e.g. newly unlocked/added day)
+  if (session.proctorSchedule) {
+    const orderedDayIds = Array.from(
+      new Set([
+        ...(session.stages?.[0]?.scheduleDays?.map((d) => d.id) ?? []),
+        ...Object.keys(session.proctorSchedule),
+      ])
+    ).filter((id) => id !== schedule.day.id);
+
+    for (const otherDayId of orderedDayIds) {
+      const otherSlot = findCommitteeSlotInDay(
+        session.proctorSchedule[otherDayId],
+        stageId,
+        committee,
+        primaryPeriod
+      );
+      if (otherSlot && isRealProctorName(otherSlot.proctor)) {
+        const candidate = otherSlot.proctor.trim();
+        if (!usedNamesToday.has(candidate)) {
+          return {
+            proctorName: candidate,
+            reserve1: otherSlot.reserve1?.trim() || '',
+            reserve2: otherSlot.reserve2?.trim() || '',
+            fromSchedule: true,
+          };
+        }
+      }
+    }
+  }
+
+  // 5. Direct deterministic 1-to-1 reading from teachers table (جدول المعلمين)
+  const uniqueTeachers = Array.from(
+    new Set(teachers.map((t) => t.name.trim()).filter(isRealProctorName))
+  );
+  if (uniqueTeachers.length > 0) {
+    const availablePool = uniqueTeachers.filter((name) => !usedNamesToday.has(name));
+    const pool = availablePool.length > 0 ? availablePool : uniqueTeachers;
+    const sorted = [...allCommittees].sort((a, b) => a.number - b.number);
+    const orderIdx = sorted.findIndex((c) => c.id === committee.id);
+    const slotIdx = orderIdx >= 0 ? orderIdx : Math.max(0, committee.number - 1);
+    return {
+      proctorName: pool[slotIdx % pool.length],
+      reserve1: '',
+      reserve2: '',
+      fromSchedule: false,
+    };
+  }
+
+  // 6. Final fallback only when no teachers or proctor assignments exist yet
   return {
-    proctorName,
-    reserve1,
-    reserve2,
-    fromSchedule: Boolean(slot?.proctor?.trim()),
+    proctorName: (committee.proctorName || 'مشرف اللجنة').trim() || 'مشرف اللجنة',
+    reserve1: '',
+    reserve2: '',
+    fromSchedule: false,
   };
 }
 
