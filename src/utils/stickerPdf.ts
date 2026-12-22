@@ -191,67 +191,68 @@ export function drawStickerCell(
   const contentRight = innerX + innerW - contentPadX;
   const contentW = innerW - contentPadX * 2; // ~79.2mm
 
-  // 1. HEADER AREA: Logo image + optional header title
-  const headerTitle = options.headerTitle?.trim() || 'بطاقة مقعد اختبار';
+  // 1. HEADER AREA: Optional logo image and/or optional custom title
+  const headerTitle = options.headerTitle?.trim() || '';
   const hasLogo = Boolean(logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0);
+  const hasHeader = hasLogo || Boolean(headerTitle);
   const headerTop = innerY + mm(2.8);
-  const headerH = hasLogo ? mm(11.6) : mm(7.2);
+  const headerH = hasLogo ? mm(11.6) : headerTitle ? mm(7.2) : 0;
 
-  if (hasLogo && logoImg) {
-    const maxLogoH = mm(10.6);
-    const maxLogoW = mm(24);
-    const ratio = Math.min(maxLogoW / logoImg.naturalWidth, maxLogoH / logoImg.naturalHeight);
-    const drawW = logoImg.naturalWidth * ratio;
-    const drawH = logoImg.naturalHeight * ratio;
+  let bodyTop = innerY + mm(3.4);
 
-    if (headerTitle) {
-      // Logo on the right, title neatly centered-left alongside it (balanced RTL header)
+  if (hasHeader) {
+    if (hasLogo && logoImg) {
+      const maxLogoH = mm(10.6);
+      const maxLogoW = headerTitle ? mm(26) : mm(34);
+      const ratio = Math.min(maxLogoW / logoImg.naturalWidth, maxLogoH / logoImg.naturalHeight);
+      const drawW = logoImg.naturalWidth * ratio;
+      const drawH = logoImg.naturalHeight * ratio;
+
+      // Always align logo cleanly to the right edge (محاذاة يمين)
       const logoX = contentRight - drawW;
       const logoY = headerTop + (headerH - drawH) / 2;
       ctx.drawImage(logoImg, logoX, logoY, drawW, drawH);
 
-      const titleAreaW = contentW - drawW - mm(3);
-      const titleCenterX = contentLeft + titleAreaW / 2;
-      const titleSize = fitFontSize(
-        ctx,
-        headerTitle,
-        titleAreaW,
-        mm(3.45),
-        mm(2.4),
-        '700',
-        ARABIC_FONT
-      );
+      if (headerTitle) {
+        const titleAreaW = contentW - drawW - mm(3);
+        const titleCenterX = contentLeft + titleAreaW / 2;
+        const titleSize = fitFontSize(
+          ctx,
+          headerTitle,
+          titleAreaW,
+          mm(3.45),
+          mm(2.4),
+          '700',
+          ARABIC_FONT
+        );
+        ctx.font = `700 ${titleSize}px ${ARABIC_FONT}`;
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(truncateToWidth(ctx, headerTitle, titleAreaW), titleCenterX, headerTop + headerH / 2);
+      }
+    } else if (headerTitle) {
+      const titleSize = fitFontSize(ctx, headerTitle, contentW, mm(3.55), mm(2.5), '700', ARABIC_FONT);
       ctx.font = `700 ${titleSize}px ${ARABIC_FONT}`;
       ctx.fillStyle = '#0f172a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(truncateToWidth(ctx, headerTitle, titleAreaW), titleCenterX, headerTop + headerH / 2);
-    } else {
-      // Center the logo cleanly
-      const logoX = innerCenterX - drawW / 2;
-      const logoY = headerTop + (headerH - drawH) / 2;
-      ctx.drawImage(logoImg, logoX, logoY, drawW, drawH);
+      ctx.fillText(truncateToWidth(ctx, headerTitle, contentW), innerCenterX, headerTop + headerH / 2);
     }
-  } else {
-    const titleSize = fitFontSize(ctx, headerTitle, contentW, mm(3.55), mm(2.5), '700', ARABIC_FONT);
-    ctx.font = `700 ${titleSize}px ${ARABIC_FONT}`;
-    ctx.fillStyle = '#0f172a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(truncateToWidth(ctx, headerTitle, contentW), innerCenterX, headerTop + headerH / 2);
+
+    // Divider line under header
+    const dividerY = headerTop + headerH + mm(1.1);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = Math.max(0.75, mm(0.25));
+    ctx.beginPath();
+    ctx.moveTo(contentLeft, dividerY);
+    ctx.lineTo(contentRight, dividerY);
+    ctx.stroke();
+
+    bodyTop = dividerY + mm(1.6);
   }
 
-  // Divider line under header
-  const dividerY = headerTop + headerH + mm(1.1);
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = Math.max(0.75, mm(0.25));
-  ctx.beginPath();
-  ctx.moveTo(contentLeft, dividerY);
-  ctx.lineTo(contentRight, dividerY);
-  ctx.stroke();
-
   // Compute remaining vertical space for Name + National ID + Grade/Committee + Seat Number
-  const bodyTop = dividerY + mm(1.6);
   const bodyBottom = innerY + innerH - mm(2.6);
   const bodyH = bodyBottom - bodyTop;
 
@@ -267,7 +268,7 @@ export function drawStickerCell(
   ctx.fillStyle = '#475569';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('اسم الطالب', innerCenterX, nameLabelY);
+  ctx.fillText('بطاقة مقعد اختبار', innerCenterX, nameLabelY);
 
   const studentNameText = item.studentName || '—';
   const nameValueY = bodyTop + nameBlockH * 0.72;

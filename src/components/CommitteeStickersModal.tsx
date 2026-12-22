@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -9,6 +10,7 @@ import {
   Loader2,
   Printer,
   RectangleHorizontal,
+  Save,
   Trash2,
   X,
 } from 'lucide-react';
@@ -25,6 +27,26 @@ import {
 
 const LOGO_STORAGE_KEY = 'control_room_sticker_logo_v1';
 const TITLE_STORAGE_KEY = 'control_room_sticker_title_v1';
+const PREFS_STORAGE_KEY = 'control_room_sticker_prefs_v1';
+
+async function normalizeLogoForStorage(rawDataUrl: string): Promise<string> {
+  const img = await loadImageElement(rawDataUrl);
+  if (!img || img.naturalWidth === 0 || img.naturalHeight === 0) {
+    return rawDataUrl;
+  }
+  const maxDim = 720;
+  if (img.naturalWidth <= maxDim && img.naturalHeight <= maxDim && rawDataUrl.length < 350_000) {
+    return rawDataUrl;
+  }
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return rawDataUrl;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
+}
 
 interface CommitteeStickersModalProps {
   open: boolean;
@@ -53,18 +75,42 @@ export function CommitteeStickersModal({
   });
   const [headerTitle, setHeaderTitle] = useState<string>(() => {
     try {
-      return window.localStorage.getItem(TITLE_STORAGE_KEY) || 'بطاقة مقعد اختبار';
+      const saved = window.localStorage.getItem(TITLE_STORAGE_KEY)?.trim() || '';
+      return saved === 'بطاقة مقعد اختبار' ? '' : saved;
     } catch {
-      return 'بطاقة مقعد اختبار';
+      return '';
     }
   });
-  const [showInnerBorder, setShowInnerBorder] = useState<boolean>(true);
-  const [showCutGuides, setShowCutGuides] = useState<boolean>(false);
+  const [showInnerBorder, setShowInnerBorder] = useState<boolean>(() => {
+    try {
+      const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { showInnerBorder?: boolean };
+        if (typeof parsed.showInnerBorder === 'boolean') return parsed.showInnerBorder;
+      }
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+  const [showCutGuides, setShowCutGuides] = useState<boolean>(() => {
+    try {
+      const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { showCutGuides?: boolean };
+        if (typeof parsed.showCutGuides === 'boolean') return parsed.showCutGuides;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  });
 
   const [exporting, setExporting] = useState<boolean>(false);
   const [printing, setPrinting] = useState<boolean>(false);
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const singleCardCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -144,10 +190,47 @@ export function CommitteeStickersModal({
 
   if (!open) return null;
 
+  const persistAllSettings = (
+    nextLogo: string | null = logoDataUrl,
+    nextTitle: string = headerTitle,
+    nextInnerBorder: boolean = showInnerBorder,
+    nextCutGuides: boolean = showCutGuides,
+    showFeedback = false
+  ) => {
+    try {
+      if (nextLogo) {
+        window.localStorage.setItem(LOGO_STORAGE_KEY, nextLogo);
+      } else {
+        window.localStorage.removeItem(LOGO_STORAGE_KEY);
+      }
+      if (nextTitle.trim()) {
+        window.localStorage.setItem(TITLE_STORAGE_KEY, nextTitle);
+      } else {
+        window.localStorage.removeItem(TITLE_STORAGE_KEY);
+      }
+      window.localStorage.setItem(
+        PREFS_STORAGE_KEY,
+        JSON.stringify({
+          showInnerBorder: nextInnerBorder,
+          showCutGuides: nextCutGuides,
+        })
+      );
+      if (showFeedback) {
+        setLocalError(null);
+        setSavedNotice('تم حفظ الشعار وإعدادات الاستكر بنجاح.');
+        onSuccess?.('تم حفظ الشعار وإعدادات استكر اللجنة بنجاح.');
+        window.setTimeout(() => setSavedNotice(null), 3500);
+      }
+    } catch {
+      setLocalError('تعذر حفظ الشعار بسبب امتلاء مساحة التخزين؛ جرّب صورة أصغر حجماً.');
+    }
+  };
+
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setLocalError(null);
+    setSavedNotice(null);
     if (!file.type.startsWith('image/')) {
       setLocalError('يرجى اختيار ملف صورة صالح (PNG أو JPG أو WebP).');
       e.target.value = '';
@@ -157,12 +240,11 @@ export function CommitteeStickersModal({
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : null;
       if (!result) return;
-      setLogoDataUrl(result);
-      try {
-        window.localStorage.setItem(LOGO_STORAGE_KEY, result);
-      } catch {
-        // Ignore storage quota issues for very large images
-      }
+      void (async () => {
+        const optimized = await normalizeLogoForStorage(result);
+        setLogoDataUrl(optimized);
+        persistAllSettings(optimized, headerTitle, showInnerBorder, showCutGuides, false);
+      })();
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -170,20 +252,14 @@ export function CommitteeStickersModal({
 
   const handleRemoveLogo = () => {
     setLogoDataUrl(null);
-    try {
-      window.localStorage.removeItem(LOGO_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    setSavedNotice(null);
+    persistAllSettings(null, headerTitle, showInnerBorder, showCutGuides, false);
   };
 
   const handleTitleChange = (val: string) => {
     setHeaderTitle(val);
-    try {
-      window.localStorage.setItem(TITLE_STORAGE_KEY, val);
-    } catch {
-      // ignore
-    }
+    setSavedNotice(null);
+    persistAllSettings(logoDataUrl, val, showInnerBorder, showCutGuides, false);
   };
 
   const handleExportPdf = async () => {
@@ -444,7 +520,7 @@ export function CommitteeStickersModal({
                 type="text"
                 value={headerTitle}
                 onChange={(e) => handleTitleChange(e.target.value)}
-                placeholder="مثال: بطاقة مقعد اختبار — مدرسة..."
+                placeholder="اتركه فارغاً أو اكتب اسم المدرسة (اختياري)"
                 className="w-full h-9 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
               />
             </div>
@@ -488,7 +564,10 @@ export function CommitteeStickersModal({
                 <input
                   type="checkbox"
                   checked={showInnerBorder}
-                  onChange={(e) => setShowInnerBorder(e.target.checked)}
+                  onChange={(e) => {
+                    setShowInnerBorder(e.target.checked);
+                    persistAllSettings(logoDataUrl, headerTitle, e.target.checked, showCutGuides, false);
+                  }}
                   className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
                 />
               </label>
@@ -500,10 +579,33 @@ export function CommitteeStickersModal({
                 <input
                   type="checkbox"
                   checked={showCutGuides}
-                  onChange={(e) => setShowCutGuides(e.target.checked)}
+                  onChange={(e) => {
+                    setShowCutGuides(e.target.checked);
+                    persistAllSettings(logoDataUrl, headerTitle, showInnerBorder, e.target.checked, false);
+                  }}
                   className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
                 />
               </label>
+
+              <button
+                type="button"
+                onClick={() =>
+                  persistAllSettings(logoDataUrl, headerTitle, showInnerBorder, showCutGuides, true)
+                }
+                className="w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] rounded-lg transition-colors cursor-pointer"
+              >
+                {savedNotice ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    تم حفظ الشعار والإعدادات
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    حفظ الشعار والإعدادات
+                  </>
+                )}
+              </button>
             </div>
 
             {/* Exact Print Dimensions Spec */}
