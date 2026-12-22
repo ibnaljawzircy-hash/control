@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { Committee, ExamSession, StageSchedule } from '../types/control';
+import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { computeDateFromSunday, getSchoolDayOffset, getSessionStages } from './schedule';
 
@@ -8,7 +9,6 @@ export const ENVELOPE_WIDTH_MM = (780 / 72) * 25.4; // 275.1667 mm
 export const ENVELOPE_HEIGHT_MM = (540 / 72) * 25.4; // 190.5000 mm
 export const ENVELOPE_TEMPLATE_URL = '/assets/question-envelope-template.png';
 
-const ARABIC_FONT = '"IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
 const VALUE_COLOR = '#16385B';
 const SUBTITLE_COLOR = '#1E4A73';
 
@@ -284,11 +284,12 @@ function fitFontSize(
   maxWidthPx: number,
   startSizePx: number,
   minSizePx: number,
-  weight: string
+  weight: string,
+  fontFamily: string
 ): number {
   let size = startSizePx;
   while (size > minSizePx) {
-    ctx.font = `${weight} ${size}px ${ARABIC_FONT}`;
+    ctx.font = `${weight} ${size}px ${fontFamily}`;
     if (ctx.measureText(text).width <= maxWidthPx) {
       return size;
     }
@@ -310,14 +311,15 @@ function drawRightAlignedInBox(
 ) {
   const clean = text.trim();
   if (!clean) return;
+  const fontFamily = getActiveArabicFontFamily();
   const maxWidth = Math.max(20, rightXPx - leftLimitPx);
-  const fitted = fitFontSize(ctx, clean, maxWidth, baseFontPx, minFontPx, weight);
+  const fitted = fitFontSize(ctx, clean, maxWidth, baseFontPx, minFontPx, weight, fontFamily);
   ctx.save();
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
-  ctx.font = `${weight} ${fitted}px ${ARABIC_FONT}`;
+  ctx.font = `${weight} ${fitted}px ${fontFamily}`;
   ctx.fillText(clean, rightXPx, centerYPx);
   ctx.restore();
 }
@@ -385,14 +387,23 @@ export async function renderQuestionEnvelopeCanvas(
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(maskX, maskY, maskW, maskH);
 
+    const fontFamily = getActiveArabicFontFamily();
     const subText = toLatinDigits(customSub);
-    const subSize = fitFontSize(ctx, subText, maskW * 0.96, height * 0.031, height * 0.018, '500');
+    const subSize = fitFontSize(
+      ctx,
+      subText,
+      maskW * 0.96,
+      height * 0.031,
+      height * 0.018,
+      '500',
+      fontFamily
+    );
     ctx.save();
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = SUBTITLE_COLOR;
-    ctx.font = `500 ${subSize}px ${ARABIC_FONT}`;
+    ctx.font = `500 ${subSize}px ${fontFamily}`;
     ctx.fillText(subText, maskX + maskW / 2, maskY + maskH * 0.52);
     ctx.restore();
   }

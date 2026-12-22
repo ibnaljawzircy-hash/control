@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { Committee } from '../types/control';
+import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 
 export const A4_WIDTH_MM = 210;
@@ -31,7 +32,6 @@ export interface StickerRenderOptions {
   showCutGuides?: boolean;
 }
 
-const ARABIC_FONT = '"IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
 const MONO_FONT = '"IBM Plex Mono", "IBM Plex Sans Arabic", monospace';
 
 export function buildStickerItemsFromCommittees(
@@ -138,6 +138,7 @@ export function drawStickerCell(
   options: StickerRenderOptions,
   logoImg: HTMLImageElement | null
 ) {
+  const ARABIC_FONT = getActiveArabicFontFamily();
   const mm = (v: number) => v * pxPerMm;
   const cellX = mm(originXMm);
   const cellY = mm(originYMm);

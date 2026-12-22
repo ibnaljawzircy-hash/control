@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Save,
   SlidersHorizontal,
+  Type,
   Upload,
   Users,
   Volume2,
@@ -55,9 +56,11 @@ import { AutoDistributeCommitteesCard } from './AutoDistributeCommitteesCard';
 import { CommitteesManagerView } from './CommitteesManagerView';
 import { CommitteeStickersModal } from './CommitteeStickersModal';
 import { QuestionEnvelopeModal } from './QuestionEnvelopeModal';
+import { BrandFontModal } from './BrandFontModal';
 import { ProctorScheduleMatrix } from './ProctorScheduleMatrix';
 import { TeachersManagementPanel } from './TeachersManagementPanel';
 import { LatinDateInput, LatinTimeInput } from './LatinDateTimeInputs';
+import { getBrandFontStatus, subscribeBrandFontChange } from '../utils/brandFont';
 
 interface SettingsViewProps {
   mode?: 'settings' | 'halls';
@@ -232,6 +235,17 @@ export function SettingsView({
   const [importingPreDistributed, setImportingPreDistributed] = useState(false);
   const [stickersModalOpen, setStickersModalOpen] = useState(false);
   const [envelopeModalOpen, setEnvelopeModalOpen] = useState(false);
+  const [brandFontModalOpen, setBrandFontModalOpen] = useState(false);
+  const [brandFontActive, setBrandFontActive] = useState<boolean>(
+    () => getBrandFontStatus().active
+  );
+
+  useEffect(() => {
+    setBrandFontActive(getBrandFontStatus().active);
+    return subscribeBrandFontChange(() => {
+      setBrandFontActive(getBrandFontStatus().active);
+    });
+  }, []);
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -733,38 +747,54 @@ export function SettingsView({
             </h1>
           </div>
 
-          {/* Sub-tab Switcher */}
-          <div
-            role="tablist"
-            aria-label="أقسام الإعدادات"
-            className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar w-full lg:w-auto shrink-0"
-          >
-            {(
-              [
-                ['committees_excel', 'القاعات والتوزيع', SlidersHorizontal],
-                ['schedule', 'الجدول والتوقيت', CalendarClock],
-                ['teachers', 'المعلمون والمراقبون', Users],
-              ] as const
-            ).map(([id, label, Icon]) => {
-              const active = effectiveSubTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSubTab(id)}
-                  className={`flex-1 lg:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  {label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
+            {/* Sub-tab Switcher */}
+            <div
+              role="tablist"
+              aria-label="أقسام الإعدادات"
+              className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar flex-1 lg:flex-initial"
+            >
+              {(
+                [
+                  ['committees_excel', 'القاعات والتوزيع', SlidersHorizontal],
+                  ['schedule', 'الجدول والتوقيت', CalendarClock],
+                  ['teachers', 'المعلمون والمراقبون', Users],
+                ] as const
+              ).map(([id, label, Icon]) => {
+                const active = effectiveSubTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSubTab(id)}
+                    className={`flex-1 lg:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Identity Font Upload Button */}
+            <button
+              type="button"
+              onClick={() => setBrandFontModalOpen(true)}
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-1.5 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                brandFontActive
+                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Type className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {brandFontActive ? 'خط الهوية (مُفعّل)' : 'خط الهوية'}
+            </button>
           </div>
         </div>
       )}
@@ -1862,6 +1892,11 @@ export function SettingsView({
         session={session}
         committees={committees}
         onClose={() => setEnvelopeModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <BrandFontModal
+        open={brandFontModalOpen}
+        onClose={() => setBrandFontModalOpen(false)}
         onSuccess={(msg) => showToast(msg)}
       />
     </section>

@@ -52,6 +52,7 @@ import {
   unlockAudioContext,
 } from './utils/sound';
 import { formatTimeShort } from './utils/time';
+import { initSavedBrandFont } from './utils/brandFont';
 import { CommitteeCard } from './components/CommitteeCard';
 import { CommitteeDrawer } from './components/CommitteeDrawer';
 import { NewRequestModal } from './components/NewRequestModal';
@@ -199,6 +200,11 @@ export default function App() {
       // ignore storage errors
     }
   }, [soundEnabled]);
+
+  // Restore saved custom identity font (.otf / .ttf) on app startup
+  useEffect(() => {
+    void initSavedBrandFont();
+  }, []);
 
   // Unlock Web Audio on first user interaction so control room notifications play reliably
   useEffect(() => {
