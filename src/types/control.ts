@@ -78,6 +78,7 @@ export interface CommitteeRequest {
   guardianPhone?: string;
   items?: string[];
   notes?: string;
+  examDayId?: string;
   createdAt: string; // ISO timestamp
   acknowledgedAt?: string;
   resolvedAt?: string;
@@ -182,6 +183,30 @@ export interface PaperTrackingRecord {
 
 export type PaperTrackingMap = Record<string, PaperTrackingRecord>;
 
+export interface CommitteeDayArchive {
+  id: string; // `${dayId}__${committeeId}`
+  dayId: string;
+  dayName?: string;
+  dateText?: string;
+  committeeId: string;
+  committeeNumber: number;
+  committeeName: string;
+  room?: string;
+  floor?: string;
+  stageId: string;
+  proctorName?: string;
+  subject?: string;
+  studentCount: number;
+  students: StudentRecord[];
+  attendanceSubmittedAt?: string | null;
+  papersReceivedAt?: string | null;
+  papersReturnedAt?: string | null;
+  completedAt?: string | null;
+  savedAtIso: string;
+}
+
+export type CommitteeDayArchiveMap = Record<string, CommitteeDayArchive>;
+
 export interface ControlRoomState {
   session: ExamSession;
   committees: Committee[];
@@ -189,6 +214,7 @@ export interface ControlRoomState {
   teachers: TeacherRecord[];
   paperClasses?: Record<string, PaperClassSection[]>;
   paperTracking?: PaperTrackingMap;
+  dayArchives?: CommitteeDayArchiveMap;
 }
 
 export type ServerEvent =

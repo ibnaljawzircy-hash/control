@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Check, Clock, Copy, ExternalLink, Plus, QrCode, X } from 'lucide-react';
+import {
+  Archive,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
+  Plus,
+  QrCode,
+  X,
+} from 'lucide-react';
 import {
   AttendanceStatus,
   Committee,
@@ -25,6 +36,9 @@ interface CommitteeDrawerProps {
   requests: CommitteeRequest[];
   schedule?: LiveScheduleState | null;
   proctorDuty?: ResolvedProctorDuty | null;
+  dayViewMode?: 'live' | 'past' | 'upcoming';
+  completedAt?: string | null;
+  dayLabel?: string;
   nowMs: number;
   onClose: () => void;
   onQuickRequest: (committee: Committee) => void;
@@ -32,6 +46,7 @@ interface CommitteeDrawerProps {
   onResolve: (requestId: string) => void;
   onShowQr: (committee: Committee) => void;
   onOpenProctorView: (committeeId: string) => void;
+  onArchiveCommittee?: (committeeId: string) => Promise<void>;
 }
 
 export function CommitteeDrawer({
@@ -39,6 +54,9 @@ export function CommitteeDrawer({
   requests,
   schedule,
   proctorDuty,
+  dayViewMode = 'live',
+  completedAt = null,
+  dayLabel,
   nowMs,
   onClose,
   onQuickRequest,
@@ -46,10 +64,17 @@ export function CommitteeDrawer({
   onResolve,
   onShowQr,
   onOpenProctorView,
+  onArchiveCommittee,
 }: CommitteeDrawerProps) {
   const [copied, setCopied] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
 
   if (!committee) return null;
+
+  const isLive = dayViewMode === 'live';
+  const isPast = dayViewMode === 'past';
+  const isUpcoming = dayViewMode === 'upcoming';
 
   const resolvedPeriod = schedule ? resolveScheduledPeriodForDisplay(schedule) : null;
   const effectiveSubject = resolvedPeriod ? resolvedPeriod.subject : committee.subject;
@@ -154,41 +179,104 @@ export function CommitteeDrawer({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
-          {/* Quick Actions Row */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onQuickRequest(committee)}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              تسجيل طلب
-            </button>
-            <button
-              type="button"
-              onClick={() => onShowQr(committee)}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <QrCode className="w-4 h-4" />
-              باركود القاعة
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              {copied ? 'تم النسخ' : 'نسخ الرابط'}
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenProctorView(committee.id)}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              شاشة المعلم
-            </button>
-          </div>
+          {/* Day Context Banner for Past Archive / Upcoming / Completed Live Committee */}
+          {isPast && (
+            <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/70 dark:bg-indigo-950/35 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-indigo-900 dark:text-indigo-200">
+              <div className="flex items-center gap-2 font-bold">
+                <Archive className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span>سجل محفوظ — {dayLabel || schedule?.day.dayName}</span>
+              </div>
+              {completedAt && (
+                <span className="font-mono tabular-nums text-[11px] text-indigo-700 dark:text-indigo-300">
+                  تم الحفظ {formatTimeShort(completedAt)}
+                </span>
+              )}
+            </div>
+          )}
+
+          {isUpcoming && (
+            <div className="rounded-xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/70 dark:bg-sky-950/35 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-sky-900 dark:text-sky-200">
+              <CalendarDays className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+              <span>جدول يوم قادم — {dayLabel || schedule?.day.dayName}</span>
+            </div>
+          )}
+
+          {/* Quick Actions Row (Live Day Only) */}
+          {isLive && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onQuickRequest(committee)}
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  تسجيل طلب
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onShowQr(committee)}
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <QrCode className="w-4 h-4" />
+                  باركود القاعة
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copied ? 'تم النسخ' : 'نسخ الرابط'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenProctorView(committee.id)}
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  شاشة المعلم
+                </button>
+                {onArchiveCommittee && (
+                  <button
+                    type="button"
+                    disabled={archiving}
+                    onClick={async () => {
+                      setArchiving(true);
+                      setArchiveNotice(null);
+                      try {
+                        await onArchiveCommittee(committee.id);
+                        setArchiveNotice('تم حفظ اللجنة وجميع أحداثها لليوم في الأرشيف.');
+                      } finally {
+                        setArchiving(false);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55 ${
+                      completedAt
+                        ? 'text-indigo-800 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-950/80'
+                        : 'text-white bg-indigo-600 hover:bg-indigo-700'
+                    }`}
+                  >
+                    {completedAt ? (
+                      <CheckCircle2 className="w-4 h-4" />
+                    ) : (
+                      <Archive className="w-4 h-4" />
+                    )}
+                    {archiving
+                      ? 'جاري الحفظ...'
+                      : completedAt
+                        ? `محفوظة (${formatTimeShort(completedAt)}) · تحديث الحفظ`
+                        : 'حفظ وإنهاء اللجنة لليوم'}
+                  </button>
+                )}
+              </div>
+              {archiveNotice && (
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  {archiveNotice}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Live Attendance Summary */}
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-2">
@@ -345,26 +433,28 @@ export function CommitteeDrawer({
                       />
                     )}
 
-                    <div className="flex items-center gap-2 pt-1">
-                      {req.status === RequestStatus.PENDING && (
+                    {isLive && (
+                      <div className="flex items-center gap-2 pt-1">
+                        {req.status === RequestStatus.PENDING && (
+                          <button
+                            type="button"
+                            onClick={() => onAcknowledge(req.id)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Clock className="w-3.5 h-3.5" />
+                            تم التوجيه
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => onAcknowledge(req.id)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                          onClick={() => onResolve(req.id)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors cursor-pointer"
                         >
-                          <Clock className="w-3.5 h-3.5" />
-                          تم التوجيه
+                          <Check className="w-3.5 h-3.5" />
+                          إنهاء ومعالجة
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onResolve(req.id)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        إنهاء ومعالجة
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -374,7 +464,7 @@ export function CommitteeDrawer({
           {/* Resolved History for This Committee */}
           <section className="pt-4 border-t border-slate-200 dark:border-slate-800">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-3">
-              الطلبات المعالجة اليوم ({resolvedRequests.length})
+              {isPast ? 'الطلبات والأحداث المسجلة في هذا اليوم' : 'الطلبات المعالجة اليوم'} ({resolvedRequests.length})
             </h3>
             {resolvedRequests.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">

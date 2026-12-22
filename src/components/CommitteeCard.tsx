@@ -1,5 +1,7 @@
 import {
   AlertTriangle,
+  Archive,
+  CalendarDays,
   Check,
   CheckCircle2,
   Clock,
@@ -30,6 +32,9 @@ import { RequestIcon } from './RequestIcon';
 interface CommitteeCardProps {
   committee: Committee;
   activeRequests: CommitteeRequest[];
+  dayRequestsCount?: number;
+  dayViewMode?: 'live' | 'past' | 'upcoming';
+  completedAt?: string | null;
   schedule: LiveScheduleState;
   proctorDuty?: ResolvedProctorDuty;
   paperHighlight?: 'received' | 'returned' | null;
@@ -45,6 +50,9 @@ interface CommitteeCardProps {
 export function CommitteeCard({
   committee,
   activeRequests,
+  dayRequestsCount = 0,
+  dayViewMode = 'live',
+  completedAt = null,
   schedule,
   proctorDuty,
   paperHighlight = null,
@@ -56,7 +64,10 @@ export function CommitteeCard({
   onAcknowledge,
   onResolveAll,
 }: CommitteeCardProps) {
-  const hasAlert = activeRequests.length > 0;
+  const isLive = dayViewMode === 'live';
+  const isPast = dayViewMode === 'past';
+  const isUpcoming = dayViewMode === 'upcoming';
+  const hasAlert = isLive && activeRequests.length > 0;
   const primaryRequest = activeRequests[0];
   const hasPending = activeRequests.some((r) => r.status === RequestStatus.PENDING);
 
@@ -257,13 +268,40 @@ export function CommitteeCard({
               )}
             </div>
 
-            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>مستقرة</span>
-              </span>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {isUpcoming ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                  <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>مجدولة ليوم قادم</span>
+                </span>
+              ) : isPast ? (
+                completedAt ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900 whitespace-nowrap">
+                    <Archive className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>مكتملة ومحفوظة</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>سجل يوم سابق</span>
+                  </span>
+                )
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>مستقرة</span>
+                  </span>
+                  {completedAt && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900 whitespace-nowrap">
+                      <Archive className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>محفوظة</span>
+                    </span>
+                  )}
+                </>
+              )}
 
-              {committee.papersReturnedAt ? (
+              {!isUpcoming && committee.papersReturnedAt ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 whitespace-nowrap tabular-nums">
                   <FileCheck2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>تم تسليم الأوراق</span>
@@ -271,7 +309,7 @@ export function CommitteeCard({
                     {formatTimeShort(committee.papersReturnedAt)}
                   </span>
                 </span>
-              ) : committee.papersReceivedAt ? (
+              ) : !isUpcoming && committee.papersReceivedAt ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 whitespace-nowrap tabular-nums">
                   <FileInput className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>تم استلام الأسئلة</span>
@@ -300,8 +338,26 @@ export function CommitteeCard({
             </div>
           </div>
 
-          {/* Circular Countdown Timer in Top-Left Corner */}
-          <CircularCountdown schedule={schedule} size="sm" onAlertCard={false} />
+          {/* Right/End Visual Indicator: Live Countdown on current day, Day Archive/Upcoming Badge otherwise */}
+          {isLive ? (
+            <CircularCountdown schedule={schedule} size="sm" onAlertCard={false} />
+          ) : isPast ? (
+            <div className="flex flex-col items-center justify-center w-[62px] h-[62px] rounded-full border-2 border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/70 dark:bg-indigo-950/35 text-center shrink-0 px-1">
+              <span className="font-mono tabular-nums text-sm font-bold text-indigo-800 dark:text-indigo-200 leading-none">
+                {dayRequestsCount}
+              </span>
+              <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-1 leading-tight">
+                {dayRequestsCount === 1 ? 'طلب' : 'طلبات'}
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center w-[62px] h-[62px] rounded-full border-2 border-sky-200 dark:border-sky-900/70 bg-sky-50/70 dark:bg-sky-950/35 text-center shrink-0 px-1">
+              <CalendarDays className="w-4 h-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+              <span className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5 leading-tight">
+                قادم
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -310,7 +366,15 @@ export function CommitteeCard({
         onClick={(e) => e.stopPropagation()}
       >
         <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
-          {attendanceStarted ? (
+          {isUpcoming ? (
+            resolvedPeriod.timeRange ? (
+              <span dir="ltr" className="font-mono">
+                {resolvedPeriod.timeRange}
+              </span>
+            ) : (
+              'جاهزة للاختبار'
+            )
+          ) : attendanceStarted ? (
             <>
               الحضور <strong className="font-mono text-slate-800 dark:text-slate-200">{presentCount}/{students.length}</strong>
               {absentCount > 0 && (
@@ -320,18 +384,31 @@ export function CommitteeCard({
                 </>
               )}
             </>
+          ) : isPast ? (
+            'لا يوجد تحضير مسجل'
           ) : (
             'بانتظار التحضير'
           )}
         </span>
-        <button
-          type="button"
-          onClick={() => onQuickRequest(committee)}
-          className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-        >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          تسجيل طلب
-        </button>
+
+        {isLive ? (
+          <button
+            type="button"
+            onClick={() => onQuickRequest(committee)}
+            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            تسجيل طلب
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onSelect(committee)}
+            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {isPast ? 'عرض الأحداث' : 'تفاصيل اليوم'}
+          </button>
+        )}
       </div>
     </article>
   );

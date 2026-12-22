@@ -252,6 +252,10 @@
           "type": "string",
           "maxLength": 500
         },
+        "examDayId": {
+          "type": "string",
+          "maxLength": 64
+        },
         "createdAtIso": {
           "type": "string",
           "maxLength": 64
@@ -406,6 +410,126 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CommitteeDayArchive": {
+      "title": "CommitteeDayArchive",
+      "description": "Saved daily snapshot of an exam committee preserving attendance, paper handover times, proctor, subject, completion status, and event summary for a specific exam day.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "dateText": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "committeeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "committeeNumber": {
+          "type": "number"
+        },
+        "committeeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "room": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "floor": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "stageId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "proctorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "studentCount": {
+          "type": "number"
+        },
+        "students": {
+          "type": "array",
+          "description": "Bounded student attendance snapshot (max 200 items) for this committee on this exam day."
+        },
+        "attendanceSubmittedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "papersReceivedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "papersReturnedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "savedAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "dayId",
+        "committeeId",
+        "committeeNumber",
+        "committeeName",
+        "stageId",
+        "studentCount",
+        "students",
+        "savedAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -436,6 +560,10 @@
     "/workspaces/{workspaceId}/paperTracking/{trackingId}": {
       "schema": { "$ref": "#/entities/PaperTracking" },
       "description": "Exam paper lifecycle tracking records per day, period, stage, and class."
+    },
+    "/workspaces/{workspaceId}/dayArchives/{archiveId}": {
+      "schema": { "$ref": "#/entities/CommitteeDayArchive" },
+      "description": "Per-day saved committee snapshots preserving attendance, paper handovers, completion status, and metadata for historical navigation."
     }
   }
 }

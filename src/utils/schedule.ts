@@ -1,6 +1,7 @@
 import {
   Committee,
   CommitteeProctorDuty,
+  CommitteeRequest,
   CountdownStage,
   DEFAULT_EXAM_DAYS,
   DEFAULT_MORNING_BLOCKS,
@@ -205,10 +206,69 @@ export function getDurationMinutes(startTime: string, endTime: string): number {
   return diff > 0 ? Math.round(diff / 60) : 0;
 }
 
+export interface ExamDayOption {
+  id: string;
+  index: number;
+  dayName: string;
+  dateText: string;
+  gregorianIso: string;
+  gregorianDateText: string;
+  closed: boolean;
+  subject: string;
+}
+
+export function getExamDaysList(session: ExamSession, stageId?: string): ExamDayOption[] {
+  const stage = resolveStage(session, stageId);
+  const days =
+    Array.isArray(stage.scheduleDays) && stage.scheduleDays.length > 0
+      ? stage.scheduleDays
+      : Array.isArray(session.scheduleDays) && session.scheduleDays.length > 0
+        ? session.scheduleDays
+        : DEFAULT_EXAM_DAYS;
+
+  return days.map((d, idx) => {
+    const offset = Number.isFinite(d.weekdayIndex) ? d.weekdayIndex : getSchoolDayOffset(idx);
+    const computed = computeDateFromSunday(session.weekStartDate, offset);
+    return {
+      id: d.id,
+      index: idx,
+      dayName: d.dayName,
+      dateText: computed?.hijri || '',
+      gregorianIso: computed?.iso || '',
+      gregorianDateText: computed?.gregorian || '',
+      closed: Boolean(d.closed),
+      subject: d.period1?.subject || '',
+    };
+  });
+}
+
+export function inferRequestExamDayId(
+  req: CommitteeRequest,
+  session: ExamSession,
+  fallbackDayId: string
+): string {
+  if (req.examDayId && req.examDayId.trim()) {
+    return req.examDayId.trim();
+  }
+  const days = getExamDaysList(session);
+  if (req.createdAt) {
+    const dt = new Date(req.createdAt);
+    if (!Number.isNaN(dt.getTime())) {
+      const localIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+        dt.getDate()
+      ).padStart(2, '0')}`;
+      const byDate = days.find((d) => d.gregorianIso && d.gregorianIso === localIso);
+      if (byDate) return byDate.id;
+    }
+  }
+  return fallbackDayId;
+}
+
 export function resolveActiveDay(
   session: ExamSession,
   nowDate: Date,
-  stageId?: string
+  stageId?: string,
+  overrideDayId?: string | null
 ): ExamDaySchedule {
   const stage = resolveStage(session, stageId);
   const days =
@@ -217,6 +277,11 @@ export function resolveActiveDay(
       : Array.isArray(session.scheduleDays) && session.scheduleDays.length > 0
         ? session.scheduleDays
         : DEFAULT_EXAM_DAYS;
+
+  if (overrideDayId && overrideDayId !== 'auto') {
+    const overridden = days.find((d) => d.id === overrideDayId);
+    if (overridden) return overridden;
+  }
 
   if (session.activeDayId && session.activeDayId !== 'auto') {
     const exact = days.find((d) => d.id === session.activeDayId);
@@ -261,11 +326,12 @@ export function getEffectiveSecondsOfDay(
 export function computeLiveScheduleState(
   session: ExamSession,
   nowMs: number,
-  stageId?: string
+  stageId?: string,
+  overrideDayId?: string | null
 ): LiveScheduleState {
   const { secondsOfDay, isSimulated, date } = getEffectiveSecondsOfDay(session, nowMs);
   const targetStage = resolveStage(session, stageId);
-  const day = resolveActiveDay(session, date, targetStage.id);
+  const day = resolveActiveDay(session, date, targetStage.id, overrideDayId);
   const effectiveClockHHMMSS = formatSecondsToHHMMSS(secondsOfDay);
 
   const morningBlocks: MorningBlock[] =

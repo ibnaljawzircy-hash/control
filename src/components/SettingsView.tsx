@@ -33,6 +33,7 @@ import {
   ImportedStudentRow,
   ImportedTeacherRow,
   parseCommitteesExcelFile,
+  parsePreDistributedCommitteesExcelFile,
 } from '../utils/excel';
 import {
   buildAutoProctorSchedule,
@@ -52,6 +53,8 @@ import { AutoDistributionResult, DistributableStudentInput } from '../utils/dist
 import { CommitteeInput } from '../hooks/useControlRoom';
 import { AutoDistributeCommitteesCard } from './AutoDistributeCommitteesCard';
 import { CommitteesManagerView } from './CommitteesManagerView';
+import { CommitteeStickersModal } from './CommitteeStickersModal';
+import { QuestionEnvelopeModal } from './QuestionEnvelopeModal';
 import { ProctorScheduleMatrix } from './ProctorScheduleMatrix';
 import { TeachersManagementPanel } from './TeachersManagementPanel';
 import { LatinDateInput, LatinTimeInput } from './LatinDateTimeInputs';
@@ -211,6 +214,24 @@ export function SettingsView({
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
   const [importStageId, setImportStageId] = useState<string>('auto');
   const [importingCommittees, setImportingCommittees] = useState(false);
+
+  // Dedicated state for pre-distributed committees Excel import («استيراد اللجان»)
+  const preDistributedFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [preDistributedRows, setPreDistributedRows] = useState<ImportedStudentRow[]>([]);
+  const [preDistributedSummary, setPreDistributedSummary] = useState<
+    Array<{
+      number: number;
+      label: string;
+      count: number;
+      firstSeat: string;
+      lastSeat: string;
+      grades: string[];
+    }>
+  >([]);
+  const [preDistImportMode, setPreDistImportMode] = useState<'replace' | 'merge'>('replace');
+  const [importingPreDistributed, setImportingPreDistributed] = useState(false);
+  const [stickersModalOpen, setStickersModalOpen] = useState(false);
+  const [envelopeModalOpen, setEnvelopeModalOpen] = useState(false);
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -654,6 +675,50 @@ export function SettingsView({
       setErrorMsg(err instanceof Error ? err.message : 'تعذر اعتماد استيراد اللجان');
     } finally {
       setImportingCommittees(false);
+    }
+  };
+
+  // Dedicated Excel Handlers — Pre-distributed Committees («استيراد اللجان»)
+  const handlePreDistributedFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    try {
+      const result = await parsePreDistributedCommitteesExcelFile(file);
+      setPreDistributedRows(result.rows);
+      setPreDistributedSummary(result.committeeSummary);
+      setShowHallSetupTools(true);
+      showToast(
+        `تمت قراءة ملف اللجان بنجاح: ${result.rows.length} طالب موزعين على ${result.committeeSummary.length} لجنة مع أرقام الجلوس والبيانات. راجع المعاينة ثم اضغط اعتماد.`
+      );
+    } catch (err) {
+      setPreDistributedRows([]);
+      setPreDistributedSummary([]);
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر قراءة ملف اللجان');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleConfirmPreDistributedImport = async () => {
+    if (preDistributedRows.length === 0) return;
+    setImportingPreDistributed(true);
+    setErrorMsg(null);
+    try {
+      const res = await onImportCommitteesStudents(
+        preDistributedRows,
+        preDistImportMode,
+        undefined
+      );
+      setPreDistributedRows([]);
+      setPreDistributedSummary([]);
+      showToast(
+        `تم استيراد ${res.committeesCount} لجنة و ${res.studentsCount} طالب بأرقام جلوسهم وجميع بياناتهم بنجاح.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر اعتماد استيراد اللجان');
+    } finally {
+      setImportingPreDistributed(false);
     }
   };
 
@@ -1521,6 +1586,9 @@ export function SettingsView({
                     uploadedRows={parsedStudentRows.length > 0 ? parsedStudentRows : undefined}
                     onAutoDistribute={onAutoDistributeCommittees}
                     onDownloadTemplate={downloadCommitteesExcelTemplate}
+                    onOpenEnvelopePreview={() => setEnvelopeModalOpen(true)}
+                    onOpenStickersPreview={() => setStickersModalOpen(true)}
+                    onTriggerImportCommittees={() => preDistributedFileInputRef.current?.click()}
                     onTriggerUpload={() => committeeFileInputRef.current?.click()}
                     onClearUploaded={() => {
                       setParsedStudentRows([]);
@@ -1538,12 +1606,163 @@ export function SettingsView({
                   />
 
                   <input
+                    ref={preDistributedFileInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={handlePreDistributedFileSelected}
+                    className="hidden"
+                  />
+
+                  <input
                     ref={committeeFileInputRef}
                     type="file"
                     accept=".xlsx,.xls,.csv"
                     onChange={handleCommitteeFileSelected}
                     className="hidden"
                   />
+
+                  {preDistributedRows.length > 0 && (
+                    <div className="rounded-xl border border-blue-200 dark:border-blue-800/80 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-3.5">
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 text-sm font-bold text-blue-950 dark:text-blue-100">
+                            <FileSpreadsheet className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <span>
+                              معاينة استيراد اللجان:{' '}
+                              <span className="font-mono">{preDistributedRows.length}</span> طالب
+                              موزعين على{' '}
+                              <span className="font-mono">{preDistributedSummary.length}</span> لجنة
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-blue-800/80 dark:text-blue-300/80">
+                            تم حفظ توزيع اللجان وأرقام الجلوس والهويات والصفوف كما وردت في الملف دون تعديل.
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="inline-flex rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 p-0.5 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setPreDistImportMode('replace')}
+                              className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                                preDistImportMode === 'replace'
+                                  ? 'bg-blue-600 text-white'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              استبدال اللجان الحالية
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPreDistImportMode('merge')}
+                              className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                                preDistImportMode === 'merge'
+                                  ? 'bg-blue-600 text-white'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              دمج مع اللجان الحالية
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreDistributedRows([]);
+                              setPreDistributedSummary([]);
+                            }}
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                          >
+                            إلغاء
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={importingPreDistributed}
+                            onClick={handleConfirmPreDistributedImport}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg cursor-pointer shadow-xs"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            {importingPreDistributed
+                              ? 'جاري الاستيراد...'
+                              : 'اعتماد استيراد اللجان وحفظها'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Committees summary chips */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {preDistributedSummary.map((item) => (
+                          <div
+                            key={item.number}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-blue-200/80 dark:border-blue-800/70 bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-200"
+                          >
+                            <span className="font-bold text-blue-700 dark:text-blue-300">
+                              لجنة {item.number}
+                            </span>
+                            <span className="text-slate-400">·</span>
+                            <span className="font-mono font-semibold">{item.count}</span>
+                            <span className="text-slate-500 dark:text-slate-400">طالب</span>
+                            {item.firstSeat && (
+                              <>
+                                <span className="text-slate-400">·</span>
+                                <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">
+                                  {item.lastSeat && item.lastSeat !== item.firstSeat
+                                    ? `${item.firstSeat}–${item.lastSeat}`
+                                    : item.firstSeat}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Sample rows preview table */}
+                      <div className="overflow-x-auto rounded-lg border border-blue-200/70 dark:border-blue-900/60 bg-white dark:bg-slate-900">
+                        <table className="w-full text-right text-xs">
+                          <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                            <tr>
+                              <th className="py-2 px-3 font-semibold">الصف</th>
+                              <th className="py-2 px-3 font-semibold">الاسم</th>
+                              <th className="py-2 px-3 font-semibold">الهوية</th>
+                              <th className="py-2 px-3 font-semibold">رقم الجلوس</th>
+                              <th className="py-2 px-3 font-semibold">اللجنة</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-slate-800 dark:text-slate-200">
+                            {preDistributedRows.slice(0, 5).map((row, idx) => (
+                              <tr key={`${row.committeeNumber}-${row.seatNumber}-${idx}`}>
+                                <td className="py-1.5 px-3 whitespace-nowrap">
+                                  {row.grade || '—'}
+                                </td>
+                                <td className="py-1.5 px-3 font-medium whitespace-nowrap">
+                                  {row.name}
+                                </td>
+                                <td className="py-1.5 px-3 font-mono whitespace-nowrap" dir="ltr">
+                                  {row.nationalId || '—'}
+                                </td>
+                                <td className="py-1.5 px-3 font-mono font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap" dir="ltr">
+                                  {row.seatNumber || '—'}
+                                </td>
+                                <td className="py-1.5 px-3 font-semibold whitespace-nowrap">
+                                  لجنة {row.committeeNumber}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {preDistributedRows.length > 5 && (
+                          <div className="px-3 py-1.5 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800">
+                            يتم عرض أول 5 سجلات من إجمالي{' '}
+                            <span className="font-mono font-semibold">
+                              {preDistributedRows.length}
+                            </span>{' '}
+                            طالب.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {parsedStudentRows.length > 0 && !parsedHasUnassigned && (
                     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
@@ -1632,6 +1851,19 @@ export function SettingsView({
           />
         </div>
       )}
+      <CommitteeStickersModal
+        open={stickersModalOpen}
+        committees={committees}
+        onClose={() => setStickersModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <QuestionEnvelopeModal
+        open={envelopeModalOpen}
+        session={session}
+        committees={committees}
+        onClose={() => setEnvelopeModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
     </section>
   );
 }

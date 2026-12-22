@@ -29,7 +29,7 @@ function normalizeArabicDigits(input: string): string {
 function normalizeHeader(raw: unknown): string {
   const s = String(raw ?? '')
     .replace(/\uFEFF/g, '')
-    .replace(/[\u0640]/g, '') // tatweel
+    .replace(/[\u0640\u064B-\u065F\u0670]/g, '') // tatweel + Arabic diacritics (tashkeel)
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
@@ -232,6 +232,264 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
     unassignedCount > 0 || rows.some((r) => !r.seatNumber);
 
   return { rows, committeeSummary, hasUnassignedCommittees, unassignedCount };
+}
+
+const ARABIC_ORDINAL_COMMITTEE_MAP: Record<string, number> = {
+  الاولي: 1,
+  الاول: 1,
+  الثانيه: 2,
+  الثاني: 2,
+  الثالثه: 3,
+  الثالث: 3,
+  الرابعه: 4,
+  الرابع: 4,
+  الخامسه: 5,
+  الخامس: 5,
+  السادسه: 6,
+  السادس: 6,
+  السابعه: 7,
+  السابع: 7,
+  الثامنه: 8,
+  الثامن: 8,
+  التاسعه: 9,
+  التاسع: 9,
+  العاشره: 10,
+  العاشر: 10,
+};
+
+function parseCommitteeCellNumber(raw: string): number {
+  const digitsNum = extractCommitteeNumber(raw, 0);
+  if (digitsNum > 0) return digitsNum;
+  const norm = normalizeHeader(raw);
+  for (const [word, num] of Object.entries(ARABIC_ORDINAL_COMMITTEE_MAP)) {
+    if (norm.includes(word)) return num;
+  }
+  return 0;
+}
+
+/**
+ * Dedicated parser for pre-distributed committees Excel files matching:
+ * الصف | الاسم | الهوية | رقم الجلوس | اللجنة
+ * (plus optional الفصل / الجوال columns if present, and supports single or multi-sheet workbooks).
+ * Completely isolated from parseCommitteesExcelFile so existing import flows remain untouched.
+ */
+export async function parsePreDistributedCommitteesExcelFile(file: File): Promise<{
+  rows: ImportedStudentRow[];
+  committeeSummary: Array<{
+    number: number;
+    label: string;
+    count: number;
+    firstSeat: string;
+    lastSeat: string;
+    grades: string[];
+  }>;
+}> {
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+    throw new Error('ملف الإكسل فارغ ولا يحتوي على أوراق عمل.');
+  }
+
+  const rows: ImportedStudentRow[] = [];
+  const committeeStats = new Map<
+    number,
+    { label: string; count: number; firstSeat: string; lastSeat: string; grades: Set<string> }
+  >();
+
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      defval: '',
+      raw: false,
+    });
+    if (matrix.length === 0) continue;
+
+    let headerRowIdx = -1;
+    let colMap = {
+      grade: -1,
+      name: -1,
+      nationalId: -1,
+      seatNumber: -1,
+      committee: -1,
+      section: -1,
+      phone: -1,
+    };
+
+    for (let r = 0; r < Math.min(10, matrix.length); r++) {
+      const row = matrix[r] ?? [];
+      const candidate = {
+        grade: -1,
+        name: -1,
+        nationalId: -1,
+        seatNumber: -1,
+        committee: -1,
+        section: -1,
+        phone: -1,
+      };
+
+      row.forEach((cell, idx) => {
+        const h = normalizeHeader(cell);
+        if (!h) return;
+        if (
+          candidate.committee === -1 &&
+          (h === 'اللجنه' || h === 'لجنه' || h.includes('رقم اللجنه') || h.includes('لجنه') || h === 'committee')
+        ) {
+          candidate.committee = idx;
+        } else if (
+          candidate.seatNumber === -1 &&
+          (h.includes('رقم الجلوس') || h.includes('جلوس') || h.includes('مقعد') || h === 'seat')
+        ) {
+          candidate.seatNumber = idx;
+        } else if (
+          candidate.nationalId === -1 &&
+          (h === 'الهويه' ||
+            h.includes('هويه') ||
+            h.includes('سجل') ||
+            h.includes('اقامه') ||
+            h.includes('رقم الطالب') ||
+            h.includes('student id') ||
+            h === 'id')
+        ) {
+          candidate.nationalId = idx;
+        } else if (
+          candidate.name === -1 &&
+          (h === 'الاسم' || h.includes('اسم الطالب') || h.includes('اسم') || h === 'name')
+        ) {
+          candidate.name = idx;
+        } else if (
+          candidate.grade === -1 &&
+          (h === 'الصف' || h.includes('رقم الصف') || h.includes('صف') || h === 'grade')
+        ) {
+          candidate.grade = idx;
+        } else if (
+          candidate.section === -1 &&
+          (h.includes('فصل') || h.includes('شعبه') || h === 'section' || h === 'class')
+        ) {
+          candidate.section = idx;
+        } else if (
+          candidate.phone === -1 &&
+          (h.includes('جوال') || h.includes('هاتف') || h.includes('تواصل') || h.includes('phone') || h.includes('mobile'))
+        ) {
+          candidate.phone = idx;
+        }
+      });
+
+      const matches = Object.values(candidate).filter((v) => v !== -1).length;
+      if (matches >= 2 && candidate.name !== -1) {
+        headerRowIdx = r;
+        colMap = candidate;
+        break;
+      }
+    }
+
+    // Fallback to exact 5-column layout shown in screenshot: الصف | الاسم | الهوية | رقم الجلوس | اللجنة
+    if (headerRowIdx === -1) {
+      if (workbook.SheetNames.length > 1 && rows.length > 0) {
+        // Skip auxiliary non-student sheets in multi-sheet workbooks
+        continue;
+      }
+      colMap = {
+        grade: 0,
+        name: 1,
+        nationalId: 2,
+        seatNumber: 3,
+        committee: 4,
+        section: -1,
+        phone: -1,
+      };
+      headerRowIdx = 0;
+    }
+
+    const sheetFallbackCommitteeNum = parseCommitteeCellNumber(sheetName);
+    let lastSeenCommitteeNum = 0;
+    let lastSeenCommitteeLabel = '';
+
+    for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+      const row = matrix[r];
+      if (!Array.isArray(row)) continue;
+
+      const name = colMap.name >= 0 ? cleanCell(row[colMap.name]) : '';
+      if (!name) continue;
+      // Guard against repeated header rows mid-sheet
+      const normalizedName = normalizeHeader(name);
+      if (normalizedName === 'الاسم' || normalizedName === 'اسم الطالب') continue;
+
+      const grade = colMap.grade >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.grade])) : '';
+      const nationalId =
+        colMap.nationalId >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.nationalId])) : '';
+      const seatNumber =
+        colMap.seatNumber >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.seatNumber])) : '';
+      const section =
+        colMap.section >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.section])) : '';
+      const phoneRaw =
+        colMap.phone >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.phone])) : '';
+      const committeeRaw = colMap.committee >= 0 ? cleanCell(row[colMap.committee]) : '';
+
+      let committeeNumber = committeeRaw ? parseCommitteeCellNumber(committeeRaw) : 0;
+      let committeeLabel = '';
+
+      if (committeeNumber > 0) {
+        committeeLabel = committeeRaw.includes('لجنة')
+          ? committeeRaw
+          : `لجنة ${committeeNumber}`;
+        lastSeenCommitteeNum = committeeNumber;
+        lastSeenCommitteeLabel = committeeLabel;
+      } else if (lastSeenCommitteeNum > 0) {
+        committeeNumber = lastSeenCommitteeNum;
+        committeeLabel = lastSeenCommitteeLabel;
+      } else if (sheetFallbackCommitteeNum > 0) {
+        committeeNumber = sheetFallbackCommitteeNum;
+        committeeLabel = `لجنة ${sheetFallbackCommitteeNum}`;
+      }
+
+      if (committeeNumber <= 0) continue;
+
+      const stat = committeeStats.get(committeeNumber) ?? {
+        label: committeeLabel,
+        count: 0,
+        firstSeat: seatNumber,
+        lastSeat: seatNumber,
+        grades: new Set<string>(),
+      };
+      stat.count += 1;
+      if (!stat.firstSeat && seatNumber) stat.firstSeat = seatNumber;
+      if (seatNumber) stat.lastSeat = seatNumber;
+      if (grade) stat.grades.add(grade);
+      committeeStats.set(committeeNumber, stat);
+
+      rows.push({
+        guardianPhone: phoneRaw || undefined,
+        section,
+        grade,
+        name,
+        nationalId,
+        committeeLabel: stat.label,
+        committeeNumber,
+        seatNumber,
+      });
+    }
+  }
+
+  if (rows.length === 0) {
+    throw new Error(
+      'لم يتم العثور على بيانات لجان صالحة داخل الملف. تأكد من وجود الأعمدة: الصف، الاسم، الهوية، رقم الجلوس، اللجنة.'
+    );
+  }
+
+  const committeeSummary = Array.from(committeeStats.entries())
+    .map(([number, info]) => ({
+      number,
+      label: info.label,
+      count: info.count,
+      firstSeat: info.firstSeat,
+      lastSeat: info.lastSeat,
+      grades: Array.from(info.grades),
+    }))
+    .sort((a, b) => a.number - b.number);
+
+  return { rows, committeeSummary };
 }
 
 export async function parseTeachersExcelFile(file: File): Promise<ImportedTeacherRow[]> {

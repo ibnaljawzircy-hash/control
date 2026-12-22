@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   ArrowUpDown,
   BellRing,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   FileCheck2,
   FileInput,
@@ -20,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AttendanceStatus,
   Committee,
   CommitteeRequest,
   CountdownStage,
@@ -27,12 +33,14 @@ import {
   RequestStatus,
   RequestType,
 } from './types/control';
-import { useControlRoom } from './hooks/useControlRoom';
+import { makeDayArchiveId, useControlRoom } from './hooks/useControlRoom';
 import { FIREBASE_AUTH_PROVIDERS_URL } from './firebase';
 import {
   computeLiveScheduleState,
   formatCompactRemaining,
+  getExamDaysList,
   getSessionStages,
+  inferRequestExamDayId,
   LiveScheduleState,
   resolveCommitteeProctorDuty,
 } from './utils/schedule';
@@ -135,6 +143,10 @@ export default function App() {
     { receivedAt: string | null; returnedAt: string | null }
   > | null>(null);
 
+  const [boardDayId, setBoardDayId] = useState<string | null>(null);
+  const [savingDayArchive, setSavingDayArchive] = useState(false);
+  const [dayArchiveToast, setDayArchiveToast] = useState<string | null>(null);
+
   const {
     state,
     loading,
@@ -159,6 +171,8 @@ export default function App() {
     deleteTeacher,
     updatePaperClasses,
     updatePaperTracking,
+    saveCommitteeDaySnapshot,
+    saveAllCommitteesDaySnapshot,
   } = useControlRoom(soundEnabled);
 
   // Live 1-second clock tick for circular countdowns & alert timers
@@ -197,19 +211,15 @@ export default function App() {
     };
   }, []);
 
-  // Keep proctorCommitteeId & selectedCommitteeId valid if a committee is deleted or replaced
+  // Keep proctorCommitteeId valid if a committee is deleted or replaced
   useEffect(() => {
     if (!state || state.committees.length === 0) {
-      if (selectedCommitteeId) setSelectedCommitteeId(null);
       return;
     }
     if (!state.committees.some((c) => c.id === proctorCommitteeId)) {
       setProctorCommitteeId(state.committees[0].id);
     }
-    if (selectedCommitteeId && !state.committees.some((c) => c.id === selectedCommitteeId)) {
-      setSelectedCommitteeId(null);
-    }
-  }, [state?.committees, proctorCommitteeId, selectedCommitteeId]);
+  }, [state?.committees, proctorCommitteeId]);
 
   // React to URL query/hash changes (e.g. browser back/forward or QR deep link)
   useEffect(() => {
@@ -472,20 +482,298 @@ export default function App() {
     }
   }, [state?.committees, resolvedProctorByCommitteeId, soundEnabled, lockedProctorMode]);
 
-  // Map active requests per committee
+  // Ordered list of exam days for navigation (previous / current / upcoming)
+  const examDays = useMemo(() => {
+    if (!state) return [];
+    const targetStageId = stageFilter !== 'all' ? stageFilter : state.session.activeStageId;
+    return getExamDaysList(state.session, targetStageId);
+  }, [state?.session, stageFilter]);
+
+  const liveDayId = liveSchedule?.day.id ?? examDays[0]?.id ?? 'day-sun';
+  const selectedDayId =
+    boardDayId && examDays.some((d) => d.id === boardDayId) ? boardDayId : liveDayId;
+
+  const liveDayIndex = examDays.findIndex((d) => d.id === liveDayId);
+  const selectedDayIndex = examDays.findIndex((d) => d.id === selectedDayId);
+
+  const dayViewMode: 'live' | 'past' | 'upcoming' = useMemo(() => {
+    if (selectedDayId === liveDayId) return 'live';
+    if (selectedDayIndex !== -1 && liveDayIndex !== -1 && selectedDayIndex < liveDayIndex) {
+      return 'past';
+    }
+    return 'upcoming';
+  }, [selectedDayId, liveDayId, selectedDayIndex, liveDayIndex]);
+
+  // Day-scoped schedule map for the board (reuses live schedule on current day)
+  const boardSchedulesByStageId = useMemo(() => {
+    if (dayViewMode === 'live') return schedulesByStageId;
+    const map = new Map<string, LiveScheduleState>();
+    if (!state) return map;
+    for (const st of stages) {
+      map.set(st.id, computeLiveScheduleState(state.session, nowMs, st.id, selectedDayId));
+    }
+    return map;
+  }, [dayViewMode, schedulesByStageId, state, stages, nowMs, selectedDayId]);
+
+  const boardSchedule = useMemo(() => {
+    if (dayViewMode === 'live') return liveSchedule;
+    if (!state) return null;
+    const targetStageId =
+      stageFilter !== 'all' ? stageFilter : state.session.activeStageId;
+    return (
+      boardSchedulesByStageId.get(targetStageId) ??
+      computeLiveScheduleState(state.session, nowMs, targetStageId, selectedDayId)
+    );
+  }, [dayViewMode, liveSchedule, state, stageFilter, boardSchedulesByStageId, nowMs, selectedDayId]);
+
+  const getBoardScheduleForCommittee = (committee?: Committee): LiveScheduleState | null => {
+    if (dayViewMode === 'live') return getScheduleForCommittee(committee);
+    if (!state || !boardSchedule) return boardSchedule;
+    const stId = committee?.stageId || state.session.activeStageId;
+    return boardSchedulesByStageId.get(stId) ?? boardSchedule;
+  };
+
+  // Count saved archives & requests per exam day for the day switcher dropdown
+  const dayMetaByDayId = useMemo(() => {
+    const map = new Map<string, { savedCount: number; requestsCount: number }>();
+    if (!state) return map;
+    for (const arch of Object.values(state.dayArchives ?? {})) {
+      const entry = map.get(arch.dayId) ?? { savedCount: 0, requestsCount: 0 };
+      entry.savedCount += 1;
+      map.set(arch.dayId, entry);
+    }
+    for (const req of state.requests) {
+      const dId = inferRequestExamDayId(req, state.session, liveDayId);
+      const entry = map.get(dId) ?? { savedCount: 0, requestsCount: 0 };
+      entry.requestsCount += 1;
+      map.set(dId, entry);
+    }
+    return map;
+  }, [state, liveDayId]);
+
+  // Live active requests per committee (for live nav badge)
   const activeRequestsByCommittee = useMemo(() => {
     const map = new Map<string, CommitteeRequest[]>();
     if (!state) return map;
     for (const req of state.requests) {
+      if (req.status === RequestStatus.RESOLVED) continue;
+      if (inferRequestExamDayId(req, state.session, liveDayId) !== liveDayId) continue;
+      const list = map.get(req.committeeId) ?? [];
+      list.push(req);
+      map.set(req.committeeId, list);
+    }
+    return map;
+  }, [state, liveDayId]);
+
+  const liveAlertedCount = useMemo(() => {
+    if (!state) return 0;
+    return state.committees.filter((c) => (activeRequestsByCommittee.get(c.id)?.length ?? 0) > 0)
+      .length;
+  }, [state, activeRequestsByCommittee]);
+
+  // Day-scoped requests for the currently viewed exam day on the board
+  const boardRequests = useMemo(() => {
+    if (!state) return [];
+    return state.requests.filter(
+      (req) => inferRequestExamDayId(req, state.session, liveDayId) === selectedDayId
+    );
+  }, [state, liveDayId, selectedDayId]);
+
+  const boardRequestsByCommittee = useMemo(() => {
+    const map = new Map<string, CommitteeRequest[]>();
+    for (const req of boardRequests) {
+      const list = map.get(req.committeeId) ?? [];
+      list.push(req);
+      map.set(req.committeeId, list);
+    }
+    return map;
+  }, [boardRequests]);
+
+  const boardActiveRequestsByCommittee = useMemo(() => {
+    const map = new Map<string, CommitteeRequest[]>();
+    for (const req of boardRequests) {
       if (req.status === RequestStatus.RESOLVED) continue;
       const list = map.get(req.committeeId) ?? [];
       list.push(req);
       map.set(req.committeeId, list);
     }
     return map;
-  }, [state]);
+  }, [boardRequests]);
 
-  // Dashboard summary metrics
+  // Day-scoped committees & completion timestamps (live vs past archive vs upcoming preview)
+  const { boardCommittees, completedAtByCommitteeId, savedCountForSelectedDay } = useMemo(() => {
+    const completedMap = new Map<string, string | null>();
+    if (!state) {
+      return {
+        boardCommittees: [] as Committee[],
+        completedAtByCommitteeId: completedMap,
+        savedCountForSelectedDay: 0,
+      };
+    }
+
+    const archivesMap = state.dayArchives ?? {};
+
+    if (dayViewMode === 'live') {
+      let savedCount = 0;
+      for (const c of state.committees) {
+        const arch = archivesMap[makeDayArchiveId(liveDayId, c.id)];
+        if (arch) savedCount += 1;
+        completedMap.set(c.id, arch?.completedAt ?? c.papersReturnedAt ?? null);
+      }
+      return {
+        boardCommittees: state.committees,
+        completedAtByCommitteeId: completedMap,
+        savedCountForSelectedDay: savedCount,
+      };
+    }
+
+    if (dayViewMode === 'upcoming') {
+      const upcoming = state.committees.map((c) => {
+        completedMap.set(c.id, null);
+        return {
+          ...c,
+          students: (c.students ?? []).map((s) => ({
+            ...s,
+            status: AttendanceStatus.UNMARKED,
+          })),
+          attendanceSubmittedAt: undefined,
+          papersReceivedAt: null,
+          papersReturnedAt: null,
+        };
+      });
+      return {
+        boardCommittees: upcoming,
+        completedAtByCommitteeId: completedMap,
+        savedCountForSelectedDay: 0,
+      };
+    }
+
+    // Past day: reconstruct each committee from dayArchives snapshot if saved, plus any archived committee deleted later
+    const seenIds = new Set<string>();
+    const list: Committee[] = [];
+    let savedCount = 0;
+
+    for (const c of state.committees) {
+      seenIds.add(c.id);
+      const arch = archivesMap[makeDayArchiveId(selectedDayId, c.id)];
+      if (arch) {
+        savedCount += 1;
+        completedMap.set(c.id, arch.completedAt ?? arch.papersReturnedAt ?? null);
+        list.push({
+          id: arch.committeeId,
+          number: arch.committeeNumber,
+          name: arch.committeeName,
+          room: arch.room ?? c.room,
+          floor: arch.floor ?? c.floor,
+          stageId: arch.stageId ?? c.stageId,
+          proctorName: arch.proctorName ?? c.proctorName,
+          subject: arch.subject ?? c.subject,
+          studentCount: arch.studentCount,
+          students: arch.students,
+          attendanceSubmittedAt: arch.attendanceSubmittedAt ?? undefined,
+          papersReceivedAt: arch.papersReceivedAt ?? null,
+          papersReturnedAt: arch.papersReturnedAt ?? null,
+        });
+      } else {
+        completedMap.set(c.id, null);
+        list.push({
+          ...c,
+          students: (c.students ?? []).map((s) => ({
+            ...s,
+            status: AttendanceStatus.UNMARKED,
+          })),
+          attendanceSubmittedAt: undefined,
+          papersReceivedAt: null,
+          papersReturnedAt: null,
+        });
+      }
+    }
+
+    for (const arch of Object.values(archivesMap)) {
+      if (arch.dayId !== selectedDayId || seenIds.has(arch.committeeId)) continue;
+      seenIds.add(arch.committeeId);
+      savedCount += 1;
+      completedMap.set(arch.committeeId, arch.completedAt ?? arch.papersReturnedAt ?? null);
+      list.push({
+        id: arch.committeeId,
+        number: arch.committeeNumber,
+        name: arch.committeeName,
+        room: arch.room ?? '',
+        floor: arch.floor ?? '',
+        stageId: arch.stageId,
+        proctorName: arch.proctorName ?? 'مشرف اللجنة',
+        subject: arch.subject ?? '',
+        studentCount: arch.studentCount,
+        students: arch.students,
+        attendanceSubmittedAt: arch.attendanceSubmittedAt ?? undefined,
+        papersReceivedAt: arch.papersReceivedAt ?? null,
+        papersReturnedAt: arch.papersReturnedAt ?? null,
+      });
+    }
+
+    list.sort((a, b) => a.number - b.number);
+    return {
+      boardCommittees: list,
+      completedAtByCommitteeId: completedMap,
+      savedCountForSelectedDay: savedCount,
+    };
+  }, [state, dayViewMode, liveDayId, selectedDayId]);
+
+  // Keep selectedCommitteeId valid against currently visible board committees
+  useEffect(() => {
+    if (!selectedCommitteeId) return;
+    if (activeTab === 'board') {
+      if (!boardCommittees.some((c) => c.id === selectedCommitteeId)) {
+        setSelectedCommitteeId(null);
+      }
+    } else if (state && !state.committees.some((c) => c.id === selectedCommitteeId)) {
+      setSelectedCommitteeId(null);
+    }
+  }, [activeTab, boardCommittees, state?.committees, selectedCommitteeId]);
+
+  // Day-scoped proctor resolution for the board
+  const boardProctorByCommitteeId = useMemo(() => {
+    if (dayViewMode === 'live') return resolvedProctorByCommitteeId;
+    const map = new Map<string, ReturnType<typeof resolveCommitteeProctorDuty>>();
+    if (!state || !boardSchedule) return map;
+    const teachersList = state.teachers ?? [];
+    const archivesMap = state.dayArchives ?? {};
+
+    for (const c of boardCommittees) {
+      const stId = c.stageId || state.session.activeStageId;
+      const sch = boardSchedulesByStageId.get(stId) ?? boardSchedule;
+      const scheduledDuty = resolveCommitteeProctorDuty(
+        state.session,
+        c,
+        sch,
+        teachersList,
+        boardCommittees
+      );
+      if (dayViewMode === 'past') {
+        const arch = archivesMap[makeDayArchiveId(selectedDayId, c.id)];
+        const archivedName = arch?.proctorName?.trim();
+        if (archivedName && archivedName !== 'مشرف اللجنة') {
+          map.set(c.id, {
+            ...scheduledDuty,
+            proctorName: archivedName,
+          });
+          continue;
+        }
+      }
+      map.set(c.id, scheduledDuty);
+    }
+    return map;
+  }, [
+    dayViewMode,
+    resolvedProctorByCommitteeId,
+    state,
+    boardSchedule,
+    boardCommittees,
+    boardSchedulesByStageId,
+    selectedDayId,
+  ]);
+
+  // Dashboard summary metrics (scoped to currently selected exam day)
   const stats = useMemo(() => {
     if (!state) {
       return {
@@ -494,47 +782,65 @@ export default function App() {
         normal: 0,
         activeRequestsCount: 0,
         resolvedCount: 0,
+        totalRequestsCount: 0,
         papersReceivedCount: 0,
         papersReturnedCount: 0,
+        savedCount: 0,
       };
     }
-    const alerted = state.committees.filter(
-      (c) => (activeRequestsByCommittee.get(c.id)?.length ?? 0) > 0
-    ).length;
-    const activeRequestsCount = state.requests.filter(
+    const alerted = boardCommittees.filter((c) => {
+      const list =
+        dayViewMode === 'past'
+          ? boardRequestsByCommittee.get(c.id)
+          : boardActiveRequestsByCommittee.get(c.id);
+      return (list?.length ?? 0) > 0;
+    }).length;
+    const activeRequestsCount = boardRequests.filter(
       (r) => r.status !== RequestStatus.RESOLVED
     ).length;
-    const resolvedCount = state.requests.filter(
+    const resolvedCount = boardRequests.filter(
       (r) => r.status === RequestStatus.RESOLVED
     ).length;
-    const papersReceivedCount = state.committees.filter((c) => Boolean(c.papersReceivedAt)).length;
-    const papersReturnedCount = state.committees.filter((c) => Boolean(c.papersReturnedAt)).length;
+    const papersReceivedCount = boardCommittees.filter((c) => Boolean(c.papersReceivedAt)).length;
+    const papersReturnedCount = boardCommittees.filter((c) => Boolean(c.papersReturnedAt)).length;
 
     return {
-      total: state.committees.length,
+      total: boardCommittees.length,
       alerted,
-      normal: state.committees.length - alerted,
+      normal: boardCommittees.length - alerted,
       activeRequestsCount,
       resolvedCount,
+      totalRequestsCount: boardRequests.length,
       papersReceivedCount,
       papersReturnedCount,
+      savedCount: savedCountForSelectedDay,
     };
-  }, [state, activeRequestsByCommittee]);
+  }, [
+    state,
+    dayViewMode,
+    boardCommittees,
+    boardRequests,
+    boardRequestsByCommittee,
+    boardActiveRequestsByCommittee,
+    savedCountForSelectedDay,
+  ]);
 
   // Filtered and sorted committees for the single-page board
   const visibleCommittees = useMemo(() => {
     if (!state) return [];
     const defaultStage = state.session.activeStageId || stages[0]?.id;
-    const filtered = state.committees.filter((c) => {
+    const filtered = boardCommittees.filter((c) => {
       if (stageFilter !== 'all') {
         const cStage = c.stageId || defaultStage;
         if (cStage !== stageFilter) return false;
       }
-      const reqs = activeRequestsByCommittee.get(c.id) ?? [];
+      const activeReqs = boardActiveRequestsByCommittee.get(c.id) ?? [];
+      const dayReqs = boardRequestsByCommittee.get(c.id) ?? [];
+      const matchReqs = dayViewMode === 'past' ? dayReqs : activeReqs;
       if (boardFilter === 'all') return true;
-      if (boardFilter === 'alerts') return reqs.length > 0;
-      if (boardFilter === 'normal') return reqs.length === 0;
-      return reqs.some((r) => r.type === boardFilter);
+      if (boardFilter === 'alerts') return matchReqs.length > 0;
+      if (boardFilter === 'normal') return matchReqs.length === 0;
+      return matchReqs.some((r) => r.type === boardFilter);
     });
 
     if (!prioritizeAlerts) {
@@ -542,8 +848,14 @@ export default function App() {
     }
 
     return [...filtered].sort((a, b) => {
-      const aReqs = activeRequestsByCommittee.get(a.id) ?? [];
-      const bReqs = activeRequestsByCommittee.get(b.id) ?? [];
+      const aReqs =
+        dayViewMode === 'past'
+          ? boardRequestsByCommittee.get(a.id) ?? []
+          : boardActiveRequestsByCommittee.get(a.id) ?? [];
+      const bReqs =
+        dayViewMode === 'past'
+          ? boardRequestsByCommittee.get(b.id) ?? []
+          : boardActiveRequestsByCommittee.get(b.id) ?? [];
       const aHas = aReqs.length > 0 ? 1 : 0;
       const bHas = bReqs.length > 0 ? 1 : 0;
       if (aHas !== bHas) return bHas - aHas;
@@ -554,17 +866,54 @@ export default function App() {
       }
       return a.number - b.number;
     });
-  }, [state, stages, stageFilter, activeRequestsByCommittee, boardFilter, prioritizeAlerts]);
+  }, [
+    state,
+    stages,
+    stageFilter,
+    boardCommittees,
+    boardActiveRequestsByCommittee,
+    boardRequestsByCommittee,
+    dayViewMode,
+    boardFilter,
+    prioritizeAlerts,
+  ]);
 
   const selectedCommittee: Committee | null = useMemo(() => {
     if (!state || !selectedCommitteeId) return null;
+    if (activeTab === 'board') {
+      return boardCommittees.find((c) => c.id === selectedCommitteeId) ?? null;
+    }
     return state.committees.find((c) => c.id === selectedCommitteeId) ?? null;
-  }, [state, selectedCommitteeId]);
+  }, [state, activeTab, boardCommittees, selectedCommitteeId]);
 
   const selectedCommitteeRequests = useMemo(() => {
     if (!state || !selectedCommitteeId) return [];
-    return state.requests.filter((r) => r.committeeId === selectedCommitteeId);
-  }, [state, selectedCommitteeId]);
+    const source = activeTab === 'board' ? boardRequests : state.requests;
+    return source.filter((r) => r.committeeId === selectedCommitteeId);
+  }, [state, activeTab, boardRequests, selectedCommitteeId]);
+
+  const handleNavigateExamDay = (delta: -1 | 1) => {
+    if (examDays.length === 0 || selectedDayIndex === -1) return;
+    const nextIdx = selectedDayIndex + delta;
+    if (nextIdx < 0 || nextIdx >= examDays.length) return;
+    const nextDay = examDays[nextIdx];
+    setBoardDayId(nextDay.id === liveDayId ? null : nextDay.id);
+  };
+
+  const handleSaveAllDayArchive = async () => {
+    if (savingDayArchive || !state) return;
+    setSavingDayArchive(true);
+    try {
+      const count = await saveAllCommitteesDaySnapshot({ dayId: liveDayId });
+      setDayArchiveToast(`تم حفظ بيانات ${count} لجنة لليوم بنجاح`);
+      window.setTimeout(() => setDayArchiveToast(null), 4000);
+    } catch {
+      setDayArchiveToast('تعذر حفظ سجل اليوم، يرجى المحاولة مجدداً');
+      window.setTimeout(() => setDayArchiveToast(null), 4000);
+    } finally {
+      setSavingDayArchive(false);
+    }
+  };
 
   const openQuickRequestForCommittee = (committee?: Committee) => {
     setRequestModalCommitteeId(committee?.id);
@@ -798,51 +1147,194 @@ export default function App() {
           </div>
         ) : activeTab === 'board' ? (
           <div className="space-y-4">
-            {/* Compact Control Room Strip (Auto Schedule Status + Summary Metrics + Operational Controls) */}
+            {/* Compact Control Room Strip (Day Navigation + Auto Schedule Status + Summary Metrics + Operational Controls) */}
             <section
               aria-label="ملخص الفترة وأدوات التحكم"
               className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-4"
             >
-              {/* Start side: Live Period Title + Summary Counters */}
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-                    {liveSchedule.day.closed
-                      ? `${liveSchedule.day.dayName}${liveSchedule.dateText ? ` (${liveSchedule.dateText})` : ''} — يوم مغلق (بدون اختبار)`
-                      : liveSchedule.stage === CountdownStage.IDLE
-                        ? `${liveSchedule.day.dayName}${liveSchedule.dateText ? ` (${liveSchedule.dateText})` : ''} — خارج وقت الاختبارات`
-                        : `${liveSchedule.day.dayName}${liveSchedule.dateText ? ` (${liveSchedule.dateText})` : ''} — ${liveSchedule.periodLabel}${
-                            liveSchedule.periodNumber ? ` (${liveSchedule.subject})` : ''
-                          }`}
-                  </h1>
-
-                  {stages.length > 1 && (
-                    <span className="text-xs font-semibold text-red-700 dark:text-red-400">
-                      · {liveSchedule.stageName}
-                    </span>
-                  )}
-
-                  {liveSchedule.stage !== CountdownStage.IDLE && (
-                    <span
-                      className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400"
-                      dir="ltr"
+              {/* Start side: Day Switcher (Past / Current / Upcoming) + Period Title + Summary Counters */}
+              <div className="space-y-2 min-w-0">
+                {/* Exam Days Navigation Bar */}
+                {examDays.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div
+                      className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5"
+                      role="group"
+                      aria-label="التنقل بين أيام الاختبارات"
                     >
-                      {liveSchedule.startTime} – {liveSchedule.endTime}
-                    </span>
-                  )}
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateExamDay(-1)}
+                        disabled={selectedDayIndex <= 0}
+                        title="اليوم السابق"
+                        aria-label="اليوم السابق"
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
 
-                  {liveSchedule.stage === CountdownStage.MIDPOINT && (
-                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                      · منتصف الوقت
-                    </span>
-                  )}
-                  {liveSchedule.stage === CountdownStage.FINISHED && (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 dark:text-rose-400">
-                      <BellRing className="w-3.5 h-3.5" />
-                      انتهى الوقت
-                    </span>
-                  )}
-                </div>
+                      <div className="relative flex items-center">
+                        <CalendarDays
+                          className="w-3.5 h-3.5 text-slate-400 mr-1.5 pointer-events-none shrink-0"
+                          aria-hidden="true"
+                        />
+                        <select
+                          aria-label="اختيار يوم الاختبار"
+                          value={selectedDayId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBoardDayId(val === liveDayId ? null : val);
+                          }}
+                          className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 pl-2 pr-1 py-1 focus:outline-none cursor-pointer"
+                        >
+                          {examDays.map((d) => {
+                            const meta = dayMetaByDayId.get(d.id);
+                            const isToday = d.id === liveDayId;
+                            const suffixParts: string[] = [];
+                            if (isToday) suffixParts.push('اليوم');
+                            if (d.closed) suffixParts.push('مغلق');
+                            else if (meta && meta.savedCount > 0) suffixParts.push('محفوظ');
+                            return (
+                              <option
+                                key={d.id}
+                                value={d.id}
+                                className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                              >
+                                {d.dayName}
+                                {d.dateText ? ` (${d.dateText})` : ''}
+                                {suffixParts.length > 0 ? ` — ${suffixParts.join(' · ')}` : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateExamDay(1)}
+                        disabled={selectedDayIndex === -1 || selectedDayIndex >= examDays.length - 1}
+                        title="اليوم التالي"
+                        aria-label="اليوم التالي"
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {dayViewMode === 'live' ? (
+                      <>
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60 text-[11px] font-bold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          اليوم الحالي
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleSaveAllDayArchive}
+                          disabled={savingDayArchive || stats.total === 0}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <Archive className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                          {savingDayArchive ? 'جاري الحفظ...' : 'حفظ يوم الاختبار'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border ${
+                            dayViewMode === 'past'
+                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/60'
+                              : 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60'
+                          }`}
+                        >
+                          {dayViewMode === 'past' ? (
+                            <>
+                              <Archive className="w-3 h-3" />
+                              أرشيف · يوم سابق
+                            </>
+                          ) : (
+                            <>
+                              <CalendarDays className="w-3 h-3" />
+                              يوم قادم (مجدول)
+                            </>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setBoardDayId(null)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold text-white bg-red-700 hover:bg-red-800 transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          العودة لليوم الحالي
+                        </button>
+                      </>
+                    )}
+
+                    {dayArchiveToast && (
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-bold">
+                        <Check className="w-3 h-3" />
+                        {dayArchiveToast}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {(() => {
+                  const activeSch = boardSchedule ?? liveSchedule;
+                  const subjectText =
+                    activeSch.day.period1?.subject || activeSch.subject || 'الفترة الأولى';
+                  return (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                        {activeSch.day.closed
+                          ? `${activeSch.day.dayName}${activeSch.dateText ? ` (${activeSch.dateText})` : ''} — يوم مغلق (بدون اختبار)`
+                          : dayViewMode !== 'live'
+                            ? `${activeSch.day.dayName}${activeSch.dateText ? ` (${activeSch.dateText})` : ''} — ${subjectText}`
+                            : activeSch.stage === CountdownStage.IDLE
+                              ? `${activeSch.day.dayName}${activeSch.dateText ? ` (${activeSch.dateText})` : ''} — خارج وقت الاختبارات`
+                              : `${activeSch.day.dayName}${activeSch.dateText ? ` (${activeSch.dateText})` : ''} — ${activeSch.periodLabel}${
+                                  activeSch.periodNumber ? ` (${activeSch.subject})` : ''
+                                }`}
+                      </h1>
+
+                      {stages.length > 1 && (
+                        <span className="text-xs font-semibold text-red-700 dark:text-red-400">
+                          · {activeSch.stageName}
+                        </span>
+                      )}
+
+                      {!activeSch.day.closed &&
+                        (dayViewMode !== 'live' ? (
+                          <span
+                            className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400"
+                            dir="ltr"
+                          >
+                            {activeSch.day.period1.startTime} – {activeSch.day.period1.endTime}
+                          </span>
+                        ) : (
+                          activeSch.stage !== CountdownStage.IDLE && (
+                            <span
+                              className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400"
+                              dir="ltr"
+                            >
+                              {activeSch.startTime} – {activeSch.endTime}
+                            </span>
+                          )
+                        ))}
+
+                      {dayViewMode === 'live' && activeSch.stage === CountdownStage.MIDPOINT && (
+                        <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                          · منتصف الوقت
+                        </span>
+                      )}
+                      {dayViewMode === 'live' && activeSch.stage === CountdownStage.FINISHED && (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 dark:text-rose-400">
+                          <BellRing className="w-3.5 h-3.5" />
+                          انتهى الوقت
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Unboxed tabular summary metrics separated by · */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
@@ -873,9 +1365,11 @@ export default function App() {
                         aria-hidden="true"
                       />
                     )}
-                    لجان بها طلبات:{' '}
-                    <strong className="font-mono tabular-nums">{stats.alerted}</strong>
-                    {stats.activeRequestsCount > stats.alerted && (
+                    {dayViewMode === 'past' ? 'طلبات اليوم:' : 'لجان بها طلبات:'}{' '}
+                    <strong className="font-mono tabular-nums">
+                      {dayViewMode === 'past' ? stats.totalRequestsCount : stats.alerted}
+                    </strong>
+                    {dayViewMode === 'live' && stats.activeRequestsCount > stats.alerted && (
                       <span className="font-normal">
                         {' '}
                         ({stats.activeRequestsCount} طلب نشط)
@@ -915,80 +1409,126 @@ export default function App() {
                       {stats.papersReturnedCount}/{stats.total}
                     </strong>
                   </span>
+                  {dayViewMode !== 'upcoming' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        محفوظة:{' '}
+                        <strong
+                          className={`font-mono tabular-nums ${
+                            stats.savedCount > 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {stats.savedCount}/{stats.total}
+                        </strong>
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
-              {/* End side: Live Auto Clock & Remaining + Utility Controls */}
+              {/* End side: Live Auto Clock & Remaining (or Day Archive / Upcoming Summary) + Utility Controls */}
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <div
-                  className={`flex items-center gap-3 px-3 py-1.5 rounded-lg border ${
-                    liveSchedule.stage === CountdownStage.FINISHED
-                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900'
-                      : liveSchedule.stage === CountdownStage.MIDPOINT
-                        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900'
-                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                  }`}
-                >
-                  <div className="text-right">
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
-                      {liveSchedule.stage === CountdownStage.IDLE ||
+                {dayViewMode === 'live' ? (
+                  <div
+                    className={`flex items-center gap-3 px-3 py-1.5 rounded-lg border ${
                       liveSchedule.stage === CountdownStage.FINISHED
-                        ? 'الحالة'
-                        : `متبقي (${liveSchedule.periodLabel})`}
-                    </div>
-                    <div
-                      dir={
-                        liveSchedule.stage === CountdownStage.IDLE ||
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900'
+                        : liveSchedule.stage === CountdownStage.MIDPOINT
+                          ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900'
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="text-right">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
+                        {liveSchedule.stage === CountdownStage.IDLE ||
                         liveSchedule.stage === CountdownStage.FINISHED
-                          ? 'rtl'
-                          : 'ltr'
-                      }
-                      className={`font-mono tabular-nums text-sm font-bold mt-0.5 ${
-                        liveSchedule.stage === CountdownStage.IDLE
-                          ? 'font-sans text-slate-500 dark:text-slate-400 font-semibold'
-                          : liveSchedule.stage === CountdownStage.FINISHED
-                            ? 'font-sans text-rose-700 dark:text-rose-300'
-                            : liveSchedule.stage === CountdownStage.MIDPOINT
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-slate-900 dark:text-slate-100'
-                      }`}
-                    >
-                      {liveSchedule.day.closed
-                        ? 'بدون اختبار'
-                        : liveSchedule.stage === CountdownStage.IDLE
-                          ? 'خاملة'
-                          : liveSchedule.stage === CountdownStage.FINISHED
-                            ? 'انتهى الوقت'
-                            : formatCompactRemaining(liveSchedule.remainingSeconds)}
+                          ? 'الحالة'
+                          : `متبقي (${liveSchedule.periodLabel})`}
+                      </div>
+                      <div
+                        dir={
+                          liveSchedule.stage === CountdownStage.IDLE ||
+                          liveSchedule.stage === CountdownStage.FINISHED
+                            ? 'rtl'
+                            : 'ltr'
+                        }
+                        className={`font-mono tabular-nums text-sm font-bold mt-0.5 ${
+                          liveSchedule.stage === CountdownStage.IDLE
+                            ? 'font-sans text-slate-500 dark:text-slate-400 font-semibold'
+                            : liveSchedule.stage === CountdownStage.FINISHED
+                              ? 'font-sans text-rose-700 dark:text-rose-300'
+                              : liveSchedule.stage === CountdownStage.MIDPOINT
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : 'text-slate-900 dark:text-slate-100'
+                        }`}
+                      >
+                        {liveSchedule.day.closed
+                          ? 'بدون اختبار'
+                          : liveSchedule.stage === CountdownStage.IDLE
+                            ? 'خاملة'
+                            : liveSchedule.stage === CountdownStage.FINISHED
+                              ? 'انتهى الوقت'
+                              : formatCompactRemaining(liveSchedule.remainingSeconds)}
+                      </div>
+                    </div>
+
+                    <div className="hidden sm:block border-r border-slate-200 dark:border-slate-800 pr-2.5">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
+                        {liveSchedule.isSimulated ? 'ساعة المعاينة' : 'الساعة الآن'}
+                      </div>
+                      <div
+                        dir="ltr"
+                        className="font-mono tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-300 mt-0.5"
+                      >
+                        {liveSchedule.effectiveClockHHMMSS}
+                      </div>
+                    </div>
+
+                    {liveSchedule.isSimulated && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSession({ simulationTime: null, simulationStartedAt: null })
+                        }
+                        title="العودة للتوقيت التلقائي الحقيقي"
+                        className="inline-flex items-center gap-1 min-h-[30px] px-2 py-1 text-[11px] font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        تلقائي
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className={`flex items-center gap-3 px-3 py-1.5 rounded-lg border ${
+                      dayViewMode === 'past'
+                        ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60'
+                        : 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-900/60'
+                    }`}
+                  >
+                    <div className="text-right">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
+                        {dayViewMode === 'past' ? 'وضع الأرشيف' : 'جدول اليوم القادم'}
+                      </div>
+                      <div
+                        className={`text-xs font-bold mt-1 ${
+                          dayViewMode === 'past'
+                            ? 'text-amber-800 dark:text-amber-300'
+                            : 'text-sky-800 dark:text-sky-300'
+                        }`}
+                      >
+                        {dayViewMode === 'past'
+                          ? `${stats.savedCount}/${stats.total} لجنة محفوظة · ${stats.totalRequestsCount} طلب`
+                          : boardSchedule?.day.closed
+                            ? 'يوم مغلق (بدون اختبار)'
+                            : `مجدول · ${boardSchedule?.day.period1.subject || 'فترة أولى'}`}
+                      </div>
                     </div>
                   </div>
-
-                  <div className="hidden sm:block border-r border-slate-200 dark:border-slate-800 pr-2.5">
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
-                      {liveSchedule.isSimulated ? 'ساعة المعاينة' : 'الساعة الآن'}
-                    </div>
-                    <div
-                      dir="ltr"
-                      className="font-mono tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-300 mt-0.5"
-                    >
-                      {liveSchedule.effectiveClockHHMMSS}
-                    </div>
-                  </div>
-
-                  {liveSchedule.isSimulated && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateSession({ simulationTime: null, simulationStartedAt: null })
-                      }
-                      title="العودة للتوقيت التلقائي الحقيقي"
-                      className="inline-flex items-center gap-1 min-h-[30px] px-2 py-1 text-[11px] font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      تلقائي
-                    </button>
-                  )}
-                </div>
+                )}
 
                 {/* Audio Alert Toggle */}
                 <button
@@ -1042,7 +1582,7 @@ export default function App() {
             </section>
 
             {/* Live Exam Papers Pickup / Return Notifications Banner */}
-            {paperNotices.length > 0 && (
+            {dayViewMode === 'live' && paperNotices.length > 0 && (
               <section
                 aria-label="إشعارات استلام وتسليم أوراق الاختبارات"
                 aria-live="polite"
@@ -1238,24 +1778,30 @@ export default function App() {
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
               >
                 {visibleCommittees.map((committee) => {
-                  const committeeSchedule = getScheduleForCommittee(committee) ?? liveSchedule;
+                  const committeeSchedule =
+                    getBoardScheduleForCommittee(committee) ?? boardSchedule ?? liveSchedule;
                   return (
                     <CommitteeCard
                       key={committee.id}
                       committee={committee}
-                      activeRequests={activeRequestsByCommittee.get(committee.id) ?? []}
+                      activeRequests={boardActiveRequestsByCommittee.get(committee.id) ?? []}
+                      dayRequestsCount={boardRequestsByCommittee.get(committee.id)?.length ?? 0}
+                      dayViewMode={dayViewMode}
+                      completedAt={completedAtByCommitteeId.get(committee.id) ?? null}
                       schedule={committeeSchedule}
                       proctorDuty={
-                        resolvedProctorByCommitteeId.get(committee.id) ??
+                        boardProctorByCommitteeId.get(committee.id) ??
                         resolveCommitteeProctorDuty(
                           state.session,
                           committee,
                           committeeSchedule,
                           state.teachers ?? [],
-                          state.committees
+                          boardCommittees
                         )
                       }
-                      paperHighlight={highlightedPaperCards[committee.id] ?? null}
+                      paperHighlight={
+                        dayViewMode === 'live' ? highlightedPaperCards[committee.id] ?? null : null
+                      }
                       showStageLabel={stages.length > 1}
                       nowMs={nowMs}
                       wallboardMode={wallboardMode}
@@ -1382,9 +1928,9 @@ export default function App() {
                 >
                   <div className="relative">
                     <Icon className="w-5 h-5" aria-hidden="true" />
-                    {tab === 'board' && stats.alerted > 0 && (
+                    {tab === 'board' && liveAlertedCount > 0 && (
                       <span className="absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-700 text-white text-[10px] font-mono tabular-nums font-bold inline-flex items-center justify-center">
-                        {stats.alerted}
+                        {liveAlertedCount}
                       </span>
                     )}
                   </div>
@@ -1398,39 +1944,64 @@ export default function App() {
 
       {/* Committee Detail Drawer */}
       {(() => {
-        const drawerSchedule = getScheduleForCommittee(selectedCommittee ?? undefined);
+        const isBoardContext = activeTab === 'board';
+        const drawerMode = isBoardContext ? dayViewMode : 'live';
+        const drawerSchedule = isBoardContext
+          ? getBoardScheduleForCommittee(selectedCommittee ?? undefined)
+          : getScheduleForCommittee(selectedCommittee ?? undefined);
         const drawerDuty =
           state && selectedCommittee && drawerSchedule
-            ? resolvedProctorByCommitteeId.get(selectedCommittee.id) ??
+            ? (isBoardContext
+                ? boardProctorByCommitteeId.get(selectedCommittee.id)
+                : resolvedProctorByCommitteeId.get(selectedCommittee.id)) ??
               resolveCommitteeProctorDuty(
                 state.session,
                 selectedCommittee,
                 drawerSchedule,
                 state.teachers ?? [],
-                state.committees
+                isBoardContext ? boardCommittees : state.committees
               )
             : null;
+        const drawerDayLabel = drawerSchedule
+          ? `${drawerSchedule.day.dayName}${drawerSchedule.dateText ? ` (${drawerSchedule.dateText})` : ''}`
+          : undefined;
         return (
           <CommitteeDrawer
             committee={selectedCommittee}
             requests={selectedCommitteeRequests}
             schedule={drawerSchedule}
             proctorDuty={drawerDuty}
+            dayViewMode={drawerMode}
+            completedAt={
+              selectedCommittee
+                ? completedAtByCommitteeId.get(selectedCommittee.id) ?? null
+                : null
+            }
+            dayLabel={drawerDayLabel}
             nowMs={nowMs}
-        onClose={() => setSelectedCommitteeId(null)}
-        onQuickRequest={(c) => {
-          setSelectedCommitteeId(null);
-          openQuickRequestForCommittee(c);
-        }}
-        onAcknowledge={(reqId) =>
-          updateRequestStatus(reqId, RequestStatus.IN_PROGRESS, 'الكنترول المركزي')
-        }
-        onResolve={(reqId) =>
-          updateRequestStatus(reqId, RequestStatus.RESOLVED, 'الكنترول المركزي')
-        }
-        onShowQr={handleShowSingleQr}
-        onOpenProctorView={handleOpenProctorView}
-      />
+            onClose={() => setSelectedCommitteeId(null)}
+            onQuickRequest={(c) => {
+              setSelectedCommitteeId(null);
+              openQuickRequestForCommittee(c);
+            }}
+            onAcknowledge={(reqId) =>
+              updateRequestStatus(reqId, RequestStatus.IN_PROGRESS, 'الكنترول المركزي')
+            }
+            onResolve={(reqId) =>
+              updateRequestStatus(reqId, RequestStatus.RESOLVED, 'الكنترول المركزي')
+            }
+            onShowQr={handleShowSingleQr}
+            onOpenProctorView={handleOpenProctorView}
+            onArchiveCommittee={
+              drawerMode === 'live'
+                ? (cid) =>
+                    saveCommitteeDaySnapshot(cid, {
+                      dayId: liveDayId,
+                      markCompleted: true,
+                    })
+                : undefined
+            }
+          />
         );
       })()}
 

@@ -596,6 +596,19 @@ export function localImportCommitteesStudents(
   stageId?: string
 ): { next: ControlRoomState; committeesCount: number; studentsCount: number } {
   const existingByNum = new Map(prev.committees.map((c) => [c.number, c]));
+  const existingStudentByNationalId = new Map<string, StudentRecord>();
+  const existingStudentByName = new Map<string, StudentRecord>();
+  for (const c of prev.committees) {
+    for (const s of c.students) {
+      if (s.nationalId?.trim()) {
+        existingStudentByNationalId.set(s.nationalId.trim(), s);
+      }
+      if (s.name?.trim()) {
+        existingStudentByName.set(s.name.trim(), s);
+      }
+    }
+  }
+
   const grouped = new Map<number, { label: string; rows: ImportedStudentRow[] }>();
 
   for (const r of rows.slice(0, 2500)) {
@@ -608,24 +621,53 @@ export function localImportCommitteesStudents(
     grouped.set(num, entry);
   }
 
+  const inferCommitteeStage = (
+    committeeRows: ImportedStudentRow[],
+    fallbackStageId: string
+  ): string => {
+    let elemVotes = 0;
+    let midVotes = 0;
+    for (const row of committeeRows) {
+      const g = (row.grade || '').trim();
+      if (!g) continue;
+      // Check without sourceStageId bias first by testing against both defaults
+      const asElem = inferStageBucketFromStudent(g, 'stage-elementary');
+      const asMid = inferStageBucketFromStudent(g, 'stage-middle');
+      if (asElem === asMid) {
+        if (asElem === 'stage-middle') midVotes += 1;
+        else elemVotes += 1;
+      }
+    }
+    if (midVotes > elemVotes) return 'stage-middle';
+    if (elemVotes > midVotes) return 'stage-elementary';
+    return fallbackStageId;
+  };
+
   const imported: Committee[] = Array.from(grouped.entries())
     .sort((a, b) => a[0] - b[0])
     .map(([num, grp], idx) => {
       const existing = existingByNum.get(num);
-      const inferredStage =
-        stageId ||
-        existing?.stageId ||
-        inferStageBucketFromStudent(grp.rows[0]?.grade, prev.session.activeStageId || 'stage-elementary');
-      const students: StudentRecord[] = grp.rows.slice(0, 200).map((r, sIdx) => ({
-        id: makeId(`c${num}s${sIdx + 1}`),
-        seatNumber: r.seatNumber?.trim() || String(sIdx + 1).padStart(2, '0'),
-        name: r.name.trim(),
-        nationalId: r.nationalId?.trim() || undefined,
-        grade: r.grade?.trim() || undefined,
-        section: r.section?.trim() || undefined,
-        guardianPhone: r.guardianPhone?.trim() || undefined,
-        status: AttendanceStatus.UNMARKED,
-      }));
+      const fallbackStage =
+        existing?.stageId || prev.session.activeStageId || 'stage-elementary';
+      const inferredStage = stageId || inferCommitteeStage(grp.rows, fallbackStage);
+
+      const students: StudentRecord[] = grp.rows.slice(0, 200).map((r, sIdx) => {
+        const cleanNatId = r.nationalId?.trim() || '';
+        const cleanName = r.name.trim();
+        const prevMatch =
+          (cleanNatId ? existingStudentByNationalId.get(cleanNatId) : undefined) ??
+          existingStudentByName.get(cleanName);
+        return {
+          id: makeId(`c${num}s${sIdx + 1}`),
+          seatNumber: r.seatNumber?.trim() || String(sIdx + 1).padStart(2, '0'),
+          name: cleanName,
+          nationalId: cleanNatId || prevMatch?.nationalId || undefined,
+          grade: r.grade?.trim() || prevMatch?.grade || undefined,
+          section: r.section?.trim() || prevMatch?.section || undefined,
+          guardianPhone: r.guardianPhone?.trim() || prevMatch?.guardianPhone || undefined,
+          status: AttendanceStatus.UNMARKED,
+        };
+      });
       return {
         id: existing?.id ?? `com-${num}`,
         number: num,

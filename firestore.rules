@@ -145,7 +145,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'ownerId', 'workspaceId', 'committeeId', 'type', 'status',
           'studentName', 'seatNumber', 'guardianPhone', 'items', 'notes',
-          'createdAtIso', 'acknowledgedAt', 'resolvedAt', 'handledBy',
+          'examDayId', 'createdAtIso', 'acknowledgedAt', 'resolvedAt', 'handledBy',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -166,6 +166,7 @@ service cloud.firestore {
           (data.items.size() == 0 || (data.items[0] is string && data.items[0].size() <= 100))
         )) &&
         isOptionalString(data, 'notes', 500) &&
+        isOptionalString(data, 'examDayId', 64) &&
         isNonEmptyString(data.createdAtIso, 64) &&
         isOptionalString(data, 'acknowledgedAt', 64) &&
         isOptionalString(data, 'resolvedAt', 64) &&
@@ -228,6 +229,47 @@ service cloud.firestore {
         isOptionalString(data, 'archivedAt', 64) &&
         isOptionalString(data, 'notes', 500) &&
         isOptionalString(data, 'updatedAtIso', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDayArchive(data, workspaceId, archiveId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'dayId', 'committeeId',
+          'committeeNumber', 'committeeName', 'stageId', 'studentCount',
+          'students', 'savedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'dayId', 'dayName', 'dateText',
+          'committeeId', 'committeeNumber', 'committeeName', 'room', 'floor',
+          'stageId', 'proctorName', 'subject', 'studentCount', 'students',
+          'attendanceSubmittedAt', 'papersReceivedAt', 'papersReturnedAt',
+          'completedAt', 'savedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == archiveId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        isValidId(data.dayId) && data.dayId.size() <= 64 &&
+        isOptionalString(data, 'dayName', 64) &&
+        isOptionalString(data, 'dateText', 64) &&
+        isValidId(data.committeeId) &&
+        data.committeeNumber is number && data.committeeNumber >= 1 && data.committeeNumber <= 999 &&
+        isNonEmptyString(data.committeeName, 100) &&
+        isOptionalString(data, 'room', 100) &&
+        isOptionalString(data, 'floor', 80) &&
+        isValidId(data.stageId) && data.stageId.size() <= 64 &&
+        isOptionalString(data, 'proctorName', 120) &&
+        isOptionalString(data, 'subject', 120) &&
+        data.studentCount is number && data.studentCount >= 0 && data.studentCount <= 200 &&
+        data.students is list && data.students.size() <= 200 &&
+        (data.students.size() == 0 || data.students[0] is map) &&
+        isOptionalString(data, 'attendanceSubmittedAt', 64) &&
+        isOptionalString(data, 'papersReceivedAt', 64) &&
+        isOptionalString(data, 'papersReturnedAt', 64) &&
+        isOptionalString(data, 'completedAt', 64) &&
+        isNonEmptyString(data.savedAtIso, 64) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -528,6 +570,62 @@ service cloud.firestore {
 
         allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(trackingId) &&
           ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
+      }
+
+      // ---------------- PER-DAY COMMITTEE ARCHIVES SUBCOLLECTION ----------------
+      match /dayArchives/{archiveId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(archiveId) && (
+          (resource == null && hasWorkspaceAccess(workspaceId)) ||
+          (resource != null && existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) ||
+          isAdmin()
+        );
+
+        allow list: if isSignedIn() &&
+          existing().workspaceId == workspaceId &&
+          hasWorkspaceAccess(workspaceId);
+
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(archiveId) &&
+          isValidDayArchive(incoming(), workspaceId, archiveId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasWorkspaceAccess(workspaceId) &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/committees/$(incoming().committeeId));
+
+        allow update: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(archiveId) &&
+          isValidDayArchive(incoming(), workspaceId, archiveId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().dayId == existing().dayId &&
+          incoming().committeeId == existing().committeeId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              hasWorkspaceAccess(workspaceId) && (
+                // Action: Sync live daily snapshot (attendance, papers, metadata)
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'dayName', 'dateText', 'committeeNumber', 'committeeName',
+                  'room', 'floor', 'stageId', 'proctorName', 'subject',
+                  'studentCount', 'students', 'attendanceSubmittedAt',
+                  'papersReceivedAt', 'papersReturnedAt', 'completedAt',
+                  'savedAtIso', 'updatedAt'
+                ]) ||
+                // Action: Mark committee completed / saved for the day
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'completedAt', 'savedAtIso', 'updatedAt'
+                ])
+              )
+            )
+          );
+
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(archiveId);
       }
     }
   }

@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Download, Eye, EyeOff, FileSpreadsheet, Shuffle, Upload, X } from 'lucide-react';
+import { CheckCircle2, Download, Eye, EyeOff, FileSpreadsheet, FileText, Printer, Shuffle, Upload, X } from 'lucide-react';
 import { Committee, StageSchedule } from '../types/control';
 import {
   AutoDistributionResult,
@@ -20,6 +20,9 @@ interface AutoDistributeCommitteesCardProps {
   }) => Promise<{ committees: Committee[]; distribution: AutoDistributionResult }>;
   onDownloadTemplate?: () => void;
   onTriggerUpload?: () => void;
+  onTriggerImportCommittees?: () => void;
+  onOpenStickersPreview?: () => void;
+  onOpenEnvelopePreview?: () => void;
   onClearUploaded?: () => void;
   onSuccess?: (message: string) => void;
   hidePreviewGrid?: boolean;
@@ -33,6 +36,9 @@ export function AutoDistributeCommitteesCard({
   onAutoDistribute,
   onDownloadTemplate,
   onTriggerUpload,
+  onTriggerImportCommittees,
+  onOpenStickersPreview,
+  onOpenEnvelopePreview,
   onClearUploaded,
   onSuccess,
   hidePreviewGrid = false,
@@ -157,6 +163,40 @@ export function AutoDistributeCommitteesCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenEnvelopePreview && (
+            <button
+              type="button"
+              onClick={onOpenEnvelopePreview}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/45 dark:hover:bg-indigo-950/75 border border-indigo-300 dark:border-indigo-800 active:scale-[0.99] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              طباعة مظروف فتح الأسئلة
+            </button>
+          )}
+
+          {onOpenStickersPreview && (
+            <button
+              type="button"
+              disabled={committees.every((c) => c.students.length === 0)}
+              onClick={onOpenStickersPreview}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-blue-700 dark:text-blue-200 bg-sky-50 hover:bg-sky-100 dark:bg-blue-950/45 dark:hover:bg-blue-950/75 border border-blue-300 dark:border-blue-800 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              طباعة استكرات اللجان
+            </button>
+          )}
+
+          {onTriggerImportCommittees && (
+            <button
+              type="button"
+              onClick={onTriggerImportCommittees}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.99] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              استيراد اللجان
+            </button>
+          )}
+
           {onDownloadTemplate && (
             <button
               type="button"
