@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Clock,
@@ -106,6 +107,12 @@ interface CommitteesManagerViewProps {
   onCreate: (input: CommitteeInput) => Promise<unknown>;
   onUpdate: (id: string, input: Partial<CommitteeInput>) => Promise<unknown>;
   onDelete: (id: string) => Promise<unknown>;
+  onClearOperationalData?: () => Promise<{
+    deletedRequestsCount: number;
+    deletedArchivesCount: number;
+    deletedPaperTrackingCount: number;
+    resetCommitteesCount: number;
+  }>;
   onAutoDistributeCommittees?: (input: {
     elementaryCount: number;
     middleCount: number;
@@ -133,6 +140,7 @@ export function CommitteesManagerView({
   onCreate,
   onUpdate,
   onDelete,
+  onClearOperationalData,
   onAutoDistributeCommittees,
   onShowQr,
   onShowAllQr,
@@ -146,6 +154,8 @@ export function CommitteesManagerView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showAutoDistribute, setShowAutoDistribute] = useState(false);
   const [printCommittee, setPrintCommittee] = useState<Committee | null>(null);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearingData, setClearingData] = useState(false);
 
   // Stage filter & add/delete stage state
   const [stageFilter, setStageFilter] = useState<string>('all');
@@ -457,6 +467,24 @@ export function CommitteesManagerView({
     }
   };
 
+  const handleClearOperationalData = async () => {
+    if (!onClearOperationalData || clearingData) return;
+    setClearingData(true);
+    setErrorMsg(null);
+    try {
+      const res = await onClearOperationalData();
+      setShowClearConfirm(false);
+      showToast(
+        `تم مسح جميع البيانات السابقة بنجاح (${res.deletedRequestsCount} طلب، ${res.deletedArchivesCount} سجل يومي، وتصفير التحضير والأوراق لعدد ${res.resetCommitteesCount} لجنة).`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر مسح البيانات السابقة');
+      setShowClearConfirm(false);
+    } finally {
+      setClearingData(false);
+    }
+  };
+
   return (
     <section className="space-y-5">
       {/* Header */}
@@ -528,6 +556,16 @@ export function CommitteesManagerView({
                 إضافة لجنة
               </button>
             </>
+          )}
+          {onClearOperationalData && (
+            <button
+              type="button"
+              onClick={() => setShowClearConfirm(true)}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-red-700 dark:text-red-400 bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900/70 hover:bg-red-100 dark:hover:bg-red-950/50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              مسح البيانات السابقة
+            </button>
           )}
           <button
             type="button"
@@ -1525,6 +1563,90 @@ export function CommitteesManagerView({
           </div>
         );
       })()}
+      {/* Confirm Clear Previous Operational Data Modal */}
+      {showClearConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-data-dialog-title"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => {
+            if (!clearingData) setShowClearConfirm(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400 inline-flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2
+                    id="clear-data-dialog-title"
+                    className="text-sm font-bold text-slate-900 dark:text-slate-100"
+                  >
+                    مسح جميع البيانات السابقة
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    تصفير الطلبات والغياب والتحضير وسجل الأوراق لبدء جديد
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={clearingData}
+                onClick={() => setShowClearConfirm(false)}
+                aria-label="إغلاق"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs leading-relaxed">
+              <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/25 p-3.5 space-y-1.5 text-red-900 dark:text-red-200">
+                <p className="font-bold">سيتم مسح السجلات التالية نهائياً:</p>
+                <ul className="list-disc pr-4 space-y-1 text-[11px]">
+                  <li>جميع الطلبات المسجلة (غياب، خروج اضطراري، أدوات، حضور عاجل).</li>
+                  <li>جميع حالات التحضير والغياب في كل اللجان وأرشيف الأيام السابقة.</li>
+                  <li>سجلات استلام وتسليم الأوراق وسجل سير أوراق الاختبارات.</li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 p-3.5 space-y-1 text-emerald-900 dark:text-emerald-200">
+                <p className="font-bold">سيتم الإبقاء على بيانات التأسيس دون تغيير:</p>
+                <p className="text-[11px]">
+                  اللجان، قوائم الطلاب وأرقام الجلوس، جدول الاختبارات والمراحل، وقائمة المعلمين
+                  والمراقبين.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={clearingData}
+                onClick={() => setShowClearConfirm(false)}
+                className="min-h-[38px] px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg disabled:opacity-50 cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={clearingData}
+                onClick={handleClearOperationalData}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {clearingData ? 'جاري المسح...' : 'تأكيد مسح البيانات السابقة'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

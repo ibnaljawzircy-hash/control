@@ -1,7 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Copy, ExternalLink, Printer, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Loader2, Printer, X } from 'lucide-react';
 import { Committee } from '../types/control';
+import {
+  COMMITTEE_QR_TEMPLATE_URL,
+  exportCommitteesQrPdf,
+  printCommitteesQrSheets,
+} from '../utils/committeeQrPdf';
+import { toLatinDigits } from '../utils/digits';
 
 interface QrCodeModalProps {
   committees: Committee[];
@@ -24,12 +30,30 @@ export function QrCodeModal({
   onOpenTeacherScreen,
 }: QrCodeModalProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const svgRefs = useRef<Record<string, SVGSVGElement | null>>({});
 
   if (!mode) return null;
   const items =
     mode === 'single' ? (selectedCommittee ? [selectedCommittee] : []) : committees;
 
   if (items.length === 0) return null;
+
+  const isBusy = exporting || printing;
+
+  const collectPrintableItems = (targetList: Committee[]) => {
+    const collected: Array<{ committee: Committee; svgEl: SVGSVGElement }> = [];
+    for (const committee of targetList) {
+      const svgEl = svgRefs.current[committee.id];
+      if (svgEl) {
+        collected.push({ committee, svgEl });
+      }
+    }
+    return collected;
+  };
 
   const handleCopy = async (committeeId: string) => {
     try {
@@ -41,135 +65,246 @@ export function QrCodeModal({
     }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handleExportPdf = async (singleCommittee?: Committee) => {
+    if (isBusy) return;
+    const targetList = singleCommittee ? [singleCommittee] : items;
+    const printable = collectPrintableItems(targetList);
+    if (printable.length === 0) return;
+
+    setExporting(true);
+    setActionError(null);
+    setProgress({ current: 0, total: printable.length });
+    try {
+      const fileName =
+        printable.length === 1
+          ? `باركود_لجنة_${toLatinDigits(String(printable[0].committee.number))}.pdf`
+          : `باركود_جميع_اللجان_${printable.length}.pdf`;
+      await exportCommitteesQrPdf(printable, fileName, (current, total) =>
+        setProgress({ current, total })
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'تعذر تصدير ملف PDF');
+    } finally {
+      setExporting(false);
+      setProgress(null);
+    }
+  };
+
+  const handlePrint = async (singleCommittee?: Committee) => {
+    if (isBusy) return;
+    const targetList = singleCommittee ? [singleCommittee] : items;
+    const printable = collectPrintableItems(targetList);
+    if (printable.length === 0) return;
+
+    setPrinting(true);
+    setActionError(null);
+    setProgress({ current: 0, total: printable.length });
+    try {
+      await printCommitteesQrSheets(printable, (current, total) =>
+        setProgress({ current, total })
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'تعذر تجهيز الصفحات للطباعة');
+    } finally {
+      setPrinting(false);
+      setProgress(null);
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-[2px] print:static print:bg-white print:p-0 print:block"
-      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-[2px] print:hidden"
+      onClick={() => {
+        if (!isBusy) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="باركود شاشة المعلم مشرف اللجنة"
     >
       <div
         className={`w-full ${
-          mode === 'all' ? 'sm:max-w-5xl' : 'sm:max-w-md'
-        } max-h-[92vh] rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pb-safe print:max-w-none print:max-h-none print:border-0 print:rounded-none print:shadow-none print:bg-white`}
+          mode === 'all' ? 'sm:max-w-5xl' : 'sm:max-w-lg'
+        } max-h-[94vh] rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pb-safe shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0 print:hidden">
+        <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" aria-hidden="true" />
         </div>
 
-        {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 print:hidden">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+        {/* Header (no teacher name shown in QR print modal) */}
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
               {mode === 'all'
                 ? `باركود جميع القاعات (${items.length})`
                 : `باركود ${items[0].name}${(items[0].room ?? '').trim() ? ` — ${(items[0].room ?? '').trim()}` : ''}`}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              امسح الباركود بكاميرا الجوال لفتح شاشة المعلم مشرف اللجنة مباشرة
+              النموذج الرسمي لطباعة الباركود (بدون اسم المعلم) — جاهز للطباعة أو التصدير بصيغة PDF
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+              disabled={isBusy}
+              onClick={() => void handleExportPdf()}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
             >
-              <Printer className="w-4 h-4" />
-              طباعة
+              {exporting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>
+                {exporting && progress
+                  ? `PDF (${progress.current}/${progress.total})`
+                  : 'تصدير PDF'}
+              </span>
             </button>
             <button
               type="button"
+              disabled={isBusy}
+              onClick={() => void handlePrint()}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+            >
+              {printing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Printer className="w-4 h-4" />
+              )}
+              <span>
+                {printing && progress
+                  ? `تجهيز (${progress.current}/${progress.total})`
+                  : 'طباعة'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
               onClick={onClose}
               aria-label="إغلاق"
-              className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Printable QR Content */}
-        <div className="p-5 sm:p-6 overflow-y-auto print:overflow-visible print:p-4">
+        {actionError && (
+          <div className="mx-5 sm:mx-6 mt-3 px-3.5 py-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300">
+            {actionError}
+          </div>
+        )}
+
+        {/* Official RCJY QR Poster Preview Grid / Single */}
+        <div className="p-4 sm:p-6 overflow-y-auto bg-slate-100/80 dark:bg-slate-950/70">
           <div
             className={
               mode === 'all'
-                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 print:grid-cols-2 print:gap-6'
+                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
                 : 'flex flex-col items-center'
             }
           >
             {items.map((committee) => {
               const url = getTeacherScreenUrl(committee.id);
+              const numberText = toLatinDigits(String(committee.number));
+              const locationLine = [(committee.room ?? '').trim(), (committee.floor ?? '').trim()]
+                .filter(Boolean)
+                .join(' · ');
+
               return (
                 <div
                   key={committee.id}
-                  className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5 flex flex-col items-center text-center break-inside-avoid print:bg-white print:border-slate-400 print:text-black"
+                  className={`w-full ${
+                    mode === 'single' ? 'max-w-[390px]' : ''
+                  } flex flex-col gap-2.5`}
                 >
-                  <p className="text-xs font-semibold text-red-700 dark:text-red-400 print:text-red-700">
-                    شاشة المعلم مشرف اللجنة
-                  </p>
-                  <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1 print:text-black">
-                    {committee.name}
-                    {(committee.room ?? '').trim() ? ` · ${(committee.room ?? '').trim()}` : ''}
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 print:text-slate-700">
-                    {[(committee.floor ?? '').trim(), committee.proctorName, committee.subject]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-
-                  {/* Scannable White QR Frame */}
-                  <div className="my-4 p-3.5 bg-white rounded-xl border border-slate-200 shadow-xs">
-                    <QRCodeSVG
-                      value={url}
-                      size={mode === 'all' ? 168 : 210}
-                      level="M"
-                      includeMargin={false}
-                      bgColor="#ffffff"
-                      fgColor="#0f172a"
+                  {/* Official RCJY A4 Poster Card (exact replica of attached PDF with centered QR) */}
+                  <div className="@container relative w-full aspect-[1684/2363] rounded-xl overflow-hidden bg-white border border-slate-200 dark:border-slate-800 shadow-sm select-none">
+                    <img
+                      src={COMMITTEE_QR_TEMPLATE_URL}
+                      alt={`نموذج باركود لجنة ${numberText}`}
+                      className="w-full h-full object-contain block pointer-events-none"
+                      draggable={false}
                     />
+
+                    {/* Committee Number Overlay inside "لجنة رقم ( X )" */}
+                    <div
+                      dir="ltr"
+                      className="absolute left-[25%] w-[22.3%] top-[23.2%] h-[6.2%] bg-[#FAFBFC] flex items-center justify-end pr-[0.5%] pointer-events-none"
+                    >
+                      <span className="font-bold text-[#8042FF] leading-none tabular-nums whitespace-nowrap text-[5.1cqw]">
+                        ( {numberText} )
+                      </span>
+                    </div>
+
+                    {/* Scannable QR Code Centered Inside the White Rounded Square */}
+                    <div className="absolute left-[49.56%] top-[50.45%] w-[43.5%] -translate-x-1/2 -translate-y-1/2 aspect-square flex items-center justify-center bg-white">
+                      <QRCodeSVG
+                        ref={(el) => {
+                          svgRefs.current[committee.id] = el;
+                        }}
+                        value={url}
+                        size={256}
+                        level="M"
+                        includeMargin={false}
+                        bgColor="#ffffff"
+                        fgColor="#0f172a"
+                        className="w-full h-full block"
+                      />
+                    </div>
                   </div>
 
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-[260px] print:text-slate-700">
-                    امسح الباركود بالجوال للوصول الفوري إلى تحضير الطلاب، الخروج الاضطراري، والنداء العاجل للكنترول
-                  </p>
+                  {/* Subtle Hall Caption (Location Only — No Teacher Name) & Interactive Controls */}
+                  <div className="space-y-2">
+                    {locationLine && (
+                      <p className="text-center text-[11px] font-medium text-slate-600 dark:text-slate-400 truncate">
+                        {committee.name} · {locationLine}
+                      </p>
+                    )}
 
-                  {/* Interactive Actions (Hidden in Print) */}
-                  <div className="mt-4 w-full flex items-center gap-2 print:hidden">
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(committee.id)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
-                    >
-                      {copiedId === committee.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>تم النسخ</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>نسخ الرابط</span>
-                        </>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(committee.id)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                      >
+                        {copiedId === committee.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>تم النسخ</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>نسخ الرابط</span>
+                          </>
+                        )}
+                      </button>
+                      {mode === 'all' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleExportPdf(committee)}
+                          title={`تصدير PDF للجنة ${numberText}`}
+                          className="inline-flex items-center justify-center gap-1 min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/70 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-50 rounded-lg cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>PDF</span>
+                        </button>
                       )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenTeacherScreen(committee.id);
-                      }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      فتح الشاشة
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenTeacherScreen(committee.id);
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        فتح الشاشة
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

@@ -33,7 +33,11 @@ import {
   RequestStatus,
   RequestType,
 } from './types/control';
-import { makeDayArchiveId, useControlRoom } from './hooks/useControlRoom';
+import {
+  makeDayArchiveId,
+  projectCommitteeForDay,
+  useControlRoom,
+} from './hooks/useControlRoom';
 import { FIREBASE_AUTH_PROVIDERS_URL } from './firebase';
 import {
   computeLiveScheduleState,
@@ -143,6 +147,7 @@ export default function App() {
     string,
     { receivedAt: string | null; returnedAt: string | null }
   > | null>(null);
+  const prevPapersDayIdRef = useRef<string | null>(null);
 
   const [boardDayId, setBoardDayId] = useState<string | null>(null);
   const [savingDayArchive, setSavingDayArchive] = useState(false);
@@ -174,6 +179,7 @@ export default function App() {
     updatePaperTracking,
     saveCommitteeDaySnapshot,
     saveAllCommitteesDaySnapshot,
+    clearAllOperationalData,
   } = useControlRoom(soundEnabled);
 
   // Live 1-second clock tick for circular countdowns & alert timers
@@ -335,31 +341,62 @@ export default function App() {
     return schedulesByStageId.get(stId) ?? liveSchedule;
   };
 
+  // Ordered list of exam days for navigation (previous / current / upcoming)
+  const examDays = useMemo(() => {
+    if (!state) return [];
+    const targetStageId = stageFilter !== 'all' ? stageFilter : state.session.activeStageId;
+    return getExamDaysList(state.session, targetStageId);
+  }, [state?.session, stageFilter]);
+
+  const liveDayId = liveSchedule?.day.id ?? examDays[0]?.id ?? 'day-sun';
+  const selectedDayId =
+    boardDayId && examDays.some((d) => d.id === boardDayId) ? boardDayId : liveDayId;
+
+  const liveDayIndex = examDays.findIndex((d) => d.id === liveDayId);
+  const selectedDayIndex = examDays.findIndex((d) => d.id === selectedDayId);
+
+  // Strictly day-isolated live committees: each exam day starts completely fresh (UNMARKED & empty papers)
+  const liveDayCommittees = useMemo(() => {
+    if (!state) return [];
+    return state.committees.map((c) => {
+      const stId = c.stageId || state.session.activeStageId;
+      const committeeLiveDayId = schedulesByStageId.get(stId)?.day.id ?? liveDayId;
+      return projectCommitteeForDay(c, committeeLiveDayId, state.dayArchives);
+    });
+  }, [state, schedulesByStageId, liveDayId]);
+
+  // Strictly day-isolated live requests (used on Teacher screen and live notifications)
+  const liveDayRequests = useMemo(() => {
+    if (!state) return [];
+    return state.requests.filter(
+      (req) => inferRequestExamDayId(req, state.session, liveDayId) === liveDayId
+    );
+  }, [state, liveDayId]);
+
   // Resolve each committee's active proctor directly from proctorSchedule + teachers table
   const resolvedProctorByCommitteeId = useMemo(() => {
     const map = new Map<string, ReturnType<typeof resolveCommitteeProctorDuty>>();
     if (!state || !liveSchedule) return map;
     const teachersList = state.teachers ?? [];
-    for (const c of state.committees) {
+    for (const c of liveDayCommittees) {
       const stId = c.stageId || state.session.activeStageId;
       const sch = schedulesByStageId.get(stId) ?? liveSchedule;
       map.set(
         c.id,
-        resolveCommitteeProctorDuty(state.session, c, sch, teachersList, state.committees)
+        resolveCommitteeProctorDuty(state.session, c, sch, teachersList, liveDayCommittees)
       );
     }
     return map;
-  }, [state, schedulesByStageId, liveSchedule]);
+  }, [state, liveDayCommittees, schedulesByStageId, liveSchedule]);
 
-  // Display-enriched committees with live resolved proctor names (used in dropdowns, logs, and QR cards)
+  // Display-enriched day-isolated committees with live resolved proctor names (used in Proctor screen, modals, logs, QR)
   const displayCommittees = useMemo(() => {
-    if (!state) return [];
-    return state.committees.map((c) => {
+    return liveDayCommittees.map((c) => {
       const duty = resolvedProctorByCommitteeId.get(c.id);
       if (!duty || duty.proctorName === c.proctorName) return c;
       return { ...c, proctorName: duty.proctorName };
     });
-  }, [state, resolvedProctorByCommitteeId]);
+  }, [liveDayCommittees, resolvedProctorByCommitteeId]);
 
   // Trigger audio cues automatically when any stage crosses into Midpoint or Time Finished
   const lastCuesRef = useRef<Set<string> | null>(null);
@@ -394,13 +431,14 @@ export default function App() {
     lastCuesRef.current = activeCues;
   }, [schedulesByStageId, soundEnabled]);
 
-  // Detect live exam paper pickup (استلام الأسئلة) & return (تسليم الأوراق للكنترول) from teachers
+  // Detect live exam paper pickup (استلام الأسئلة) & return (تسليم الأوراق للكنترول) for the active exam day
   useEffect(() => {
     if (!state) return;
 
-    if (prevPapersMapRef.current === null) {
+    if (prevPapersMapRef.current === null || prevPapersDayIdRef.current !== liveDayId) {
+      prevPapersDayIdRef.current = liveDayId;
       prevPapersMapRef.current = new Map(
-        state.committees.map((c) => [
+        liveDayCommittees.map((c) => [
           c.id,
           {
             receivedAt: c.papersReceivedAt ?? null,
@@ -414,7 +452,7 @@ export default function App() {
     const prevMap = prevPapersMapRef.current;
     const newlyTriggered: PaperHandoverNotice[] = [];
 
-    for (const c of state.committees) {
+    for (const c of liveDayCommittees) {
       const prev = prevMap.get(c.id);
       const currReceived = c.papersReceivedAt ?? null;
       const currReturned = c.papersReturnedAt ?? null;
@@ -444,7 +482,7 @@ export default function App() {
     }
 
     prevPapersMapRef.current = new Map(
-      state.committees.map((c) => [
+      liveDayCommittees.map((c) => [
         c.id,
         {
           receivedAt: c.papersReceivedAt ?? null,
@@ -486,21 +524,7 @@ export default function App() {
         });
       }, 6500);
     }
-  }, [state?.committees, resolvedProctorByCommitteeId, soundEnabled, lockedProctorMode]);
-
-  // Ordered list of exam days for navigation (previous / current / upcoming)
-  const examDays = useMemo(() => {
-    if (!state) return [];
-    const targetStageId = stageFilter !== 'all' ? stageFilter : state.session.activeStageId;
-    return getExamDaysList(state.session, targetStageId);
-  }, [state?.session, stageFilter]);
-
-  const liveDayId = liveSchedule?.day.id ?? examDays[0]?.id ?? 'day-sun';
-  const selectedDayId =
-    boardDayId && examDays.some((d) => d.id === boardDayId) ? boardDayId : liveDayId;
-
-  const liveDayIndex = examDays.findIndex((d) => d.id === liveDayId);
-  const selectedDayIndex = examDays.findIndex((d) => d.id === selectedDayId);
+  }, [state, liveDayCommittees, liveDayId, resolvedProctorByCommitteeId, soundEnabled, lockedProctorMode]);
 
   const dayViewMode: 'live' | 'past' | 'upcoming' = useMemo(() => {
     if (selectedDayId === liveDayId) return 'live';
@@ -621,13 +645,15 @@ export default function App() {
 
     if (dayViewMode === 'live') {
       let savedCount = 0;
-      for (const c of state.committees) {
-        const arch = archivesMap[makeDayArchiveId(liveDayId, c.id)];
+      for (const c of liveDayCommittees) {
+        const stId = c.stageId || state.session.activeStageId;
+        const committeeLiveDayId = schedulesByStageId.get(stId)?.day.id ?? liveDayId;
+        const arch = archivesMap[makeDayArchiveId(committeeLiveDayId, c.id)];
         if (arch) savedCount += 1;
         completedMap.set(c.id, arch?.completedAt ?? c.papersReturnedAt ?? null);
       }
       return {
-        boardCommittees: state.committees,
+        boardCommittees: liveDayCommittees,
         completedAtByCommitteeId: completedMap,
         savedCountForSelectedDay: savedCount,
       };
@@ -723,7 +749,7 @@ export default function App() {
       completedAtByCommitteeId: completedMap,
       savedCountForSelectedDay: savedCount,
     };
-  }, [state, dayViewMode, liveDayId, selectedDayId]);
+  }, [state, dayViewMode, liveDayId, selectedDayId, liveDayCommittees, schedulesByStageId]);
 
   // Keep selectedCommitteeId valid against currently visible board committees
   useEffect(() => {
@@ -889,14 +915,14 @@ export default function App() {
     if (activeTab === 'board') {
       return boardCommittees.find((c) => c.id === selectedCommitteeId) ?? null;
     }
-    return state.committees.find((c) => c.id === selectedCommitteeId) ?? null;
-  }, [state, activeTab, boardCommittees, selectedCommitteeId]);
+    return liveDayCommittees.find((c) => c.id === selectedCommitteeId) ?? null;
+  }, [state, activeTab, boardCommittees, liveDayCommittees, selectedCommitteeId]);
 
   const selectedCommitteeRequests = useMemo(() => {
     if (!state || !selectedCommitteeId) return [];
-    const source = activeTab === 'board' ? boardRequests : state.requests;
+    const source = activeTab === 'board' ? boardRequests : liveDayRequests;
     return source.filter((r) => r.committeeId === selectedCommitteeId);
-  }, [state, activeTab, boardRequests, selectedCommitteeId]);
+  }, [state, activeTab, boardRequests, liveDayRequests, selectedCommitteeId]);
 
   const handleNavigateExamDay = (delta: -1 | 1) => {
     if (examDays.length === 0 || selectedDayIndex === -1) return;
@@ -1016,7 +1042,7 @@ export default function App() {
         <div className={qrModalMode ? 'print:hidden' : ''}>
           <ProctorPortalView
             committees={displayCommittees}
-            requests={state.requests}
+            requests={liveDayRequests}
             selectedCommitteeId={proctorCommitteeId}
             lockedCommittee={true}
             schedule={proctorSchedule}
@@ -1816,7 +1842,9 @@ export default function App() {
                       onAcknowledge={(reqId) =>
                         updateRequestStatus(reqId, RequestStatus.IN_PROGRESS, 'الكنترول المركزي')
                       }
-                      onResolveAll={(cid) => resolveCommitteeRequests(cid, 'الكنترول المركزي')}
+                      onResolveAll={(cid) =>
+                        resolveCommitteeRequests(cid, 'الكنترول المركزي', selectedDayId)
+                      }
                     />
                   );
                 })}
@@ -1827,6 +1855,9 @@ export default function App() {
           <RequestsLogView
             requests={state.requests}
             committees={displayCommittees}
+            session={state.session}
+            examDays={examDays}
+            liveDayId={liveDayId}
             nowMs={nowMs}
             onAcknowledge={(reqId) =>
               updateRequestStatus(reqId, RequestStatus.IN_PROGRESS, 'الكنترول المركزي')
@@ -1864,6 +1895,7 @@ export default function App() {
             onCreateCommittee={createCommittee}
             onUpdateCommittee={updateCommittee}
             onDeleteCommittee={deleteCommittee}
+            onClearOperationalData={clearAllOperationalData}
             onShowQr={handleShowSingleQr}
             onShowAllQr={handleShowAllQr}
             onOpenProctorView={handleOpenProctorView}
@@ -1882,7 +1914,7 @@ export default function App() {
           return (
             <ProctorPortalView
               committees={displayCommittees}
-              requests={state.requests}
+              requests={liveDayRequests}
               selectedCommitteeId={proctorCommitteeId}
               lockedCommittee={false}
               schedule={proctorSchedule}

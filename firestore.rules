@@ -625,7 +625,8 @@ service cloud.firestore {
             )
           );
 
-        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(archiveId);
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(archiveId) &&
+          ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
       }
     }
   }

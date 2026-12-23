@@ -78,6 +78,12 @@ interface SettingsViewProps {
   onCreateCommittee: (input: CommitteeInput) => Promise<unknown>;
   onUpdateCommittee: (id: string, input: Partial<CommitteeInput>) => Promise<unknown>;
   onDeleteCommittee: (id: string) => Promise<unknown>;
+  onClearOperationalData?: () => Promise<{
+    deletedRequestsCount: number;
+    deletedArchivesCount: number;
+    deletedPaperTrackingCount: number;
+    resetCommitteesCount: number;
+  }>;
   onShowQr: (committee: Committee) => void;
   onShowAllQr: () => void;
   onOpenProctorView: (committeeId: string) => void;
@@ -151,6 +157,7 @@ export function SettingsView({
   onCreateCommittee,
   onUpdateCommittee,
   onDeleteCommittee,
+  onClearOperationalData,
   onShowQr,
   onShowAllQr,
   onOpenProctorView,
@@ -1600,6 +1607,7 @@ export function SettingsView({
             onCreate={onCreateCommittee}
             onUpdate={onUpdateCommittee}
             onDelete={onDeleteCommittee}
+            onClearOperationalData={onClearOperationalData}
             onShowQr={onShowQr}
             onShowAllQr={onShowAllQr}
             onOpenProctorView={onOpenProctorView}

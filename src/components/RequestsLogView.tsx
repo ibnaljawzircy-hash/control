@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock, Download, Search } from 'lucide-react';
+import { CalendarDays, Check, Clock, Download, Search } from 'lucide-react';
 import {
   Committee,
   CommitteeRequest,
+  ExamSession,
   REQUEST_STATUS_META,
   REQUEST_TYPE_META,
   RequestStatus,
   RequestType,
 } from '../types/control';
 import { resolveRequestPhone } from '../utils/phone';
+import { ExamDayOption, inferRequestExamDayId } from '../utils/schedule';
 import {
   exportRequestsCsv,
   formatDurationBetween,
@@ -21,6 +23,9 @@ import { RequestIcon } from './RequestIcon';
 interface RequestsLogViewProps {
   requests: CommitteeRequest[];
   committees: Committee[];
+  session: ExamSession;
+  examDays: ExamDayOption[];
+  liveDayId: string;
   nowMs: number;
   onAcknowledge: (requestId: string) => void;
   onResolve: (requestId: string) => void;
@@ -30,6 +35,9 @@ interface RequestsLogViewProps {
 export function RequestsLogView({
   requests,
   committees,
+  session,
+  examDays,
+  liveDayId,
   nowMs,
   onAcknowledge,
   onResolve,
@@ -38,6 +46,17 @@ export function RequestsLogView({
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | RequestType>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'resolved'>('all');
+  const [dayFilter, setDayFilter] = useState<string>('today');
+
+  const effectiveDayId = dayFilter === 'today' ? liveDayId : dayFilter;
+
+  const dayNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of examDays) {
+      map.set(d.id, d.dayName);
+    }
+    return map;
+  }, [examDays]);
 
   const typeStripRef = useRef<HTMLDivElement | null>(null);
   const typeBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -70,6 +89,10 @@ export function RequestsLogView({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return requests.filter((req) => {
+      if (effectiveDayId !== 'all') {
+        const reqDayId = inferRequestExamDayId(req, session, liveDayId);
+        if (reqDayId !== effectiveDayId) return false;
+      }
       if (typeFilter !== 'all' && req.type !== typeFilter) return false;
       if (statusFilter === 'active' && req.status === RequestStatus.RESOLVED) return false;
       if (statusFilter === 'resolved' && req.status !== RequestStatus.RESOLVED) return false;
@@ -92,7 +115,7 @@ export function RequestsLogView({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [requests, committeeMap, search, typeFilter, statusFilter]);
+  }, [requests, committeeMap, search, typeFilter, statusFilter, effectiveDayId, session, liveDayId]);
 
   // Retained CSV export logic without rendering the button in UI
   const _handleExportCsv = () => exportRequestsCsv(filtered, committees);
@@ -117,6 +140,29 @@ export function RequestsLogView({
               className="w-full min-h-[40px] pr-9 pl-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-200"
             />
           </div>
+
+          {examDays.length > 0 && (
+            <div className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 self-start shrink-0">
+              <CalendarDays className="w-3.5 h-3.5 text-red-700 dark:text-red-400 shrink-0" aria-hidden="true" />
+              <select
+                aria-label="تصفية الطلبات حسب يوم الاختبار"
+                value={dayFilter}
+                onChange={(e) => setDayFilter(e.target.value)}
+                className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 py-1.5 pl-1 focus:outline-none cursor-pointer"
+              >
+                <option value="today">
+                  اليوم ({dayNameById.get(liveDayId) ?? 'الحالي'})
+                </option>
+                <option value="all">جميع الأيام</option>
+                {examDays.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.dayName}
+                    {d.id === liveDayId ? ' (اليوم)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 self-start shrink-0">
             {(
@@ -253,6 +299,11 @@ export function RequestsLogView({
                       <div className="text-slate-500 dark:text-slate-400">
                         {formatTimeShort(req.createdAt)}
                       </div>
+                      {effectiveDayId === 'all' && (
+                        <div className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
+                          {dayNameById.get(inferRequestExamDayId(req, session, liveDayId)) ?? ''}
+                        </div>
+                      )}
                       <div
                         className={`font-semibold mt-0.5 ${
                           req.status === RequestStatus.PENDING
@@ -359,7 +410,12 @@ export function RequestsLogView({
                       }`}
                     >
                       <td className="py-3 px-4 font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                        {formatTimeShort(req.createdAt)}
+                        <div>{formatTimeShort(req.createdAt)}</div>
+                        {effectiveDayId === 'all' && (
+                          <div className="font-sans text-[11px] text-slate-400 dark:text-slate-500">
+                            {dayNameById.get(inferRequestExamDayId(req, session, liveDayId)) ?? ''}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="font-bold text-slate-900 dark:text-slate-100">

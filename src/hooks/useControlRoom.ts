@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -39,6 +40,7 @@ import {
 } from '../utils/distribution';
 import {
   computeLiveScheduleState,
+  inferRequestExamDayId,
   resolveCommitteeProctorDuty,
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
@@ -261,6 +263,67 @@ function mapRequestSnapshot(docId: string, raw: Record<string, unknown>): Commit
 
 export function makeDayArchiveId(dayId: string, committeeId: string): string {
   return sanitizeDocId(`${dayId}__${committeeId}`, 'arch', 120);
+}
+
+/**
+ * Projects a committee's daily operational state (student attendance statuses,
+ * attendanceSubmittedAt, papersReceivedAt, papersReturnedAt) strictly for `dayId`.
+ * Each exam day is completely isolated: if no day archive exists yet for `dayId`,
+ * all students start UNMARKED and paper/submission timestamps start empty.
+ */
+export function projectCommitteeForDay(
+  committee: Committee,
+  dayId: string,
+  dayArchives?: CommitteeDayArchiveMap
+): Committee {
+  const archive = dayArchives?.[makeDayArchiveId(dayId, committee.id)];
+  if (!archive) {
+    return {
+      ...committee,
+      students: (committee.students ?? []).map((s) => ({
+        ...s,
+        status: AttendanceStatus.UNMARKED,
+        updatedAt: undefined,
+      })),
+      attendanceSubmittedAt: undefined,
+      papersReceivedAt: null,
+      papersReturnedAt: null,
+    };
+  }
+
+  const archivedById = new Map<string, StudentRecord>();
+  const archivedBySeatName = new Map<string, StudentRecord>();
+  for (const stu of archive.students ?? []) {
+    if (stu.id) archivedById.set(stu.id, stu);
+    archivedBySeatName.set(`${stu.seatNumber}::${stu.name}`, stu);
+  }
+
+  const projectedStudents = (committee.students ?? []).map((s) => {
+    const matched =
+      archivedById.get(s.id) ?? archivedBySeatName.get(`${s.seatNumber}::${s.name}`);
+    if (!matched) {
+      return {
+        ...s,
+        status: AttendanceStatus.UNMARKED,
+        updatedAt: undefined,
+      };
+    }
+    return {
+      ...s,
+      status: matched.status || AttendanceStatus.UNMARKED,
+      updatedAt: matched.updatedAt,
+    };
+  });
+
+  return {
+    ...committee,
+    students: projectedStudents,
+    studentCount:
+      projectedStudents.length > 0 ? projectedStudents.length : committee.studentCount,
+    attendanceSubmittedAt: archive.attendanceSubmittedAt ?? undefined,
+    papersReceivedAt: archive.papersReceivedAt ?? null,
+    papersReturnedAt: archive.papersReturnedAt ?? null,
+  };
 }
 
 function mapDayArchiveSnapshot(
@@ -1070,7 +1133,12 @@ export function useControlRoom(soundEnabled: boolean) {
     ];
 
     if (curr && activeDayId) {
-      ops.push(buildDayArchiveWriteOp(uid, curr, committee, { dayId: activeDayId }));
+      const dayScopedCommittee = projectCommitteeForDay(
+        committee,
+        activeDayId,
+        curr.dayArchives
+      );
+      ops.push(buildDayArchiveWriteOp(uid, curr, dayScopedCommittee, { dayId: activeDayId }));
     }
 
     await commitBatchedOps(ops, path);
@@ -1120,13 +1188,24 @@ export function useControlRoom(soundEnabled: boolean) {
   );
 
   const resolveCommitteeRequests = useCallback(
-    async (committeeId: string, handledBy = 'الكنترول المركزي') => {
+    async (committeeId: string, handledBy = 'الكنترول المركزي', examDayId?: string) => {
       requireUid();
       const curr = stateRef.current;
       if (!curr) return { resolvedCount: 0, requests: [] as CommitteeRequest[] };
 
+      const committee = curr.committees.find((c) => c.id === committeeId);
+      const liveDayId = sanitizeDocId(
+        computeLiveScheduleState(curr.session, Date.now(), committee?.stageId).day.id,
+        'day',
+        64
+      );
+      const targetDayId = examDayId || liveDayId;
+
       const openReqs = curr.requests.filter(
-        (r) => r.committeeId === committeeId && r.status !== RequestStatus.RESOLVED
+        (r) =>
+          r.committeeId === committeeId &&
+          r.status !== RequestStatus.RESOLVED &&
+          inferRequestExamDayId(r, curr.session, liveDayId) === targetDayId
       );
       if (openReqs.length === 0) return { resolvedCount: 0, requests: [] as CommitteeRequest[] };
 
@@ -1284,26 +1363,52 @@ export function useControlRoom(soundEnabled: boolean) {
       const existing = curr?.committees.find((c) => c.id === committeeId);
       if (!curr || !existing) throw new Error('اللجنة غير موجودة');
 
+      const activeDayId = sanitizeDocId(
+        computeLiveScheduleState(curr.session, Date.now(), existing.stageId).day.id,
+        'day',
+        64
+      );
+      // Strictly isolate from prior days' statuses/timestamps
+      const dayScoped = projectCommitteeForDay(existing, activeDayId, curr.dayArchives);
+
       const nowIso = new Date().toISOString();
       const updateMap = new Map(
         (payload.updates ?? []).map((u) => [u.studentId, u.status as AttendanceStatus])
       );
 
       const nextStudents = sanitizeStudentsList(
-        existing.students.map((s) => {
+        dayScoped.students.map((s) => {
           if (payload.markAllStatus) {
-            return { ...s, status: payload.markAllStatus as AttendanceStatus, updatedAt: nowIso };
+            return {
+              ...s,
+              status: payload.markAllStatus as AttendanceStatus,
+              updatedAt:
+                payload.markAllStatus === AttendanceStatus.UNMARKED ? undefined : nowIso,
+            };
           }
           const nextStatus = updateMap.get(s.id);
-          return nextStatus ? { ...s, status: nextStatus, updatedAt: nowIso } : s;
+          return nextStatus
+            ? {
+                ...s,
+                status: nextStatus,
+                updatedAt: nextStatus === AttendanceStatus.UNMARKED ? undefined : nowIso,
+              }
+            : s;
         })
       );
 
+      const nextSubmittedAt =
+        payload.markAllStatus === AttendanceStatus.UNMARKED
+          ? undefined
+          : payload.submit
+            ? nowIso
+            : dayScoped.attendanceSubmittedAt;
+
       const updatedCommittee: Committee = {
-        ...existing,
+        ...dayScoped,
         students: nextStudents,
         studentCount: nextStudents.length,
-        attendanceSubmittedAt: payload.submit ? nowIso : existing.attendanceSubmittedAt,
+        attendanceSubmittedAt: nextSubmittedAt,
       };
 
       const ops: Array<(b: WriteBatch) => void> = [];
@@ -1311,32 +1416,33 @@ export function useControlRoom(soundEnabled: boolean) {
       const comPatch: Record<string, unknown> = {
         students: nextStudents,
         studentCount: nextStudents.length,
+        attendanceSubmittedAt: clampNullableString(nextSubmittedAt, 64),
+        papersReceivedAt: clampNullableString(dayScoped.papersReceivedAt, 64),
+        papersReturnedAt: clampNullableString(dayScoped.papersReturnedAt, 64),
         updatedAt: serverTimestamp(),
       };
-      if (payload.submit) {
-        comPatch.attendanceSubmittedAt = nowIso;
-      }
       ops.push((b) => b.update(comRef, comPatch));
 
       const createdAbsenceRequests: CommitteeRequest[] = [];
       const resolvedAbsenceRequests: CommitteeRequest[] = [];
 
-      // Resolve open absence requests for students newly marked PRESENT
+      // Resolve open absence requests ONLY for the current exam day when student is no longer ABSENT
       for (const req of curr.requests) {
         if (
           req.committeeId !== committeeId ||
           req.type !== RequestType.ABSENCE ||
-          req.status === RequestStatus.RESOLVED
+          req.status === RequestStatus.RESOLVED ||
+          inferRequestExamDayId(req, curr.session, activeDayId) !== activeDayId
         ) {
           continue;
         }
-        const nowPresent = nextStudents.some(
+        const noLongerAbsent = nextStudents.some(
           (s) =>
-            s.status === AttendanceStatus.PRESENT &&
+            s.status !== AttendanceStatus.ABSENT &&
             ((req.seatNumber && req.seatNumber === s.seatNumber) ||
               (req.studentName && req.studentName === s.name))
         );
-        if (nowPresent) {
+        if (noLongerAbsent) {
           const reqRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id);
           ops.push((b) =>
             b.update(reqRef, {
@@ -1357,14 +1463,9 @@ export function useControlRoom(soundEnabled: boolean) {
         }
       }
 
-      const activeDayId = sanitizeDocId(
-        computeLiveScheduleState(curr.session, Date.now(), existing.stageId).day.id,
-        'day',
-        64
-      );
       ops.push(buildDayArchiveWriteOp(uid, curr, updatedCommittee, { dayId: activeDayId }));
 
-      // Create new absence alerts when requested
+      // Create new absence alerts for the current exam day only
       if (payload.notifyAbsence) {
         for (const s of nextStudents) {
           if (s.status !== AttendanceStatus.ABSENT) continue;
@@ -1373,6 +1474,7 @@ export function useControlRoom(soundEnabled: boolean) {
               r.committeeId === committeeId &&
               r.type === RequestType.ABSENCE &&
               r.status !== RequestStatus.RESOLVED &&
+              inferRequestExamDayId(r, curr.session, activeDayId) === activeDayId &&
               ((r.seatNumber && r.seatNumber === s.seatNumber) ||
                 (r.studentName && r.studentName === s.name))
           );
@@ -1480,31 +1582,35 @@ export function useControlRoom(soundEnabled: boolean) {
       const existing = curr?.committees.find((c) => c.id === committeeId);
       if (!curr || !existing) throw new Error('اللجنة غير موجودة');
 
-      const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-      if (payload.papersReceivedAt !== undefined) {
-        patch.papersReceivedAt = clampNullableString(payload.papersReceivedAt, 64);
-      }
-      if (payload.papersReturnedAt !== undefined) {
-        patch.papersReturnedAt = clampNullableString(payload.papersReturnedAt, 64);
-      }
-
-      const updatedCommittee: Committee = {
-        ...existing,
-        papersReceivedAt:
-          payload.papersReceivedAt !== undefined
-            ? (patch.papersReceivedAt as string | null)
-            : existing.papersReceivedAt,
-        papersReturnedAt:
-          payload.papersReturnedAt !== undefined
-            ? (patch.papersReturnedAt as string | null)
-            : existing.papersReturnedAt,
-      };
-
       const activeDayId = sanitizeDocId(
         computeLiveScheduleState(curr.session, Date.now(), existing.stageId).day.id,
         'day',
         64
       );
+      // Strictly isolate from prior days' paper timestamps & attendance
+      const dayScoped = projectCommitteeForDay(existing, activeDayId, curr.dayArchives);
+
+      const nextReceived =
+        payload.papersReceivedAt !== undefined
+          ? clampNullableString(payload.papersReceivedAt, 64)
+          : dayScoped.papersReceivedAt ?? null;
+      const nextReturned =
+        payload.papersReturnedAt !== undefined
+          ? clampNullableString(payload.papersReturnedAt, 64)
+          : dayScoped.papersReturnedAt ?? null;
+
+      const updatedCommittee: Committee = {
+        ...dayScoped,
+        papersReceivedAt: nextReceived,
+        papersReturnedAt: nextReturned,
+      };
+
+      const patch: Record<string, unknown> = {
+        papersReceivedAt: nextReceived,
+        papersReturnedAt: nextReturned,
+        updatedAt: serverTimestamp(),
+      };
+
       const ops: Array<(b: WriteBatch) => void> = [
         (b) => b.update(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId), patch),
         buildDayArchiveWriteOp(uid, curr, updatedCommittee, {
@@ -1529,8 +1635,16 @@ export function useControlRoom(soundEnabled: boolean) {
       const committee = curr?.committees.find((c) => c.id === committeeId);
       if (!curr || !committee) throw new Error('اللجنة غير موجودة');
 
-      const op = buildDayArchiveWriteOp(uid, curr, committee, {
-        dayId: options?.dayId,
+      const resolvedDayId = sanitizeDocId(
+        options?.dayId ||
+          computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
+        'day',
+        64
+      );
+      const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
+
+      const op = buildDayArchiveWriteOp(uid, curr, dayScoped, {
+        dayId: resolvedDayId,
         markCompleted: options?.markCompleted ?? true,
       });
       await commitBatchedOps([op], `workspaces/${SHARED_WORKSPACE_ID}/dayArchives`);
@@ -1544,17 +1658,108 @@ export function useControlRoom(soundEnabled: boolean) {
       const curr = stateRef.current;
       if (!curr || curr.committees.length === 0) return 0;
 
-      const ops = curr.committees.map((committee) =>
-        buildDayArchiveWriteOp(uid, curr, committee, {
-          dayId: options?.dayId,
-          markCompleted: options?.markCompleted ?? Boolean(committee.papersReturnedAt),
-        })
-      );
+      const ops = curr.committees.map((committee) => {
+        const resolvedDayId = sanitizeDocId(
+          options?.dayId ||
+            computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
+          'day',
+          64
+        );
+        const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
+        return buildDayArchiveWriteOp(uid, curr, dayScoped, {
+          dayId: resolvedDayId,
+          markCompleted: options?.markCompleted ?? Boolean(dayScoped.papersReturnedAt),
+        });
+      });
       await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/dayArchives`);
       return curr.committees.length;
     },
     []
   );
+
+  const clearAllOperationalData = useCallback(async (): Promise<{
+    deletedRequestsCount: number;
+    deletedArchivesCount: number;
+    deletedPaperTrackingCount: number;
+    resetCommitteesCount: number;
+  }> => {
+    requireUid();
+    const curr = stateRef.current;
+    if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+
+    const deleteAllInSubcollection = async (
+      subcollectionName: 'requests' | 'dayArchives' | 'paperTracking'
+    ): Promise<number> => {
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/${subcollectionName}`;
+      let totalDeleted = 0;
+      for (let round = 0; round < 20; round++) {
+        let snap;
+        try {
+          snap = await getDocs(
+            query(
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, subcollectionName),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
+              limit(300)
+            )
+          );
+        } catch (err) {
+          handleFirestoreError(err, OperationType.LIST, path);
+          break;
+        }
+        if (!snap || snap.empty) break;
+        const delOps: Array<(b: WriteBatch) => void> = snap.docs.map(
+          (d) => (b) => b.delete(d.ref)
+        );
+        await commitBatchedOps(delOps, path);
+        totalDeleted += snap.size;
+        if (snap.size < 300) break;
+      }
+      return totalDeleted;
+    };
+
+    const [deletedRequestsCount, deletedArchivesCount, deletedPaperTrackingCount] =
+      await Promise.all([
+        deleteAllInSubcollection('requests'),
+        deleteAllInSubcollection('dayArchives'),
+        deleteAllInSubcollection('paperTracking'),
+      ]);
+
+    const resetOps: Array<(b: WriteBatch) => void> = [];
+    for (const c of curr.committees) {
+      const resetStudents = sanitizeStudentsList(
+        (c.students ?? []).map((s) => ({
+          ...s,
+          status: AttendanceStatus.UNMARKED,
+          updatedAt: undefined,
+        }))
+      );
+      const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id);
+      resetOps.push((b) =>
+        b.update(ref, {
+          students: resetStudents,
+          studentCount:
+            resetStudents.length > 0 ? resetStudents.length : Math.max(0, c.studentCount || 0),
+          attendanceSubmittedAt: null,
+          papersReceivedAt: null,
+          papersReturnedAt: null,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+
+    if (resetOps.length > 0) {
+      await commitBatchedOps(resetOps, `workspaces/${SHARED_WORKSPACE_ID}/committees`);
+    }
+
+    knownRequestIdsRef.current = new Set();
+
+    return {
+      deletedRequestsCount,
+      deletedArchivesCount,
+      deletedPaperTrackingCount,
+      resetCommitteesCount: curr.committees.length,
+    };
+  }, []);
 
   const updateSession = useCallback(async (patch: Partial<ExamSession>): Promise<ExamSession> => {
     requireUid();
@@ -1993,5 +2198,6 @@ export function useControlRoom(soundEnabled: boolean) {
     updatePaperTracking,
     saveCommitteeDaySnapshot,
     saveAllCommitteesDaySnapshot,
+    clearAllOperationalData,
   };
 }
