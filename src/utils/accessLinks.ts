@@ -1,0 +1,95 @@
+import { formatSupabaseError, isSupabaseConfigured, supabase } from '../supabase';
+
+/** الرابط العام المطبوع في الباركود، حتى لو طُبع من معاينة AI Studio */
+const PUBLIC_APP_URL =
+  (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim() ||
+  'https://control-nine-neon.vercel.app';
+
+export type AccessInfo =
+  | { kind: 'control' }
+  | { kind: 'teacher'; committeeId: string; secondsLeft: number }
+  | { kind: 'none' | 'expired' | 'invalid' };
+
+export function getPublicOrigin(): string {
+  if (typeof window === 'undefined') return PUBLIC_APP_URL;
+  const { hostname, origin } = window.location;
+  const isPreview = /(^localhost$|^127\.|\.run\.app$|googleusercontent\.com$|google\.com$)/i.test(
+    hostname
+  );
+  return isPreview ? PUBLIC_APP_URL.replace(/\/+$/, '') : origin;
+}
+
+export function buildTeacherUrl(committeeId: string, token?: string): string {
+  const base = `${getPublicOrigin()}/?teacher=${encodeURIComponent(committeeId)}`;
+  return token ? `${base}&k=${encodeURIComponent(token)}` : base;
+}
+
+export function buildControlUrl(token: string): string {
+  return `${getPublicOrigin()}/?control=${encodeURIComponent(token)}`;
+}
+
+/** يقرأ الرمز من الرابط ثم يحذفه من شريط العنوان، فلا يجدد تحديث الصفحة الصلاحية */
+export function takeUrlTokens(): { committeeToken: string | null; controlToken: string | null } {
+  const params = new URLSearchParams(window.location.search);
+  const committeeToken = params.get('k');
+  const controlToken = params.get('control');
+  if (committeeToken || controlToken) {
+    params.delete('k');
+    params.delete('control');
+    const qs = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }
+  return { committeeToken, controlToken };
+}
+
+let pendingTokens: ReturnType<typeof takeUrlTokens> | null = null;
+
+export async function resolveAccess(): Promise<AccessInfo> {
+  if (!supabase) return { kind: 'control' };
+  pendingTokens = pendingTokens ?? takeUrlTokens();
+  const { committeeToken, controlToken } = pendingTokens;
+  const res = controlToken
+    ? await supabase.rpc('claim_control', { p_token: controlToken })
+    : committeeToken
+      ? await supabase.rpc('claim_committee', { p_token: committeeToken })
+      : await supabase.rpc('my_access');
+  if (res.error) throw formatSupabaseError(res.error, 'access');
+  pendingTokens = { committeeToken: null, controlToken: null };
+  return res.data as AccessInfo;
+}
+
+export async function fetchCommitteeTokens(): Promise<Record<string, string>> {
+  if (!isSupabaseConfigured || !supabase) return {};
+  const { data, error } = await supabase.from('committee_tokens').select('committee_id, token');
+  if (error) throw formatSupabaseError(error, 'committee_tokens');
+  return Object.fromEntries((data ?? []).map((r) => [String(r.committee_id), String(r.token)]));
+}
+
+export async function rotateCommitteeToken(committeeId: string): Promise<string> {
+  if (!supabase) throw new Error('غير متصل بقاعدة البيانات');
+  const { data, error } = await supabase.rpc('rotate_committee_token', {
+    p_committee_id: committeeId,
+  });
+  if (error) throw formatSupabaseError(error, 'rotate_committee_token');
+  return String(data);
+}
+
+export async function fetchControlToken(): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase.from('control_tokens').select('token').maybeSingle();
+  if (error) throw formatSupabaseError(error, 'control_tokens');
+  return data ? String(data.token) : null;
+}
+
+export async function rotateControlToken(): Promise<string> {
+  if (!supabase) throw new Error('غير متصل بقاعدة البيانات');
+  const { data, error } = await supabase.rpc('rotate_control_token');
+  if (error) throw formatSupabaseError(error, 'rotate_control_token');
+  return String(data);
+}
+
+/** رابط شاشة المعلم مع رمز الدخول الحالي للجنة */
+export async function getTeacherAccessUrl(committeeId: string): Promise<string> {
+  const tokens = await fetchCommitteeTokens();
+  return buildTeacherUrl(committeeId, tokens[committeeId]);
+}

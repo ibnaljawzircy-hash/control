@@ -45,7 +45,7 @@ import {
 } from '../utils/schedule';
 import { RCJY_LOGO_URL } from '../utils/rcjyBrand';
 import { AutoDistributeCommitteesCard } from './AutoDistributeCommitteesCard';
-import { getTeacherScreenUrl } from './QrCodeModal';
+import { getTeacherAccessUrl } from '../utils/accessLinks';
 import { parseLatinInt } from '../utils/digits';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatActionError } from '../utils/errorFormat';
@@ -588,8 +588,8 @@ export function CommitteesManagerView({
   };
 
   const handleCopyProctorUrl = async (committeeId: string) => {
-    const url = getTeacherScreenUrl(committeeId);
-    const ok = await copyTextToClipboard(url);
+    const url = await getTeacherAccessUrl(committeeId).catch(() => null);
+    const ok = url ? await copyTextToClipboard(url) : false;
     if (ok) {
       setErrorMsg(null);
       setCopiedId(committeeId);

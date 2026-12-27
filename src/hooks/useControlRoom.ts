@@ -29,6 +29,7 @@ import {
 } from '../utils/schedule';
 import { playAlertTone } from '../utils/sound';
 import { subscribeCloudBrandFonts } from '../utils/brandFont';
+import { AccessInfo, resolveAccess } from '../utils/accessLinks';
 import {
   createDefaultLocalState,
   loadLocalState,
@@ -525,6 +526,8 @@ export function useControlRoom(soundEnabled: boolean) {
   const [error, setError] = useState<string | null>(null);
   const [anonymousAuthDisabled, setAnonymousAuthDisabled] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [access, setAccess] = useState<AccessInfo | null>(null);
+  const isTeacherRef = useRef(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const uidRef = useRef<string | null>(null);
@@ -540,7 +543,7 @@ export function useControlRoom(soundEnabled: boolean) {
     const next = updater(curr);
     stateRef.current = next;
     setState(next);
-    saveLocalState(next, false);
+    if (!isTeacherRef.current) saveLocalState(next, false);
     return next;
   }, []);
 
@@ -559,6 +562,7 @@ export function useControlRoom(soundEnabled: boolean) {
       const seed = await loadBestSeedState();
       if (cancelled) return;
       uidRef.current = 'local-operator';
+      setAccess({ kind: 'control' });
       knownRequestIdsRef.current = new Set((seed.requests ?? []).map((r) => r.id));
       stateRef.current = seed;
       setState(seed);
@@ -596,151 +600,54 @@ export function useControlRoom(soundEnabled: boolean) {
         if (cancelled) return;
         uidRef.current = uid;
 
-        // 2. Ensure shared workspace exists and this device is enrolled as an operator
-        const { data: existingWs, error: wsCheckErr } = await client
-          .from('workspaces')
-          .select('workspace_id, session, paper_classes')
-          .eq('workspace_id', SHARED_WORKSPACE_ID)
-          .maybeSingle();
-
-        if (wsCheckErr) {
-          throw formatSupabaseError(wsCheckErr, 'workspaces');
-        }
-
-        let createdFreshWorkspace = false;
-        let seedForInitialInsert: ControlRoomState | null = null;
-
-        if (!existingWs) {
-          seedForInitialInsert = await loadBestSeedState();
-          const { error: wsInsertErr } = await client.from('workspaces').insert({
-            workspace_id: SHARED_WORKSPACE_ID,
-            owner_id: uid,
-            session: stripUndefinedDeep(seedForInitialInsert.session),
-            paper_classes: stripUndefinedDeep(seedForInitialInsert.paperClasses ?? {}),
-          });
-          if (!wsInsertErr) {
-            createdFreshWorkspace = true;
-          } else if (wsInsertErr.code !== '23505') {
-            throw formatSupabaseError(wsInsertErr, 'workspaces/insert');
-          }
-        }
-
-        // Enroll this device session in workspace_members (idempotent)
-        const { error: memberErr } = await client.from('workspace_members').upsert(
-          {
-            workspace_id: SHARED_WORKSPACE_ID,
-            user_id: uid,
-            role: 'operator',
-          },
-          { onConflict: 'workspace_id,user_id', ignoreDuplicates: true }
-        );
-        if (memberErr && memberErr.code !== '23505') {
-          throw formatSupabaseError(memberErr, 'workspace_members');
-        }
-
-        // Seed committees, teachers, requests, paper_tracking once on fresh workspace creation
-        if (createdFreshWorkspace && seedForInitialInsert) {
-          const committeeRows = seedForInitialInsert.committees
-            .slice(0, 100)
-            .map((c) => toCommitteeRow(uid!, c));
-          if (committeeRows.length > 0) {
-            const { error: comSeedErr } = await client
-              .from('committees')
-              .upsert(committeeRows, { onConflict: 'id' });
-            if (comSeedErr) throw formatSupabaseError(comSeedErr, 'committees/seed');
-          }
-
-          const teacherRows = (seedForInitialInsert.teachers ?? []).slice(0, 200).map((t) => ({
-            id: sanitizeDocId(t.id, 'tch', 120),
-            workspace_id: SHARED_WORKSPACE_ID,
-            owner_id: uid!,
-            name: clampString(t.name || 'معلم', 120) || 'معلم',
-            specialty: clampNullableString(t.specialty, 100),
-            phone: clampNullableString(t.phone, 32),
-            teaching_classes: clampNullableString(t.teachingClasses, 300),
-            assigned_committee_id: clampNullableString(t.assignedCommitteeId, 128),
-          }));
-          if (teacherRows.length > 0) {
-            const { error: tchSeedErr } = await client
-              .from('teachers')
-              .upsert(teacherRows, { onConflict: 'id' });
-            if (tchSeedErr) throw formatSupabaseError(tchSeedErr, 'teachers/seed');
-          }
-
-          const validCommitteeIds = new Set(committeeRows.map((c) => c.id));
-          const requestRows = (seedForInitialInsert.requests ?? [])
-            .slice(0, 150)
-            .filter((r) => validCommitteeIds.has(sanitizeDocId(r.committeeId, 'com', 120)))
-            .map((r) => ({
-              id: sanitizeDocId(r.id, 'req', 120),
-              workspace_id: SHARED_WORKSPACE_ID,
-              owner_id: uid!,
-              committee_id: sanitizeDocId(r.committeeId, 'com', 120),
-              type: r.type,
-              status: r.status,
-              student_name: clampNullableString(r.studentName, 120),
-              seat_number: clampNullableString(r.seatNumber, 32),
-              guardian_phone: clampNullableString(r.guardianPhone, 32),
-              items:
-                Array.isArray(r.items) && r.items.length > 0
-                  ? r.items.slice(0, 20).map((it) => clampString(it, 100))
-                  : null,
-              notes: clampNullableString(r.notes, 500),
-              exam_day_id: clampNullableString(r.examDayId, 64),
-              created_at_iso: clampString(r.createdAt || new Date().toISOString(), 64),
-              acknowledged_at: clampNullableString(r.acknowledgedAt, 64),
-              resolved_at: clampNullableString(r.resolvedAt, 64),
-              handled_by: clampNullableString(r.handledBy, 120),
-            }));
-          if (requestRows.length > 0) {
-            const { error: reqSeedErr } = await client
-              .from('requests')
-              .upsert(requestRows, { onConflict: 'id' });
-            if (reqSeedErr) throw formatSupabaseError(reqSeedErr, 'requests/seed');
-          }
-
-          const trackingRows = Object.values(seedForInitialInsert.paperTracking ?? {})
-            .slice(0, 250)
-            .map((rec) => ({
-              id: toTrackingDocId(rec.key),
-              workspace_id: SHARED_WORKSPACE_ID,
-              owner_id: uid!,
-              key: clampString(rec.key, 200),
-              day_id: clampString(rec.dayId, 64),
-              period_number: rec.periodNumber === 2 ? 2 : 1,
-              stage_id: clampString(rec.stageId, 64),
-              class_id: clampString(rec.classId, 64),
-              teacher_name: clampNullableString(rec.teacherName, 120),
-              questions_copied_at: clampNullableString(rec.questionsCopiedAt, 64),
-              received_from_proctors_at: clampNullableString(rec.receivedFromProctorsAt, 64),
-              essay_graded_at: clampNullableString(rec.essayGradedAt, 64),
-              auto_graded_at: clampNullableString(rec.autoGradedAt, 64),
-              recorded_at: clampNullableString(rec.recordedAt, 64),
-              audited_at: clampNullableString(rec.auditedAt, 64),
-              printed_at: clampNullableString(rec.printedAt, 64),
-              matched_at: clampNullableString(rec.matchedAt, 64),
-              answer_sheets_received_at: clampNullableString(rec.answerSheetsReceivedAt, 64),
-              archived_at: clampNullableString(rec.archivedAt, 64),
-              notes: clampNullableString(rec.notes, 500),
-              updated_at_iso: clampNullableString(rec.updatedAt, 64),
-            }));
-          if (trackingRows.length > 0) {
-            const { error: ptSeedErr } = await client
-              .from('paper_tracking')
-              .upsert(trackingRows, { onConflict: 'id' });
-            if (ptSeedErr) throw formatSupabaseError(ptSeedErr, 'paper_tracking/seed');
-          }
-        }
-
+        // 2. Resolve what this device may open: control room, one committee (1 hour), or nothing
+        const accessInfo = await resolveAccess();
         if (cancelled) return;
+        const isTeacher = accessInfo.kind === 'teacher';
+        isTeacherRef.current = accessInfo.kind !== 'control';
+        setAccess(accessInfo);
+        if (accessInfo.kind !== 'control' && !isTeacher) {
+          stateRef.current = null;
+          setState(null);
+          setLoading(false);
+          return;
+        }
+        if (accessInfo.kind === 'teacher') {
+          const endSession = () => {
+            if (cancelled) return;
+            stateRef.current = null;
+            setState(null);
+            setAccess({ kind: 'expired' });
+          };
+          const expiryTimer = window.setTimeout(endSession, accessInfo.secondsLeft * 1000);
+          // Picks up schedule changes, and logs out if control renewed this committee's barcode
+          const pollTimer = window.setInterval(() => {
+            void client.rpc('teacher_session').then(({ data, error: pollErr }) => {
+              if (cancelled || pollErr) return;
+              if (!data) endSession();
+              else commitState((prev) => ({ ...prev, session: data as ExamSession }));
+            });
+          }, 60_000);
+          cleanups.push(() => {
+            window.clearTimeout(expiryTimer);
+            window.clearInterval(pollTimer);
+          });
+        }
 
         // 3. Initial snapshot load across all workspace tables in parallel
         const [wsRes, comRes, reqRes, tchRes, ptRes, archRes] = await Promise.all([
-          client
-            .from('workspaces')
-            .select('workspace_id, session, paper_classes')
-            .eq('workspace_id', SHARED_WORKSPACE_ID)
-            .single(),
+          isTeacher
+            ? client
+                .rpc('teacher_session')
+                .then(({ data, error: sessionErr }) => ({
+                  data: { session: data, paper_classes: {} },
+                  error: sessionErr,
+                }))
+            : client
+                .from('workspaces')
+                .select('workspace_id, session, paper_classes')
+                .eq('workspace_id', SHARED_WORKSPACE_ID)
+                .single(),
           client
             .from('committees')
             .select('*')
@@ -778,6 +685,7 @@ export function useControlRoom(soundEnabled: boolean) {
         if (archRes.error) throw formatSupabaseError(archRes.error, 'day_archives');
         if (cancelled) return;
 
+        if (!wsRes.data?.session) throw new Error('تعذر تحميل جدول الاختبارات');
         const initialSession = wsRes.data.session as ExamSession;
         const initialPaperClasses = (wsRes.data.paper_classes ?? {}) as Record<
           string,
@@ -821,7 +729,7 @@ export function useControlRoom(soundEnabled: boolean) {
         setState(initialState);
         setConnected(true);
         setLoading(false);
-        saveLocalState(initialState, false);
+        if (!isTeacher) saveLocalState(initialState, false);
 
         // 4. Shared brand identity font sync across all devices
         cleanups.push(subscribeCloudBrandFonts(SHARED_WORKSPACE_ID));
@@ -2282,6 +2190,7 @@ export function useControlRoom(soundEnabled: boolean) {
     error,
     anonymousAuthDisabled,
     connected,
+    access,
     refetch,
     createRequest,
     updateRequestStatus,

@@ -29,7 +29,7 @@ import {
 import { formatDurationBetween, formatElapsed, formatTimeShort } from '../utils/time';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatActionError } from '../utils/errorFormat';
-import { getTeacherScreenUrl } from './QrCodeModal';
+import { getTeacherAccessUrl } from '../utils/accessLinks';
 import { QuickContactActions } from './QuickContactActions';
 import { RequestIcon } from './RequestIcon';
 
@@ -92,10 +92,9 @@ export function CommitteeDrawer({
   const absentStudents = students.filter((s) => s.status === AttendanceStatus.ABSENT);
   const unmarkedCount = students.length - presentCount - absentStudents.length;
 
-  const teacherUrl = getTeacherScreenUrl(committee.id);
-
   const handleCopyLink = async () => {
-    const ok = await copyTextToClipboard(teacherUrl);
+    const teacherUrl = await getTeacherAccessUrl(committee.id).catch(() => null);
+    const ok = teacherUrl ? await copyTextToClipboard(teacherUrl) : false;
     if (ok) {
       setArchiveError(null);
       setCopied(true);

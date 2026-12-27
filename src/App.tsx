@@ -163,6 +163,7 @@ export default function App() {
     loading,
     error,
     anonymousAuthDisabled,
+    access,
     refetch,
     createRequest,
     updateRequestStatus,
@@ -186,6 +187,18 @@ export default function App() {
     saveAllCommitteesDaySnapshot,
     clearAllOperationalData,
   } = useControlRoom(soundEnabled);
+
+  // Teacher devices are always locked to the single committee their barcode opened
+  const isTeacherDevice = access?.kind === 'teacher';
+  const accessBlocked =
+    access?.kind === 'none' || access?.kind === 'expired' || access?.kind === 'invalid';
+  useEffect(() => {
+    if (access?.kind !== 'teacher') return;
+    setProctorCommitteeId(access.committeeId);
+    setCanReturnToControl(false);
+    setLockedProctorMode(true);
+    setActiveTab('proctor');
+  }, [access]);
 
   // Live 1-second clock tick for circular countdowns & alert timers
   useEffect(() => {
@@ -1038,8 +1051,31 @@ export default function App() {
     setQrModalMode('all');
   };
 
+  if (accessBlocked) {
+    const title =
+      access?.kind === 'expired'
+        ? 'انتهت صلاحية الدخول'
+        : access?.kind === 'invalid'
+          ? 'الباركود أو الرابط لم يعد صالحاً'
+          : 'منصة كنترول الاختبارات';
+    const hint =
+      access?.kind === 'expired'
+        ? 'مدة الدخول ساعة واحدة. امسح باركود اللجنة مرة أخرى للمتابعة.'
+        : access?.kind === 'invalid'
+          ? 'اطلب من الكنترول الباركود أو الرابط الجديد.'
+          : 'المعلم: امسح باركود لجنتك. الكنترول: افتح رابط دخول الكنترول.';
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-3">
+          <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">{title}</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{hint}</p>
+        </div>
+      </div>
+    );
+  }
+
   // Dedicated tab-free screen when teacher scans room QR code (?teacher=ID) or opens from barcode
-  if (lockedProctorMode) {
+  if (lockedProctorMode || isTeacherDevice) {
     if (loading) {
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
@@ -1114,7 +1150,7 @@ export default function App() {
             onUpdateAttendance={updateAttendance}
             onAddStudent={addStudent}
             onUpdatePapers={updateCommitteePapers}
-            onShowQr={handleShowSingleQr}
+            onShowQr={isTeacherDevice ? undefined : handleShowSingleQr}
             onBackToControl={canReturnToControl ? handleExitProctorPreview : undefined}
           />
         </div>

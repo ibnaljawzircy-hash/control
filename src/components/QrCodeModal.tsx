@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Copy, Download, ExternalLink, Loader2, Printer, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Loader2, Printer, RefreshCw, X } from 'lucide-react';
 import { Committee } from '../types/control';
 import {
   COMMITTEE_QR_TEMPLATE_URL,
@@ -9,6 +9,8 @@ import {
 } from '../utils/committeeQrPdf';
 import { toLatinDigits } from '../utils/digits';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { buildTeacherUrl, fetchCommitteeTokens, rotateCommitteeToken } from '../utils/accessLinks';
+import { isSupabaseConfigured } from '../supabase';
 
 interface QrCodeModalProps {
   committees: Committee[];
@@ -16,11 +18,6 @@ interface QrCodeModalProps {
   selectedCommittee?: Committee | null;
   onClose: () => void;
   onOpenTeacherScreen: (committeeId: string) => void;
-}
-
-export function getTeacherScreenUrl(committeeId: string): string {
-  if (typeof window === 'undefined') return `/?teacher=${encodeURIComponent(committeeId)}`;
-  return `${window.location.origin}/?teacher=${encodeURIComponent(committeeId)}`;
 }
 
 export function QrCodeModal({
@@ -36,6 +33,45 @@ export function QrCodeModal({
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const svgRefs = useRef<Record<string, SVGSVGElement | null>>({});
+
+  const [tokens, setTokens] = useState<Record<string, string> | null>(null);
+  const [confirmRotateId, setConfirmRotateId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!mode) return;
+    let cancelled = false;
+    setTokens(null);
+    setConfirmRotateId(null);
+    fetchCommitteeTokens()
+      .then((t) => {
+        if (!cancelled) setTokens(t);
+      })
+      .catch(() => {
+        if (!cancelled) setActionError('تعذر تحميل رموز الباركود. أغلق النافذة وحاول مرة أخرى.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  const getUrl = (committeeId: string) => buildTeacherUrl(committeeId, tokens?.[committeeId]);
+  const hasToken = (committeeId: string) =>
+    !isSupabaseConfigured || Boolean(tokens?.[committeeId]);
+
+  const handleRotate = async (committeeId: string) => {
+    if (confirmRotateId !== committeeId) {
+      setConfirmRotateId(committeeId);
+      return;
+    }
+    setConfirmRotateId(null);
+    try {
+      const token = await rotateCommitteeToken(committeeId);
+      setTokens((prev) => ({ ...(prev ?? {}), [committeeId]: token }));
+      setActionError(null);
+    } catch {
+      setActionError('تعذر تجديد الباركود.');
+    }
+  };
 
   if (!mode) return null;
   const items =
@@ -57,7 +93,7 @@ export function QrCodeModal({
   };
 
   const handleCopy = async (committeeId: string) => {
-    const ok = await copyTextToClipboard(getTeacherScreenUrl(committeeId));
+    const ok = await copyTextToClipboard(getUrl(committeeId));
     if (ok) {
       setActionError(null);
       setCopiedId(committeeId);
@@ -208,7 +244,7 @@ export function QrCodeModal({
             }
           >
             {items.map((committee) => {
-              const url = getTeacherScreenUrl(committee.id);
+              const url = getUrl(committee.id);
               const numberText = toLatinDigits(String(committee.number));
               const locationLine = [(committee.room ?? '').trim(), (committee.floor ?? '').trim()]
                 .filter(Boolean)
@@ -242,6 +278,7 @@ export function QrCodeModal({
 
                     {/* Scannable QR Code Centered Inside the White Rounded Square */}
                     <div className="absolute left-[49.56%] top-[50.45%] w-[43.5%] -translate-x-1/2 -translate-y-1/2 aspect-square flex items-center justify-center bg-white">
+                      {hasToken(committee.id) && (
                       <QRCodeSVG
                         ref={(el) => {
                           svgRefs.current[committee.id] = el;
@@ -254,6 +291,7 @@ export function QrCodeModal({
                         fgColor="#0f172a"
                         className="w-full h-full block"
                       />
+                      )}
                     </div>
                   </div>
 
@@ -265,9 +303,22 @@ export function QrCodeModal({
                       </p>
                     )}
 
+                    <button
+                      type="button"
+                      disabled={isBusy || !tokens}
+                      onClick={() => void handleRotate(committee.id)}
+                      className="w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 rounded-lg cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      {confirmRotateId === committee.id
+                        ? 'تأكيد: يتوقف الباركود المطبوع لهذه اللجنة'
+                        : 'تجديد الباركود'}
+                    </button>
+
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        disabled={!hasToken(committee.id)}
                         onClick={() => handleCopy(committee.id)}
                         className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
                       >

@@ -236,7 +236,7 @@ alter table public.brand_fonts enable row level security;
 drop policy if exists "workspaces_select" on public.workspaces;
 create policy "workspaces_select" on public.workspaces
   for select to authenticated
-  using (workspace_id = 'school-main' or public.has_workspace_access(workspace_id));
+  using (public.has_workspace_access(workspace_id));
 
 drop policy if exists "workspaces_insert" on public.workspaces;
 create policy "workspaces_insert" on public.workspaces
@@ -262,6 +262,7 @@ create policy "workspace_members_insert" on public.workspace_members
     user_id = auth.uid()
     and workspace_id = 'school-main'
     and role = 'operator'
+    and public.has_workspace_access(workspace_id)
   );
 
 -- Shared workspace child tables policies (committees, requests, teachers, paper_tracking, day_archives, brand_fonts)

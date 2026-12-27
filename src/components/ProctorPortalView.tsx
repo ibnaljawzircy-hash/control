@@ -82,7 +82,7 @@ interface ProctorPortalViewProps {
     committeeId: string,
     payload: { papersReceivedAt?: string | null; papersReturnedAt?: string | null }
   ) => Promise<Committee>;
-  onShowQr: (committee: Committee) => void;
+  onShowQr?: (committee: Committee) => void;
   onBackToControl?: () => void;
 }
 
@@ -537,6 +537,7 @@ export function ProctorPortalView({
                 شاشة المعلم مشرف اللجنة
               </p>
               <div className="flex items-center gap-1">
+                {onShowQr && (
                 <button
                   type="button"
                   onClick={() => onShowQr(committee)}
@@ -545,6 +546,7 @@ export function ProctorPortalView({
                 >
                   <QrCode className="w-4 h-4" />
                 </button>
+                )}
                 {onBackToControl && (
                   <button
                     type="button"
