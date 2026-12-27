@@ -38,7 +38,7 @@ import {
   projectCommitteeForDay,
   useControlRoom,
 } from './hooks/useControlRoom';
-import { FIREBASE_AUTH_PROVIDERS_URL } from './firebase';
+import { SUPABASE_DASHBOARD_AUTH_URL } from './supabase';
 import {
   computeLiveScheduleState,
   formatCompactRemaining,
@@ -1059,19 +1059,19 @@ export default function App() {
           <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-3">
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {anonymousAuthDisabled
-                ? 'يلزم تفعيل الدخول المجهول (Anonymous) في Firebase'
+                ? 'يلزم تفعيل الدخول المجهول (Anonymous Sign-Ins) في Supabase'
                 : 'تعذر تحميل بيانات اللجنة'}
             </p>
             {error && <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{error}</p>}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {anonymousAuthDisabled && (
                 <a
-                  href={FIREBASE_AUTH_PROVIDERS_URL}
+                  href={SUPABASE_DASHBOARD_AUTH_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg"
                 >
-                  فتح إعدادات Firebase للتفعيل
+                  فتح إعدادات Supabase للتفعيل
                 </a>
               )}
               <button
@@ -1225,23 +1225,23 @@ export default function App() {
           <div className="max-w-lg mx-auto my-16 p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-3.5">
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {anonymousAuthDisabled
-                ? 'خطوة أخيرة: تفعيل الدخول المجهول (Anonymous) في Firebase'
+                ? 'خطوة أخيرة: تفعيل الدخول المجهول (Anonymous Sign-Ins) في Supabase'
                 : 'تعذر تحميل بيانات اللجان'}
             </p>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               {anonymousAuthDisabled
-                ? 'لتعمل المنصة مباشرة على Vercel وجوالات المعلمين بدون أي صفحة تسجيل دخول، افتح Authentication → Sign-in method في Firebase وفعّل خيار «مجهول / Anonymous» ثم اضغط حفظ.'
+                ? 'لتعمل المنصة مباشرة على Vercel وجوالات المعلمين بدون أي صفحة تسجيل دخول، افتح Authentication → Providers في لوحة Supabase وفعّل خيار «Allow anonymous sign-ins» ثم اضغط حفظ.'
                 : error}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {anonymousAuthDisabled && (
                 <a
-                  href={FIREBASE_AUTH_PROVIDERS_URL}
+                  href={SUPABASE_DASHBOARD_AUTH_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg"
                 >
-                  فتح لوحة Firebase للتفعيل
+                  فتح لوحة Supabase للتفعيل
                 </a>
               )}
               <button

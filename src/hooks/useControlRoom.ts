@@ -1,22 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-  type WriteBatch,
-} from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { formatSupabaseError, isSupabaseConfigured, supabase } from '../supabase';
 import {
   AttendanceStatus,
   Committee,
@@ -85,7 +68,7 @@ export interface CommitteeInput {
   studentCount: number;
 }
 
-// ==================== SANITIZATION & BLUEPRINT HELPERS ====================
+// ==================== SANITIZATION & ROW MAPPERS ====================
 
 function makeValidId(prefix: string): string {
   const rand =
@@ -161,59 +144,38 @@ function sanitizeStudentsList(students: StudentRecord[]): StudentRecord[] {
   );
 }
 
-function buildCommitteeCreateDoc(
-  uid: string,
-  committee: Committee
-): Record<string, unknown> {
+function toCommitteeRow(uid: string, committee: Committee) {
   const students = sanitizeStudentsList(committee.students);
   const num = Math.max(1, Math.min(999, Math.floor(committee.number || 1)));
-  return stripUndefinedDeep({
-    id: committee.id,
-    ownerId: uid,
-    workspaceId: SHARED_WORKSPACE_ID,
+  return {
+    id: sanitizeDocId(committee.id || `com-${num}`, `com-${num}`, 120),
+    workspace_id: SHARED_WORKSPACE_ID,
+    owner_id: uid,
     number: num,
     name: clampString(committee.name || `لجنة ${num}`, 100) || `لجنة ${num}`,
     room: clampString(committee.room ?? '', 100),
     floor: clampString(committee.floor ?? '', 80),
-    proctorName: clampString(committee.proctorName ?? 'مشرف اللجنة', 120),
+    proctor_name: clampString(committee.proctorName ?? 'مشرف اللجنة', 120),
     subject: clampString(committee.subject ?? 'الاختبار العام', 120),
-    stageId: sanitizeDocId(committee.stageId || 'stage-elementary', 'stage', 64),
-    studentCount: Math.max(0, Math.min(200, students.length > 0 ? students.length : Math.floor(committee.studentCount || 0))),
+    stage_id: sanitizeDocId(committee.stageId || 'stage-elementary', 'stage', 64),
+    student_count: Math.max(
+      0,
+      Math.min(200, students.length > 0 ? students.length : Math.floor(committee.studentCount || 0))
+    ),
     students,
-    attendanceSubmittedAt: clampNullableString(committee.attendanceSubmittedAt, 64),
-    papersReceivedAt: clampNullableString(committee.papersReceivedAt, 64),
-    papersReturnedAt: clampNullableString(committee.papersReturnedAt, 64),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+    attendance_submitted_at: clampNullableString(committee.attendanceSubmittedAt, 64),
+    papers_received_at: clampNullableString(committee.papersReceivedAt, 64),
+    papers_returned_at: clampNullableString(committee.papersReturnedAt, 64),
+  };
 }
 
-function buildCommitteeReplacePatch(committee: Committee): Record<string, unknown> {
-  const students = sanitizeStudentsList(committee.students);
-  const num = Math.max(1, Math.min(999, Math.floor(committee.number || 1)));
-  return stripUndefinedDeep({
-    number: num,
-    name: clampString(committee.name || `لجنة ${num}`, 100) || `لجنة ${num}`,
-    room: clampString(committee.room ?? '', 100),
-    floor: clampString(committee.floor ?? '', 80),
-    proctorName: clampString(committee.proctorName ?? 'مشرف اللجنة', 120),
-    subject: clampString(committee.subject ?? 'الاختبار العام', 120),
-    stageId: sanitizeDocId(committee.stageId || 'stage-elementary', 'stage', 64),
-    studentCount: Math.max(0, Math.min(200, students.length > 0 ? students.length : Math.floor(committee.studentCount || 0))),
-    students,
-    attendanceSubmittedAt: clampNullableString(committee.attendanceSubmittedAt, 64),
-    papersReceivedAt: clampNullableString(committee.papersReceivedAt, 64),
-    papersReturnedAt: clampNullableString(committee.papersReturnedAt, 64),
-    updatedAt: serverTimestamp(),
-  });
-}
-
-function mapCommitteeSnapshot(docId: string, raw: Record<string, unknown>): Committee {
+function mapCommitteeRow(raw: Record<string, unknown>): Committee {
+  const id = String(raw.id ?? '');
   const students: StudentRecord[] = Array.isArray(raw.students)
     ? raw.students.map((item: unknown, idx: number) => {
         const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
         return {
-          id: String(s.id ?? `${docId}-stu-${idx + 1}`),
+          id: String(s.id ?? `${id}-stu-${idx + 1}`),
           seatNumber: String(s.seatNumber ?? String(idx + 1).padStart(2, '0')),
           name: String(s.name ?? ''),
           nationalId: s.nationalId ? String(s.nationalId) : undefined,
@@ -227,38 +189,80 @@ function mapCommitteeSnapshot(docId: string, raw: Record<string, unknown>): Comm
     : [];
 
   return {
-    id: String(raw.id ?? docId),
+    id,
     number: Number(raw.number ?? 1),
     name: String(raw.name ?? `لجنة ${raw.number ?? 1}`),
     room: typeof raw.room === 'string' ? raw.room : '',
     floor: typeof raw.floor === 'string' ? raw.floor : '',
-    proctorName: String(raw.proctorName ?? 'مشرف اللجنة'),
+    proctorName: String(raw.proctor_name ?? 'مشرف اللجنة'),
     subject: String(raw.subject ?? 'الاختبار العام'),
-    stageId: String(raw.stageId ?? 'stage-elementary'),
-    studentCount: students.length > 0 ? students.length : Number(raw.studentCount ?? 0),
+    stageId: String(raw.stage_id ?? 'stage-elementary'),
+    studentCount: students.length > 0 ? students.length : Number(raw.student_count ?? 0),
     students,
-    attendanceSubmittedAt: raw.attendanceSubmittedAt ? String(raw.attendanceSubmittedAt) : undefined,
-    papersReceivedAt: raw.papersReceivedAt ? String(raw.papersReceivedAt) : null,
-    papersReturnedAt: raw.papersReturnedAt ? String(raw.papersReturnedAt) : null,
+    attendanceSubmittedAt: raw.attendance_submitted_at
+      ? String(raw.attendance_submitted_at)
+      : undefined,
+    papersReceivedAt: raw.papers_received_at ? String(raw.papers_received_at) : null,
+    papersReturnedAt: raw.papers_returned_at ? String(raw.papers_returned_at) : null,
   };
 }
 
-function mapRequestSnapshot(docId: string, raw: Record<string, unknown>): CommitteeRequest {
+function mapRequestRow(raw: Record<string, unknown>): CommitteeRequest {
   return {
-    id: String(raw.id ?? docId),
-    committeeId: String(raw.committeeId ?? ''),
+    id: String(raw.id ?? ''),
+    committeeId: String(raw.committee_id ?? ''),
     type: raw.type as RequestType,
     status: raw.status as RequestStatus,
-    studentName: raw.studentName ? String(raw.studentName) : undefined,
-    seatNumber: raw.seatNumber ? String(raw.seatNumber) : undefined,
-    guardianPhone: raw.guardianPhone ? String(raw.guardianPhone) : undefined,
+    studentName: raw.student_name ? String(raw.student_name) : undefined,
+    seatNumber: raw.seat_number ? String(raw.seat_number) : undefined,
+    guardianPhone: raw.guardian_phone ? String(raw.guardian_phone) : undefined,
     items: Array.isArray(raw.items) ? raw.items.map(String) : undefined,
     notes: raw.notes ? String(raw.notes) : undefined,
-    examDayId: raw.examDayId ? String(raw.examDayId) : undefined,
-    createdAt: String(raw.createdAtIso ?? new Date().toISOString()),
-    acknowledgedAt: raw.acknowledgedAt ? String(raw.acknowledgedAt) : undefined,
-    resolvedAt: raw.resolvedAt ? String(raw.resolvedAt) : undefined,
-    handledBy: raw.handledBy ? String(raw.handledBy) : undefined,
+    examDayId: raw.exam_day_id ? String(raw.exam_day_id) : undefined,
+    createdAt: String(raw.created_at_iso ?? raw.created_at ?? new Date().toISOString()),
+    acknowledgedAt: raw.acknowledged_at ? String(raw.acknowledged_at) : undefined,
+    resolvedAt: raw.resolved_at ? String(raw.resolved_at) : undefined,
+    handledBy: raw.handled_by ? String(raw.handled_by) : undefined,
+  };
+}
+
+function mapTeacherRow(raw: Record<string, unknown>): TeacherRecord {
+  return {
+    id: String(raw.id ?? ''),
+    name: String(raw.name ?? ''),
+    specialty: raw.specialty ? String(raw.specialty) : undefined,
+    phone: raw.phone ? String(raw.phone) : undefined,
+    teachingClasses: raw.teaching_classes ? String(raw.teaching_classes) : undefined,
+    assignedCommitteeId: raw.assigned_committee_id ? String(raw.assigned_committee_id) : undefined,
+  };
+}
+
+function mapPaperTrackingRow(raw: Record<string, unknown>): PaperTrackingRecord | null {
+  const key = String(raw.key ?? '');
+  if (!key) return null;
+  return {
+    key,
+    dayId: String(raw.day_id ?? ''),
+    periodNumber: Number(raw.period_number) === 2 ? 2 : 1,
+    stageId: String(raw.stage_id ?? ''),
+    classId: String(raw.class_id ?? ''),
+    teacherName: raw.teacher_name ? String(raw.teacher_name) : undefined,
+    questionsCopiedAt: raw.questions_copied_at ? String(raw.questions_copied_at) : null,
+    receivedFromProctorsAt: raw.received_from_proctors_at
+      ? String(raw.received_from_proctors_at)
+      : null,
+    essayGradedAt: raw.essay_graded_at ? String(raw.essay_graded_at) : null,
+    autoGradedAt: raw.auto_graded_at ? String(raw.auto_graded_at) : null,
+    recordedAt: raw.recorded_at ? String(raw.recorded_at) : null,
+    auditedAt: raw.audited_at ? String(raw.audited_at) : null,
+    printedAt: raw.printed_at ? String(raw.printed_at) : null,
+    matchedAt: raw.matched_at ? String(raw.matched_at) : null,
+    answerSheetsReceivedAt: raw.answer_sheets_received_at
+      ? String(raw.answer_sheets_received_at)
+      : null,
+    archivedAt: raw.archived_at ? String(raw.archived_at) : null,
+    notes: raw.notes ? String(raw.notes) : undefined,
+    updatedAt: raw.updated_at_iso ? String(raw.updated_at_iso) : undefined,
   };
 }
 
@@ -267,10 +271,9 @@ export function makeDayArchiveId(dayId: string, committeeId: string): string {
 }
 
 /**
- * Projects a committee's daily operational state (student attendance statuses,
- * attendanceSubmittedAt, papersReceivedAt, papersReturnedAt) strictly for `dayId`.
- * Each exam day is completely isolated: if no day archive exists yet for `dayId`,
- * all students start UNMARKED and paper/submission timestamps start empty.
+ * Projects a committee's daily operational state strictly for `dayId`.
+ * Each exam day is completely isolated: if no archive exists yet for `dayId`,
+ * all students start UNMARKED and timestamps start empty.
  */
 export function projectCommitteeForDay(
   committee: Committee,
@@ -327,12 +330,9 @@ export function projectCommitteeForDay(
   };
 }
 
-function mapDayArchiveSnapshot(
-  docId: string,
-  raw: Record<string, unknown>
-): CommitteeDayArchive | null {
-  const dayId = String(raw.dayId ?? '');
-  const committeeId = String(raw.committeeId ?? '');
+function mapDayArchiveRow(raw: Record<string, unknown>): CommitteeDayArchive | null {
+  const dayId = String(raw.day_id ?? '');
+  const committeeId = String(raw.committee_id ?? '');
   if (!dayId || !committeeId) return null;
 
   const students: StudentRecord[] = Array.isArray(raw.students)
@@ -353,34 +353,33 @@ function mapDayArchiveSnapshot(
     : [];
 
   return {
-    id: String(raw.id ?? docId),
+    id: String(raw.id ?? makeDayArchiveId(dayId, committeeId)),
     dayId,
-    dayName: raw.dayName ? String(raw.dayName) : undefined,
-    dateText: raw.dateText ? String(raw.dateText) : undefined,
+    dayName: raw.day_name ? String(raw.day_name) : undefined,
+    dateText: raw.date_text ? String(raw.date_text) : undefined,
     committeeId,
-    committeeNumber: Number(raw.committeeNumber ?? 1),
-    committeeName: String(raw.committeeName ?? `لجنة ${raw.committeeNumber ?? 1}`),
+    committeeNumber: Number(raw.committee_number ?? 1),
+    committeeName: String(raw.committee_name ?? `لجنة ${raw.committee_number ?? 1}`),
     room: typeof raw.room === 'string' ? raw.room : undefined,
     floor: typeof raw.floor === 'string' ? raw.floor : undefined,
-    stageId: String(raw.stageId ?? 'stage-elementary'),
-    proctorName: raw.proctorName ? String(raw.proctorName) : undefined,
+    stageId: String(raw.stage_id ?? 'stage-elementary'),
+    proctorName: raw.proctor_name ? String(raw.proctor_name) : undefined,
     subject: raw.subject ? String(raw.subject) : undefined,
-    studentCount: students.length > 0 ? students.length : Number(raw.studentCount ?? 0),
+    studentCount: students.length > 0 ? students.length : Number(raw.student_count ?? 0),
     students,
-    attendanceSubmittedAt: raw.attendanceSubmittedAt ? String(raw.attendanceSubmittedAt) : null,
-    papersReceivedAt: raw.papersReceivedAt ? String(raw.papersReceivedAt) : null,
-    papersReturnedAt: raw.papersReturnedAt ? String(raw.papersReturnedAt) : null,
-    completedAt: raw.completedAt ? String(raw.completedAt) : null,
-    savedAtIso: String(raw.savedAtIso ?? new Date().toISOString()),
+    attendanceSubmittedAt: raw.attendance_submitted_at ? String(raw.attendance_submitted_at) : null,
+    papersReceivedAt: raw.papers_received_at ? String(raw.papers_received_at) : null,
+    papersReturnedAt: raw.papers_returned_at ? String(raw.papers_returned_at) : null,
+    completedAt: raw.completed_at ? String(raw.completed_at) : null,
+    savedAtIso: String(raw.saved_at_iso ?? new Date().toISOString()),
   };
 }
 
-function buildDayArchiveDocs(
-  uid: string,
+function buildDayArchiveObject(
   state: ControlRoomState,
   committee: Committee,
   options?: { dayId?: string; markCompleted?: boolean }
-) {
+): CommitteeDayArchive {
   const stageId = sanitizeDocId(
     committee.stageId || state.session.activeStageId || 'stage-elementary',
     'stage',
@@ -409,12 +408,12 @@ function buildDayArchiveDocs(
       ? existingArchive?.completedAt || committee.papersReturnedAt
       : existingArchive?.completedAt ?? null;
 
-  const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'dayArchives', archiveId);
-  const path = `workspaces/${SHARED_WORKSPACE_ID}/dayArchives/${archiveId}`;
-
-  const mutableFields = stripUndefinedDeep({
+  return {
+    id: archiveId,
+    dayId: resolvedDayId,
     dayName: clampOptionalString(sch.day.dayName, 64),
     dateText: clampOptionalString(sch.dateText, 64),
+    committeeId: committee.id,
     committeeNumber: num,
     committeeName: clampString(committee.name || `لجنة ${num}`, 100) || `لجنة ${num}`,
     room: clampOptionalString(committee.room, 100) ?? '',
@@ -432,138 +431,37 @@ function buildDayArchiveDocs(
     papersReturnedAt: clampNullableString(committee.papersReturnedAt, 64),
     completedAt: clampNullableString(resolvedCompletedAt, 64),
     savedAtIso: nowIso,
-    updatedAt: serverTimestamp(),
-  });
-
-  const createPayload = stripUndefinedDeep({
-    id: archiveId,
-    ownerId: uid,
-    workspaceId: SHARED_WORKSPACE_ID,
-    dayId: resolvedDayId,
-    committeeId: committee.id,
-    ...mutableFields,
-    createdAt: serverTimestamp(),
-  });
-
-  return { ref, path, mutableFields, createPayload };
-}
-
-async function upsertDayArchiveSafe(
-  uid: string,
-  state: ControlRoomState,
-  committee: Committee,
-  options?: { dayId?: string; markCompleted?: boolean }
-): Promise<void> {
-  const { ref, path, mutableFields, createPayload } = buildDayArchiveDocs(
-    uid,
-    state,
-    committee,
-    options
-  );
-
-  let existsInDb = false;
-  try {
-    const snap = await getDoc(ref);
-    existsInDb = snap.exists();
-  } catch {
-    // Fall back to local cache hint if getDoc fails transiently
-    const archiveId = String(createPayload.id ?? '');
-    existsInDb = Boolean(state.dayArchives?.[archiveId]);
-  }
-
-  if (existsInDb) {
-    try {
-      await updateDoc(ref, mutableFields);
-      return;
-    } catch (err) {
-      const code = String((err as { code?: string })?.code ?? '').toLowerCase();
-      if (code.includes('not-found')) {
-        try {
-          await setDoc(ref, createPayload);
-          return;
-        } catch (setErr) {
-          handleFirestoreError(setErr, OperationType.CREATE, path);
-        }
-      }
-      handleFirestoreError(err, OperationType.UPDATE, path);
-    }
-  } else {
-    try {
-      await setDoc(ref, createPayload);
-      return;
-    } catch (err) {
-      const code = String((err as { code?: string })?.code ?? '').toLowerCase();
-      // If another device created the doc concurrently, retry as an update
-      if (code.includes('permission-denied') || code.includes('already-exists')) {
-        try {
-          await updateDoc(ref, mutableFields);
-          return;
-        } catch (updateErr) {
-          handleFirestoreError(updateErr, OperationType.UPDATE, path);
-        }
-      }
-      handleFirestoreError(err, OperationType.CREATE, path);
-    }
-  }
-}
-
-function mapTeacherSnapshot(docId: string, raw: Record<string, unknown>): TeacherRecord {
-  return {
-    id: String(raw.id ?? docId),
-    name: String(raw.name ?? ''),
-    specialty: raw.specialty ? String(raw.specialty) : undefined,
-    phone: raw.phone ? String(raw.phone) : undefined,
-    teachingClasses: raw.teachingClasses ? String(raw.teachingClasses) : undefined,
-    assignedCommitteeId: raw.assignedCommitteeId ? String(raw.assignedCommitteeId) : undefined,
   };
 }
 
-function mapPaperTrackingSnapshot(raw: Record<string, unknown>): PaperTrackingRecord | null {
-  const key = String(raw.key ?? '');
-  if (!key) return null;
+function toDayArchiveRow(uid: string, archive: CommitteeDayArchive) {
   return {
-    key,
-    dayId: String(raw.dayId ?? ''),
-    periodNumber: Number(raw.periodNumber) === 2 ? 2 : 1,
-    stageId: String(raw.stageId ?? ''),
-    classId: String(raw.classId ?? ''),
-    teacherName: raw.teacherName ? String(raw.teacherName) : undefined,
-    questionsCopiedAt: raw.questionsCopiedAt ? String(raw.questionsCopiedAt) : null,
-    receivedFromProctorsAt: raw.receivedFromProctorsAt ? String(raw.receivedFromProctorsAt) : null,
-    essayGradedAt: raw.essayGradedAt ? String(raw.essayGradedAt) : null,
-    autoGradedAt: raw.autoGradedAt ? String(raw.autoGradedAt) : null,
-    recordedAt: raw.recordedAt ? String(raw.recordedAt) : null,
-    auditedAt: raw.auditedAt ? String(raw.auditedAt) : null,
-    printedAt: raw.printedAt ? String(raw.printedAt) : null,
-    matchedAt: raw.matchedAt ? String(raw.matchedAt) : null,
-    answerSheetsReceivedAt: raw.answerSheetsReceivedAt ? String(raw.answerSheetsReceivedAt) : null,
-    archivedAt: raw.archivedAt ? String(raw.archivedAt) : null,
-    notes: raw.notes ? String(raw.notes) : undefined,
-    updatedAt: raw.updatedAtIso ? String(raw.updatedAtIso) : undefined,
+    id: archive.id,
+    workspace_id: SHARED_WORKSPACE_ID,
+    owner_id: uid,
+    day_id: archive.dayId,
+    day_name: clampNullableString(archive.dayName, 64),
+    date_text: clampNullableString(archive.dateText, 64),
+    committee_id: archive.committeeId,
+    committee_number: archive.committeeNumber,
+    committee_name: archive.committeeName,
+    room: clampNullableString(archive.room, 100),
+    floor: clampNullableString(archive.floor, 80),
+    stage_id: archive.stageId,
+    proctor_name: clampNullableString(archive.proctorName, 120),
+    subject: clampNullableString(archive.subject, 120),
+    student_count: archive.studentCount,
+    students: archive.students,
+    attendance_submitted_at: clampNullableString(archive.attendanceSubmittedAt, 64),
+    papers_received_at: clampNullableString(archive.papersReceivedAt, 64),
+    papers_returned_at: clampNullableString(archive.papersReturnedAt, 64),
+    completed_at: clampNullableString(archive.completedAt, 64),
+    saved_at_iso: archive.savedAtIso,
   };
-}
-
-async function commitBatchedOps(
-  ops: Array<(batch: WriteBatch) => void>,
-  opPath: string
-): Promise<void> {
-  const CHUNK_SIZE = 350;
-  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
-    const chunk = ops.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const apply of chunk) {
-      apply(batch);
-    }
-    try {
-      await batch.commit();
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, opPath);
-    }
-  }
 }
 
 async function loadBestSeedState(): Promise<ControlRoomState> {
-  // 1. If local Node backend (AI Studio) has existing saved data, carry it over into Firestore once
+  // 1. If local Node dev backend has existing saved data, carry it over once
   try {
     const res = await fetch('/api/state', { headers: { Accept: 'application/json' } });
     const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -577,6 +475,7 @@ async function loadBestSeedState(): Promise<ControlRoomState> {
           teachers: Array.isArray(parsed.teachers) ? parsed.teachers : [],
           paperClasses: parsed.paperClasses ?? {},
           paperTracking: parsed.paperTracking ?? {},
+          dayArchives: parsed.dayArchives ?? {},
         };
       }
     }
@@ -596,17 +495,16 @@ async function loadBestSeedState(): Promise<ControlRoomState> {
   return createDefaultLocalState();
 }
 
-function isAnonymousAuthDisabledError(err: unknown): boolean {
+function isSupabaseAnonymousDisabledError(err: unknown): boolean {
   const code =
     err && typeof err === 'object' && 'code' in err
-      ? String((err as { code?: unknown }).code)
+      ? String((err as { code?: unknown }).code).toLowerCase()
       : '';
-  const msg = err instanceof Error ? err.message : String(err);
+  const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
   return (
-    code === 'auth/operation-not-allowed' ||
-    code === 'auth/admin-restricted-operation' ||
-    msg.includes('operation-not-allowed') ||
-    msg.includes('admin-restricted-operation')
+    code === 'anonymous_provider_disabled' ||
+    msg.includes('anonymous sign-ins are disabled') ||
+    msg.includes('anonymous_provider_disabled')
   );
 }
 
@@ -636,6 +534,16 @@ export function useControlRoom(soundEnabled: boolean) {
 
   const knownRequestIdsRef = useRef<Set<string> | null>(null);
 
+  const commitState = useCallback((updater: (prev: ControlRoomState) => ControlRoomState) => {
+    const curr = stateRef.current;
+    if (!curr) return null;
+    const next = updater(curr);
+    stateRef.current = next;
+    setState(next);
+    saveLocalState(next, false);
+    return next;
+  }, []);
+
   const refetch = useCallback(() => {
     setLoading(true);
     setError(null);
@@ -645,569 +553,620 @@ export function useControlRoom(soundEnabled: boolean) {
 
   useEffect(() => {
     let cancelled = false;
-    const unsubs: Array<() => void> = [];
+    const cleanups: Array<() => void> = [];
 
-    const ensureAuthenticatedUid = (): Promise<string> =>
-      new Promise((resolve, reject) => {
-        let settled = false;
-        const unsub = onAuthStateChanged(
-          auth,
-          async (user) => {
-            if (settled) return;
-            if (user) {
-              settled = true;
-              unsub();
-              resolve(user.uid);
-              return;
-            }
-            try {
-              const cred = await signInAnonymously(auth);
-              if (!settled) {
-                settled = true;
-                unsub();
-                resolve(cred.user.uid);
-              }
-            } catch (err) {
-              if (!settled) {
-                settled = true;
-                unsub();
-                reject(err);
-              }
-            }
-          },
-          (err) => {
-            if (!settled) {
-              settled = true;
-              unsub();
-              reject(err);
-            }
-          }
-        );
-      });
-
-    const ensureWorkspaceMembership = async (uid: string): Promise<void> => {
-      const wsPath = `workspaces/${SHARED_WORKSPACE_ID}`;
-      const memberPath = `${wsPath}/members/${uid}`;
-      const memberRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'members', uid);
-
-      // Step 1: Check if this device/session is already enrolled
-      const memberSnap = await getDoc(memberRef);
-      if (memberSnap.exists()) {
-        return;
-      }
-
-      // Step 2: Try enrolling into existing shared workspace
-      try {
-        await setDoc(memberRef, {
-          uid,
-          workspaceId: SHARED_WORKSPACE_ID,
-          role: 'operator',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        return;
-      } catch {
-        // Workspace likely does not exist yet — proceed to bootstrap it once
-      }
-
-      // Step 3: Bootstrap shared workspace (if it doesn't exist) and enroll member
+    const startLocalFallback = async () => {
       const seed = await loadBestSeedState();
-      const wsRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID);
-      let createdFreshWorkspace = false;
-
-      try {
-        await setDoc(
-          wsRef,
-          stripUndefinedDeep({
-            ownerId: uid,
-            workspaceId: SHARED_WORKSPACE_ID,
-            session: seed.session,
-            paperClasses: seed.paperClasses ?? {},
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-        );
-        createdFreshWorkspace = true;
-      } catch {
-        // Another device may have just created it simultaneously; enroll now
-      }
-
-      try {
-        await setDoc(memberRef, {
-          uid,
-          workspaceId: SHARED_WORKSPACE_ID,
-          role: 'operator',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, memberPath);
-      }
-
-      // Step 4: If we just created the shared workspace for the very first time, seed committees & teachers
-      if (createdFreshWorkspace) {
-        const seedOps: Array<(b: WriteBatch) => void> = [];
-
-        for (const c of seed.committees.slice(0, 100)) {
-          const cid = sanitizeDocId(c.id || `com-${c.number}`, `com-${c.number}`, 120);
-          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', cid);
-          seedOps.push((b) => b.set(ref, buildCommitteeCreateDoc(uid, { ...c, id: cid })));
-        }
-
-        for (const t of (seed.teachers ?? []).slice(0, 200)) {
-          const tid = sanitizeDocId(t.id, 'tch', 120);
-          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', tid);
-          seedOps.push((b) =>
-            b.set(
-              ref,
-              stripUndefinedDeep({
-                id: tid,
-                ownerId: uid,
-                workspaceId: SHARED_WORKSPACE_ID,
-                name: clampString(t.name || 'معلم', 120) || 'معلم',
-                specialty: clampOptionalString(t.specialty, 100),
-                phone: clampOptionalString(t.phone, 32),
-                teachingClasses: clampOptionalString(t.teachingClasses, 300),
-                assignedCommitteeId: clampOptionalString(t.assignedCommitteeId, 128),
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-            )
-          );
-        }
-
-        const validCommitteeIds = new Set(
-          seed.committees
-            .slice(0, 100)
-            .map((c) => sanitizeDocId(c.id || `com-${c.number}`, `com-${c.number}`, 120))
-        );
-
-        for (const r of (seed.requests ?? []).slice(0, 150)) {
-          const cid = sanitizeDocId(r.committeeId, 'com', 120);
-          if (!validCommitteeIds.has(cid)) continue;
-          const rid = sanitizeDocId(r.id, 'req', 120);
-          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', rid);
-          seedOps.push((b) =>
-            b.set(
-              ref,
-              stripUndefinedDeep({
-                id: rid,
-                ownerId: uid,
-                workspaceId: SHARED_WORKSPACE_ID,
-                committeeId: cid,
-                type: r.type,
-                status: r.status,
-                studentName: clampOptionalString(r.studentName, 120),
-                seatNumber: clampOptionalString(r.seatNumber, 32),
-                guardianPhone: clampOptionalString(r.guardianPhone, 32),
-                items:
-                  Array.isArray(r.items) && r.items.length > 0
-                    ? r.items.slice(0, 20).map((it) => clampString(it, 100))
-                    : undefined,
-                notes: clampOptionalString(r.notes, 500),
-                createdAtIso: clampString(r.createdAt || new Date().toISOString(), 64),
-                acknowledgedAt: clampOptionalString(r.acknowledgedAt, 64),
-                resolvedAt: clampOptionalString(r.resolvedAt, 64),
-                handledBy: clampOptionalString(r.handledBy, 120),
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-            )
-          );
-        }
-
-        for (const rec of Object.values(seed.paperTracking ?? {}).slice(0, 250)) {
-          const docId = toTrackingDocId(rec.key);
-          const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking', docId);
-          seedOps.push((b) =>
-            b.set(
-              ref,
-              stripUndefinedDeep({
-                key: clampString(rec.key, 200),
-                ownerId: uid,
-                workspaceId: SHARED_WORKSPACE_ID,
-                dayId: clampString(rec.dayId, 64),
-                periodNumber: rec.periodNumber === 2 ? 2 : 1,
-                stageId: clampString(rec.stageId, 64),
-                classId: clampString(rec.classId, 64),
-                teacherName: clampOptionalString(rec.teacherName, 120),
-                questionsCopiedAt: clampNullableString(rec.questionsCopiedAt, 64),
-                receivedFromProctorsAt: clampNullableString(rec.receivedFromProctorsAt, 64),
-                essayGradedAt: clampNullableString(rec.essayGradedAt, 64),
-                autoGradedAt: clampNullableString(rec.autoGradedAt, 64),
-                recordedAt: clampNullableString(rec.recordedAt, 64),
-                auditedAt: clampNullableString(rec.auditedAt, 64),
-                printedAt: clampNullableString(rec.printedAt, 64),
-                matchedAt: clampNullableString(rec.matchedAt, 64),
-                answerSheetsReceivedAt: clampNullableString(rec.answerSheetsReceivedAt, 64),
-                archivedAt: clampNullableString(rec.archivedAt, 64),
-                notes: clampOptionalString(rec.notes, 500),
-                updatedAtIso: clampOptionalString(rec.updatedAt, 64),
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-            )
-          );
-        }
-
-        if (seedOps.length > 0) {
-          await commitBatchedOps(seedOps, wsPath);
-        }
-      }
+      if (cancelled) return;
+      uidRef.current = 'local-operator';
+      knownRequestIdsRef.current = new Set((seed.requests ?? []).map((r) => r.id));
+      stateRef.current = seed;
+      setState(seed);
+      setConnected(true);
+      setLoading(false);
+      saveLocalState(seed, false);
     };
 
-    const start = async () => {
+    const startSupabase = async () => {
+      if (!isSupabaseConfigured || !supabase) {
+        await startLocalFallback();
+        return;
+      }
+
+      const client = supabase;
       setLoading(true);
       setError(null);
       setAnonymousAuthDisabled(false);
 
       try {
-        const uid = await ensureAuthenticatedUid();
+        // 1. Ensure authenticated session via Supabase Anonymous Sign-In
+        let uid: string | null = null;
+        const { data: sessionData } = await client.auth.getSession();
+        if (sessionData.session?.user?.id) {
+          uid = sessionData.session.user.id;
+        } else {
+          const { data: anonData, error: anonErr } = await client.auth.signInAnonymously();
+          if (anonErr) throw anonErr;
+          uid = anonData.user?.id ?? null;
+        }
+
+        if (!uid) {
+          throw new Error('تعذر إنشاء جلسة اتصال مع Supabase.');
+        }
         if (cancelled) return;
         uidRef.current = uid;
 
-        await ensureWorkspaceMembership(uid);
+        // 2. Ensure shared workspace exists and this device is enrolled as an operator
+        const { data: existingWs, error: wsCheckErr } = await client
+          .from('workspaces')
+          .select('workspace_id, session, paper_classes')
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .maybeSingle();
+
+        if (wsCheckErr) {
+          throw formatSupabaseError(wsCheckErr, 'workspaces');
+        }
+
+        let createdFreshWorkspace = false;
+        let seedForInitialInsert: ControlRoomState | null = null;
+
+        if (!existingWs) {
+          seedForInitialInsert = await loadBestSeedState();
+          const { error: wsInsertErr } = await client.from('workspaces').insert({
+            workspace_id: SHARED_WORKSPACE_ID,
+            owner_id: uid,
+            session: stripUndefinedDeep(seedForInitialInsert.session),
+            paper_classes: stripUndefinedDeep(seedForInitialInsert.paperClasses ?? {}),
+          });
+          if (!wsInsertErr) {
+            createdFreshWorkspace = true;
+          } else if (wsInsertErr.code !== '23505') {
+            throw formatSupabaseError(wsInsertErr, 'workspaces/insert');
+          }
+        }
+
+        // Enroll this device session in workspace_members (idempotent)
+        const { error: memberErr } = await client.from('workspace_members').upsert(
+          {
+            workspace_id: SHARED_WORKSPACE_ID,
+            user_id: uid,
+            role: 'operator',
+          },
+          { onConflict: 'workspace_id,user_id', ignoreDuplicates: true }
+        );
+        if (memberErr && memberErr.code !== '23505') {
+          throw formatSupabaseError(memberErr, 'workspace_members');
+        }
+
+        // Seed committees, teachers, requests, paper_tracking once on fresh workspace creation
+        if (createdFreshWorkspace && seedForInitialInsert) {
+          const committeeRows = seedForInitialInsert.committees
+            .slice(0, 100)
+            .map((c) => toCommitteeRow(uid!, c));
+          if (committeeRows.length > 0) {
+            const { error: comSeedErr } = await client
+              .from('committees')
+              .upsert(committeeRows, { onConflict: 'id' });
+            if (comSeedErr) throw formatSupabaseError(comSeedErr, 'committees/seed');
+          }
+
+          const teacherRows = (seedForInitialInsert.teachers ?? []).slice(0, 200).map((t) => ({
+            id: sanitizeDocId(t.id, 'tch', 120),
+            workspace_id: SHARED_WORKSPACE_ID,
+            owner_id: uid!,
+            name: clampString(t.name || 'معلم', 120) || 'معلم',
+            specialty: clampNullableString(t.specialty, 100),
+            phone: clampNullableString(t.phone, 32),
+            teaching_classes: clampNullableString(t.teachingClasses, 300),
+            assigned_committee_id: clampNullableString(t.assignedCommitteeId, 128),
+          }));
+          if (teacherRows.length > 0) {
+            const { error: tchSeedErr } = await client
+              .from('teachers')
+              .upsert(teacherRows, { onConflict: 'id' });
+            if (tchSeedErr) throw formatSupabaseError(tchSeedErr, 'teachers/seed');
+          }
+
+          const validCommitteeIds = new Set(committeeRows.map((c) => c.id));
+          const requestRows = (seedForInitialInsert.requests ?? [])
+            .slice(0, 150)
+            .filter((r) => validCommitteeIds.has(sanitizeDocId(r.committeeId, 'com', 120)))
+            .map((r) => ({
+              id: sanitizeDocId(r.id, 'req', 120),
+              workspace_id: SHARED_WORKSPACE_ID,
+              owner_id: uid!,
+              committee_id: sanitizeDocId(r.committeeId, 'com', 120),
+              type: r.type,
+              status: r.status,
+              student_name: clampNullableString(r.studentName, 120),
+              seat_number: clampNullableString(r.seatNumber, 32),
+              guardian_phone: clampNullableString(r.guardianPhone, 32),
+              items:
+                Array.isArray(r.items) && r.items.length > 0
+                  ? r.items.slice(0, 20).map((it) => clampString(it, 100))
+                  : null,
+              notes: clampNullableString(r.notes, 500),
+              exam_day_id: clampNullableString(r.examDayId, 64),
+              created_at_iso: clampString(r.createdAt || new Date().toISOString(), 64),
+              acknowledged_at: clampNullableString(r.acknowledgedAt, 64),
+              resolved_at: clampNullableString(r.resolvedAt, 64),
+              handled_by: clampNullableString(r.handledBy, 120),
+            }));
+          if (requestRows.length > 0) {
+            const { error: reqSeedErr } = await client
+              .from('requests')
+              .upsert(requestRows, { onConflict: 'id' });
+            if (reqSeedErr) throw formatSupabaseError(reqSeedErr, 'requests/seed');
+          }
+
+          const trackingRows = Object.values(seedForInitialInsert.paperTracking ?? {})
+            .slice(0, 250)
+            .map((rec) => ({
+              id: toTrackingDocId(rec.key),
+              workspace_id: SHARED_WORKSPACE_ID,
+              owner_id: uid!,
+              key: clampString(rec.key, 200),
+              day_id: clampString(rec.dayId, 64),
+              period_number: rec.periodNumber === 2 ? 2 : 1,
+              stage_id: clampString(rec.stageId, 64),
+              class_id: clampString(rec.classId, 64),
+              teacher_name: clampNullableString(rec.teacherName, 120),
+              questions_copied_at: clampNullableString(rec.questionsCopiedAt, 64),
+              received_from_proctors_at: clampNullableString(rec.receivedFromProctorsAt, 64),
+              essay_graded_at: clampNullableString(rec.essayGradedAt, 64),
+              auto_graded_at: clampNullableString(rec.autoGradedAt, 64),
+              recorded_at: clampNullableString(rec.recordedAt, 64),
+              audited_at: clampNullableString(rec.auditedAt, 64),
+              printed_at: clampNullableString(rec.printedAt, 64),
+              matched_at: clampNullableString(rec.matchedAt, 64),
+              answer_sheets_received_at: clampNullableString(rec.answerSheetsReceivedAt, 64),
+              archived_at: clampNullableString(rec.archivedAt, 64),
+              notes: clampNullableString(rec.notes, 500),
+              updated_at_iso: clampNullableString(rec.updatedAt, 64),
+            }));
+          if (trackingRows.length > 0) {
+            const { error: ptSeedErr } = await client
+              .from('paper_tracking')
+              .upsert(trackingRows, { onConflict: 'id' });
+            if (ptSeedErr) throw formatSupabaseError(ptSeedErr, 'paper_tracking/seed');
+          }
+        }
+
         if (cancelled) return;
 
-        // Track live pieces and publish unified state as soon as workspace + committees arrive
-        let latestSession: ExamSession | null = null;
-        let latestPaperClasses: Record<string, PaperClassSection[]> = {};
-        let latestCommittees: Committee[] | null = null;
-        let latestRequests: CommitteeRequest[] = [];
-        let latestTeachers: TeacherRecord[] = [];
-        let latestPaperTracking: PaperTrackingMap = {};
-        let latestDayArchives: CommitteeDayArchiveMap = {};
+        // 3. Initial snapshot load across all workspace tables in parallel
+        const [wsRes, comRes, reqRes, tchRes, ptRes, archRes] = await Promise.all([
+          client
+            .from('workspaces')
+            .select('workspace_id, session, paper_classes')
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .single(),
+          client
+            .from('committees')
+            .select('*')
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .order('number', { ascending: true })
+            .limit(100),
+          client
+            .from('requests')
+            .select('*')
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .order('created_at', { ascending: false })
+            .limit(300),
+          client
+            .from('teachers')
+            .select('*')
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .limit(200),
+          client
+            .from('paper_tracking')
+            .select('*')
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .limit(400),
+          client
+            .from('day_archives')
+            .select('*')
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .limit(400),
+        ]);
 
-        const flushState = () => {
-          if (cancelled || !latestSession || latestCommittees === null) return;
-          const next: ControlRoomState = {
-            session: latestSession,
-            committees: latestCommittees,
-            requests: latestRequests,
-            teachers: latestTeachers,
-            paperClasses: latestPaperClasses,
-            paperTracking: latestPaperTracking,
-            dayArchives: latestDayArchives,
-          };
-          stateRef.current = next;
-          setState(next);
-          setConnected(true);
-          setLoading(false);
-          saveLocalState(next, false);
+        if (wsRes.error) throw formatSupabaseError(wsRes.error, 'workspaces');
+        if (comRes.error) throw formatSupabaseError(comRes.error, 'committees');
+        if (reqRes.error) throw formatSupabaseError(reqRes.error, 'requests');
+        if (tchRes.error) throw formatSupabaseError(tchRes.error, 'teachers');
+        if (ptRes.error) throw formatSupabaseError(ptRes.error, 'paper_tracking');
+        if (archRes.error) throw formatSupabaseError(archRes.error, 'day_archives');
+        if (cancelled) return;
+
+        const initialSession = wsRes.data.session as ExamSession;
+        const initialPaperClasses = (wsRes.data.paper_classes ?? {}) as Record<
+          string,
+          PaperClassSection[]
+        >;
+        const initialCommittees = (comRes.data ?? [])
+          .map((row) => mapCommitteeRow(row as Record<string, unknown>))
+          .sort((a, b) => a.number - b.number);
+        const initialRequests = (reqRes.data ?? [])
+          .map((row) => mapRequestRow(row as Record<string, unknown>))
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        const initialTeachers = (tchRes.data ?? []).map((row) =>
+          mapTeacherRow(row as Record<string, unknown>)
+        );
+
+        const initialTracking: PaperTrackingMap = {};
+        for (const row of ptRes.data ?? []) {
+          const mapped = mapPaperTrackingRow(row as Record<string, unknown>);
+          if (mapped) initialTracking[mapped.key] = mapped;
+        }
+
+        const initialArchives: CommitteeDayArchiveMap = {};
+        for (const row of archRes.data ?? []) {
+          const mapped = mapDayArchiveRow(row as Record<string, unknown>);
+          if (mapped) initialArchives[mapped.id] = mapped;
+        }
+
+        knownRequestIdsRef.current = new Set(initialRequests.map((r) => r.id));
+
+        const initialState: ControlRoomState = {
+          session: initialSession,
+          committees: initialCommittees,
+          requests: initialRequests,
+          teachers: initialTeachers,
+          paperClasses: initialPaperClasses,
+          paperTracking: initialTracking,
+          dayArchives: initialArchives,
         };
 
-        const wsPath = `workspaces/${SHARED_WORKSPACE_ID}`;
+        stateRef.current = initialState;
+        setState(initialState);
+        setConnected(true);
+        setLoading(false);
+        saveLocalState(initialState, false);
 
-        // 0. Shared brand identity font sync across all devices
-        unsubs.push(subscribeCloudBrandFonts(SHARED_WORKSPACE_ID));
+        // 4. Shared brand identity font sync across all devices
+        cleanups.push(subscribeCloudBrandFonts(SHARED_WORKSPACE_ID));
 
-        // 1. Workspace document listener (session + paperClasses)
-        unsubs.push(
-          onSnapshot(
-            doc(db, 'workspaces', SHARED_WORKSPACE_ID),
-            (snap) => {
+        // 5. Supabase Realtime live subscription for all workspace tables
+        const channel = client
+          .channel(`control-room-${SHARED_WORKSPACE_ID}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'workspaces',
+              filter: `workspace_id=eq.${SHARED_WORKSPACE_ID}`,
+            },
+            (payload) => {
               if (cancelled) return;
-              if (snap.exists()) {
-                const raw = snap.data();
-                if (raw.session) {
-                  latestSession = raw.session as ExamSession;
+              const nextRow = payload.new as Record<string, unknown> | undefined;
+              if (!nextRow || !nextRow.session) return;
+              commitState((prev) => ({
+                ...prev,
+                session: nextRow.session as ExamSession,
+                paperClasses: (nextRow.paper_classes ?? prev.paperClasses ?? {}) as Record<
+                  string,
+                  PaperClassSection[]
+                >,
+              }));
+            }
+          )
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'committees',
+              filter: `workspace_id=eq.${SHARED_WORKSPACE_ID}`,
+            },
+            (payload) => {
+              if (cancelled) return;
+              if (payload.eventType === 'DELETE') {
+                const deletedId = String((payload.old as Record<string, unknown>)?.id ?? '');
+                if (!deletedId) return;
+                commitState((prev) => ({
+                  ...prev,
+                  committees: prev.committees.filter((c) => c.id !== deletedId),
+                }));
+                return;
+              }
+              const mapped = mapCommitteeRow(payload.new as Record<string, unknown>);
+              if (!mapped.id) return;
+              commitState((prev) => {
+                const rest = prev.committees.filter((c) => c.id !== mapped.id);
+                return {
+                  ...prev,
+                  committees: [...rest, mapped].sort((a, b) => a.number - b.number),
+                };
+              });
+            }
+          )
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'requests',
+              filter: `workspace_id=eq.${SHARED_WORKSPACE_ID}`,
+            },
+            (payload) => {
+              if (cancelled) return;
+              if (payload.eventType === 'DELETE') {
+                const deletedId = String((payload.old as Record<string, unknown>)?.id ?? '');
+                if (!deletedId) return;
+                knownRequestIdsRef.current?.delete(deletedId);
+                commitState((prev) => ({
+                  ...prev,
+                  requests: prev.requests.filter((r) => r.id !== deletedId),
+                }));
+                return;
+              }
+              const mapped = mapRequestRow(payload.new as Record<string, unknown>);
+              if (!mapped.id) return;
+              const known = knownRequestIdsRef.current;
+              if (known && !known.has(mapped.id)) {
+                known.add(mapped.id);
+                if (mapped.status !== RequestStatus.RESOLVED && soundRef.current) {
+                  playAlertTone(mapped.type);
                 }
-                latestPaperClasses = (raw.paperClasses ?? {}) as Record<string, PaperClassSection[]>;
-                flushState();
               }
-            },
-            (err) => {
-              if (cancelled) return;
-              try {
-                handleFirestoreError(err, OperationType.GET, wsPath);
-              } catch (wrapped) {
-                setError(wrapped instanceof Error ? wrapped.message : 'تعذر قراءة بيانات المنصة');
-                setLoading(false);
-              }
+              commitState((prev) => {
+                const rest = prev.requests.filter((r) => r.id !== mapped.id);
+                return {
+                  ...prev,
+                  requests: [...rest, mapped].sort(
+                    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+                  ),
+                };
+              });
             }
           )
-        );
-
-        // 2. Committees live listener (scoped & bounded)
-        const comPath = `${wsPath}/committees`;
-        unsubs.push(
-          onSnapshot(
-            query(
-              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees'),
-              where('workspaceId', '==', SHARED_WORKSPACE_ID),
-              limit(100)
-            ),
-            (snap) => {
-              if (cancelled) return;
-              latestCommittees = snap.docs
-                .map((d) => mapCommitteeSnapshot(d.id, d.data() as Record<string, unknown>))
-                .sort((a, b) => a.number - b.number);
-              flushState();
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'teachers',
+              filter: `workspace_id=eq.${SHARED_WORKSPACE_ID}`,
             },
-            (err) => {
+            (payload) => {
               if (cancelled) return;
-              try {
-                handleFirestoreError(err, OperationType.LIST, comPath);
-              } catch (wrapped) {
-                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل اللجان');
-                setLoading(false);
+              if (payload.eventType === 'DELETE') {
+                const deletedId = String((payload.old as Record<string, unknown>)?.id ?? '');
+                if (!deletedId) return;
+                commitState((prev) => ({
+                  ...prev,
+                  teachers: prev.teachers.filter((t) => t.id !== deletedId),
+                }));
+                return;
               }
+              const mapped = mapTeacherRow(payload.new as Record<string, unknown>);
+              if (!mapped.id) return;
+              commitState((prev) => {
+                const idx = prev.teachers.findIndex((t) => t.id === mapped.id);
+                const nextTeachers =
+                  idx >= 0
+                    ? prev.teachers.map((t, i) => (i === idx ? mapped : t))
+                    : [...prev.teachers, mapped];
+                return { ...prev, teachers: nextTeachers };
+              });
             }
           )
-        );
-
-        // 3. Requests live listener (scoped & bounded + instant audio alerts)
-        const reqPath = `${wsPath}/requests`;
-        unsubs.push(
-          onSnapshot(
-            query(
-              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests'),
-              where('workspaceId', '==', SHARED_WORKSPACE_ID),
-              limit(300)
-            ),
-            (snap) => {
-              if (cancelled) return;
-              const list = snap.docs
-                .map((d) => mapRequestSnapshot(d.id, d.data() as Record<string, unknown>))
-                .sort(
-                  (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-                );
-
-              if (knownRequestIdsRef.current === null) {
-                knownRequestIdsRef.current = new Set(list.map((r) => r.id));
-              } else {
-                const known = knownRequestIdsRef.current;
-                for (const req of list) {
-                  if (!known.has(req.id)) {
-                    known.add(req.id);
-                    if (req.status !== RequestStatus.RESOLVED && soundRef.current) {
-                      playAlertTone(req.type);
-                    }
-                  }
-                }
-              }
-
-              latestRequests = list;
-              flushState();
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'paper_tracking',
+              filter: `workspace_id=eq.${SHARED_WORKSPACE_ID}`,
             },
-            (err) => {
+            (payload) => {
               if (cancelled) return;
-              try {
-                handleFirestoreError(err, OperationType.LIST, reqPath);
-              } catch (wrapped) {
-                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل الطلبات');
+              if (payload.eventType === 'DELETE') {
+                const oldKey = String((payload.old as Record<string, unknown>)?.key ?? '');
+                if (!oldKey) return;
+                commitState((prev) => {
+                  const nextMap = { ...(prev.paperTracking ?? {}) };
+                  delete nextMap[oldKey];
+                  return { ...prev, paperTracking: nextMap };
+                });
+                return;
               }
+              const mapped = mapPaperTrackingRow(payload.new as Record<string, unknown>);
+              if (!mapped) return;
+              commitState((prev) => ({
+                ...prev,
+                paperTracking: {
+                  ...(prev.paperTracking ?? {}),
+                  [mapped.key]: mapped,
+                },
+              }));
             }
           )
-        );
-
-        // 4. Teachers live listener (scoped & bounded)
-        const tchPath = `${wsPath}/teachers`;
-        unsubs.push(
-          onSnapshot(
-            query(
-              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers'),
-              where('workspaceId', '==', SHARED_WORKSPACE_ID),
-              limit(200)
-            ),
-            (snap) => {
-              if (cancelled) return;
-              latestTeachers = snap.docs.map((d) =>
-                mapTeacherSnapshot(d.id, d.data() as Record<string, unknown>)
-              );
-              flushState();
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'day_archives',
+              filter: `workspace_id=eq.${SHARED_WORKSPACE_ID}`,
             },
-            (err) => {
+            (payload) => {
               if (cancelled) return;
-              try {
-                handleFirestoreError(err, OperationType.LIST, tchPath);
-              } catch (wrapped) {
-                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل المعلمين');
+              if (payload.eventType === 'DELETE') {
+                const deletedId = String((payload.old as Record<string, unknown>)?.id ?? '');
+                if (!deletedId) return;
+                commitState((prev) => {
+                  const nextArchives = { ...(prev.dayArchives ?? {}) };
+                  delete nextArchives[deletedId];
+                  return { ...prev, dayArchives: nextArchives };
+                });
+                return;
               }
+              const mapped = mapDayArchiveRow(payload.new as Record<string, unknown>);
+              if (!mapped) return;
+              commitState((prev) => ({
+                ...prev,
+                dayArchives: {
+                  ...(prev.dayArchives ?? {}),
+                  [mapped.id]: mapped,
+                },
+              }));
             }
           )
-        );
-
-        // 5. Paper Tracking live listener (scoped & bounded)
-        const ptPath = `${wsPath}/paperTracking`;
-        unsubs.push(
-          onSnapshot(
-            query(
-              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking'),
-              where('workspaceId', '==', SHARED_WORKSPACE_ID),
-              limit(400)
-            ),
-            (snap) => {
-              if (cancelled) return;
-              const nextMap: PaperTrackingMap = {};
-              for (const d of snap.docs) {
-                const mapped = mapPaperTrackingSnapshot(d.data() as Record<string, unknown>);
-                if (mapped) nextMap[mapped.key] = mapped;
-              }
-              latestPaperTracking = nextMap;
-              flushState();
-            },
-            (err) => {
-              if (cancelled) return;
-              try {
-                handleFirestoreError(err, OperationType.LIST, ptPath);
-              } catch (wrapped) {
-                setError(wrapped instanceof Error ? wrapped.message : 'تعذر تحميل سجل الأوراق');
-              }
+          .subscribe((status) => {
+            if (!cancelled) {
+              setConnected(status === 'SUBSCRIBED');
             }
-          )
-        );
+          });
 
-        // 6. Per-day Committee Archives live listener (scoped & bounded)
-        const archPath = `${wsPath}/dayArchives`;
-        unsubs.push(
-          onSnapshot(
-            query(
-              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'dayArchives'),
-              where('workspaceId', '==', SHARED_WORKSPACE_ID),
-              limit(400)
-            ),
-            (snap) => {
-              if (cancelled) return;
-              const nextArchives: CommitteeDayArchiveMap = {};
-              for (const d of snap.docs) {
-                const mapped = mapDayArchiveSnapshot(d.id, d.data() as Record<string, unknown>);
-                if (mapped) nextArchives[mapped.id] = mapped;
-              }
-              latestDayArchives = nextArchives;
-              flushState();
-            },
-            (err) => {
-              if (cancelled) return;
-              // Non-fatal fallback if rules deployment is still propagating
-              console.warn('dayArchives listener warning:', err);
-              try {
-                handleFirestoreError(err, OperationType.LIST, archPath);
-              } catch {
-                // Keep live control room operational even if archive listener fails
-              }
-            }
-          )
-        );
+        cleanups.push(() => {
+          void client.removeChannel(channel);
+        });
       } catch (err) {
         if (cancelled) return;
-        if (isAnonymousAuthDisabledError(err)) {
+        if (isSupabaseAnonymousDisabledError(err)) {
           setAnonymousAuthDisabled(true);
-          setError('يلزم تفعيل الدخول المجهول (Anonymous) من لوحة تحكم Firebase لتعمل المنصة مباشرة بدون تسجيل دخول.');
+          setError(
+            'يلزم تفعيل الدخول المجهول (Anonymous Sign-Ins) من لوحة تحكم Supabase لتعمل المنصة مباشرة على Vercel وجوالات المعلمين بدون تسجيل دخول.'
+          );
         } else {
-          setError(err instanceof Error ? err.message : 'تعذر الاتصال بقاعدة البيانات');
+          setError(err instanceof Error ? err.message : 'تعذر الاتصال بقاعدة بيانات Supabase');
         }
         setLoading(false);
       }
     };
 
-    void start();
+    void startSupabase();
 
     return () => {
       cancelled = true;
-      for (const unsub of unsubs) {
-        unsub();
+      for (const cleanup of cleanups) {
+        cleanup();
       }
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, commitState]);
 
   const requireUid = (): string => {
-    const uid = uidRef.current ?? auth.currentUser?.uid;
+    const uid = uidRef.current;
     if (!uid) throw new Error('لم يتم تهيئة جلسة الاتصال بقاعدة البيانات بعد');
     return uid;
   };
 
-  // ==================== FIRESTORE MUTATIONS ====================
+  const upsertDayArchive = useCallback(
+    async (
+      uid: string,
+      curr: ControlRoomState,
+      committee: Committee,
+      options?: { dayId?: string; markCompleted?: boolean }
+    ) => {
+      const archive = buildDayArchiveObject(curr, committee, options);
+      if (supabase) {
+        const { error: upErr } = await supabase
+          .from('day_archives')
+          .upsert(toDayArchiveRow(uid, archive), { onConflict: 'id' });
+        if (upErr) throw formatSupabaseError(upErr, `day_archives/${archive.id}`);
+      }
+      commitState((prev) => ({
+        ...prev,
+        dayArchives: {
+          ...(prev.dayArchives ?? {}),
+          [archive.id]: archive,
+        },
+      }));
+    },
+    [commitState]
+  );
 
-  const createRequest = useCallback(async (input: CreateRequestInput): Promise<CommitteeRequest> => {
-    const uid = requireUid();
-    const curr = stateRef.current;
-    const committee = curr?.committees.find((c) => c.id === input.committeeId);
-    if (!committee) throw new Error('اللجنة المحددة غير موجودة');
+  // ==================== MUTATIONS ====================
 
-    let guardianPhone = clampOptionalString(input.guardianPhone, 32);
-    if (!guardianPhone && (input.studentName || input.seatNumber)) {
-      const matched = committee.students.find(
-        (s) =>
-          (input.seatNumber && s.seatNumber === input.seatNumber.trim()) ||
-          (input.studentName && s.name === input.studentName.trim())
-      );
-      guardianPhone = clampOptionalString(matched?.guardianPhone, 32);
-    }
+  const createRequest = useCallback(
+    async (input: CreateRequestInput): Promise<CommitteeRequest> => {
+      const uid = requireUid();
+      const curr = stateRef.current;
+      const committee = curr?.committees.find((c) => c.id === input.committeeId);
+      if (!committee) throw new Error('اللجنة المحددة غير موجودة');
 
-    const id = makeValidId('req');
-    const createdAtIso = new Date().toISOString();
-    const activeDayId = curr
-      ? sanitizeDocId(
-          computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
-          'day',
-          64
-        )
-      : undefined;
-    const cleanItems =
-      input.items && input.items.length > 0
-        ? input.items.slice(0, 20).map((it) => clampString(it, 100)).filter(Boolean)
+      let guardianPhone = clampOptionalString(input.guardianPhone, 32);
+      if (!guardianPhone && (input.studentName || input.seatNumber)) {
+        const matched = committee.students.find(
+          (s) =>
+            (input.seatNumber && s.seatNumber === input.seatNumber.trim()) ||
+            (input.studentName && s.name === input.studentName.trim())
+        );
+        guardianPhone = clampOptionalString(matched?.guardianPhone, 32);
+      }
+
+      const id = makeValidId('req');
+      const createdAtIso = new Date().toISOString();
+      const activeDayId = curr
+        ? sanitizeDocId(
+            computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
+            'day',
+            64
+          )
         : undefined;
+      const cleanItems =
+        input.items && input.items.length > 0
+          ? input.items.slice(0, 20).map((it) => clampString(it, 100)).filter(Boolean)
+          : undefined;
 
-    const created: CommitteeRequest = {
-      id,
-      committeeId: committee.id,
-      type: input.type,
-      status: RequestStatus.PENDING,
-      studentName: clampOptionalString(input.studentName, 120),
-      seatNumber: clampOptionalString(input.seatNumber, 32),
-      guardianPhone,
-      items: cleanItems && cleanItems.length > 0 ? cleanItems : undefined,
-      notes: clampOptionalString(input.notes, 500),
-      examDayId: activeDayId,
-      createdAt: createdAtIso,
-    };
+      const created: CommitteeRequest = {
+        id,
+        committeeId: committee.id,
+        type: input.type,
+        status: RequestStatus.PENDING,
+        studentName: clampOptionalString(input.studentName, 120),
+        seatNumber: clampOptionalString(input.seatNumber, 32),
+        guardianPhone,
+        items: cleanItems && cleanItems.length > 0 ? cleanItems : undefined,
+        notes: clampOptionalString(input.notes, 500),
+        examDayId: activeDayId,
+        createdAt: createdAtIso,
+      };
 
-    knownRequestIdsRef.current?.add(id);
+      knownRequestIdsRef.current?.add(id);
 
-    const path = `workspaces/${SHARED_WORKSPACE_ID}/requests/${id}`;
-    const reqRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', id);
-    const reqPayload = stripUndefinedDeep({
-      id,
-      ownerId: uid,
-      workspaceId: SHARED_WORKSPACE_ID,
-      committeeId: committee.id,
-      type: created.type,
-      status: created.status,
-      studentName: created.studentName,
-      seatNumber: created.seatNumber,
-      guardianPhone: created.guardianPhone,
-      items: created.items,
-      notes: created.notes,
-      examDayId: created.examDayId,
-      createdAtIso,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    try {
-      await setDoc(reqRef, reqPayload);
-    } catch (err) {
-      knownRequestIdsRef.current?.delete(id);
-      handleFirestoreError(err, OperationType.CREATE, path);
-    }
-
-    // Sync day archive non-blockingly so a transient archive conflict never blocks live requests
-    if (curr && activeDayId) {
-      const dayScopedCommittee = projectCommitteeForDay(
-        committee,
-        activeDayId,
-        curr.dayArchives
-      );
-      void upsertDayArchiveSafe(uid, curr, dayScopedCommittee, { dayId: activeDayId }).catch(
-        (archiveErr) => {
-          console.warn('Non-fatal dayArchive sync after request:', archiveErr);
+      if (supabase) {
+        const { error: insErr } = await supabase.from('requests').insert({
+          id,
+          workspace_id: SHARED_WORKSPACE_ID,
+          owner_id: uid,
+          committee_id: committee.id,
+          type: created.type,
+          status: created.status,
+          student_name: created.studentName ?? null,
+          seat_number: created.seatNumber ?? null,
+          guardian_phone: created.guardianPhone ?? null,
+          items: created.items ?? null,
+          notes: created.notes ?? null,
+          exam_day_id: created.examDayId ?? null,
+          created_at_iso: createdAtIso,
+        });
+        if (insErr) {
+          knownRequestIdsRef.current?.delete(id);
+          throw formatSupabaseError(insErr, `requests/${id}`);
         }
-      );
-    }
+      }
 
-    return created;
-  }, []);
+      commitState((prev) => ({
+        ...prev,
+        requests: [created, ...prev.requests.filter((r) => r.id !== id)],
+      }));
+
+      if (curr && activeDayId) {
+        const dayScopedCommittee = projectCommitteeForDay(committee, activeDayId, curr.dayArchives);
+        void upsertDayArchive(uid, curr, dayScopedCommittee, { dayId: activeDayId }).catch(
+          (archiveErr) => {
+            console.warn('Non-fatal dayArchive sync after request:', archiveErr);
+          }
+        );
+      }
+
+      return created;
+    },
+    [commitState, upsertDayArchive]
+  );
 
   const updateRequestStatus = useCallback(
     async (id: string, status: RequestStatus, handledBy = 'الكنترول المركزي') => {
@@ -1217,38 +1176,45 @@ export function useControlRoom(soundEnabled: boolean) {
       const nowIso = new Date().toISOString();
       const cleanHandler = clampString(handledBy, 120);
 
-      const patch: Record<string, unknown> =
+      const patch =
         status === RequestStatus.RESOLVED
           ? {
               status: RequestStatus.RESOLVED,
-              acknowledgedAt: existing.acknowledgedAt ?? nowIso,
-              resolvedAt: nowIso,
-              handledBy: cleanHandler,
-              updatedAt: serverTimestamp(),
+              acknowledged_at: existing.acknowledgedAt ?? nowIso,
+              resolved_at: nowIso,
+              handled_by: cleanHandler,
             }
           : {
               status: RequestStatus.IN_PROGRESS,
-              acknowledgedAt: existing.acknowledgedAt ?? nowIso,
-              handledBy: cleanHandler,
-              updatedAt: serverTimestamp(),
+              acknowledged_at: existing.acknowledgedAt ?? nowIso,
+              handled_by: cleanHandler,
             };
 
-      const path = `workspaces/${SHARED_WORKSPACE_ID}/requests/${id}`;
-      try {
-        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', id), patch);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
+      if (supabase) {
+        const { error: upErr } = await supabase
+          .from('requests')
+          .update(patch)
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', id);
+        if (upErr) throw formatSupabaseError(upErr, `requests/${id}`);
       }
 
-      return {
+      const updated: CommitteeRequest = {
         ...existing,
         status,
         handledBy: cleanHandler,
         acknowledgedAt: existing.acknowledgedAt ?? nowIso,
         resolvedAt: status === RequestStatus.RESOLVED ? nowIso : existing.resolvedAt,
       };
+
+      commitState((prev) => ({
+        ...prev,
+        requests: prev.requests.map((r) => (r.id === id ? updated : r)),
+      }));
+
+      return updated;
     },
-    []
+    [commitState]
   );
 
   const resolveCommitteeRequests = useCallback(
@@ -1275,76 +1241,97 @@ export function useControlRoom(soundEnabled: boolean) {
 
       const nowIso = new Date().toISOString();
       const cleanHandler = clampString(handledBy, 120);
-      const ops: Array<(b: WriteBatch) => void> = [];
-      const updatedList: CommitteeRequest[] = [];
+      const ids = openReqs.map((r) => r.id);
 
-      for (const req of openReqs) {
-        const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id);
-        ops.push((b) =>
-          b.update(ref, {
+      if (supabase) {
+        const { error: upErr } = await supabase
+          .from('requests')
+          .update({
             status: RequestStatus.RESOLVED,
-            acknowledgedAt: req.acknowledgedAt ?? nowIso,
-            resolvedAt: nowIso,
-            handledBy: cleanHandler,
-            updatedAt: serverTimestamp(),
+            resolved_at: nowIso,
+            handled_by: cleanHandler,
           })
-        );
-        updatedList.push({
-          ...req,
-          status: RequestStatus.RESOLVED,
-          acknowledgedAt: req.acknowledgedAt ?? nowIso,
-          resolvedAt: nowIso,
-          handledBy: cleanHandler,
-        });
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .in('id', ids);
+        if (upErr) throw formatSupabaseError(upErr, 'requests/resolveCommittee');
       }
 
-      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/requests`);
+      const idSet = new Set(ids);
+      const updatedList = openReqs.map((req) => ({
+        ...req,
+        status: RequestStatus.RESOLVED,
+        acknowledgedAt: req.acknowledgedAt ?? nowIso,
+        resolvedAt: nowIso,
+        handledBy: cleanHandler,
+      }));
+
+      commitState((prev) => ({
+        ...prev,
+        requests: prev.requests.map((r) =>
+          idSet.has(r.id)
+            ? {
+                ...r,
+                status: RequestStatus.RESOLVED,
+                acknowledgedAt: r.acknowledgedAt ?? nowIso,
+                resolvedAt: nowIso,
+                handledBy: cleanHandler,
+              }
+            : r
+        ),
+      }));
+
       return { resolvedCount: updatedList.length, requests: updatedList };
     },
-    []
+    [commitState]
   );
 
-  const createCommittee = useCallback(async (input: CommitteeInput): Promise<Committee> => {
-    const uid = requireUid();
-    const curr = stateRef.current;
-    const num =
-      Number.isFinite(input.number) && input.number > 0
-        ? Math.min(999, Math.floor(input.number))
-        : Math.min(999, (curr?.committees.reduce((m, c) => Math.max(m, c.number), 0) ?? 0) + 1);
-    const stageId = sanitizeDocId(
-      input.stageId || curr?.session.activeStageId || 'stage-elementary',
-      'stage',
-      64
-    );
-    const id = makeValidId(`com-${num}`);
-    const created: Committee = {
-      id,
-      number: num,
-      name: clampString(input.name, 100) || `لجنة ${num}`,
-      room: clampString(input.room ?? '', 100),
-      floor: clampString(input.floor ?? '', 80),
-      proctorName: clampString(input.proctorName, 120) || 'مشرف اللجنة',
-      subject:
-        clampString(input.subject, 120) ||
-        (curr ? resolveStageSubject(curr.session, stageId) : 'الاختبار العام'),
-      stageId,
-      studentCount: Math.max(0, Math.min(200, Math.floor(input.studentCount || 0))),
-      students: [],
-      papersReceivedAt: null,
-      papersReturnedAt: null,
-    };
-
-    const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${id}`;
-    try {
-      await setDoc(
-        doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', id),
-        buildCommitteeCreateDoc(uid, created)
+  const createCommittee = useCallback(
+    async (input: CommitteeInput): Promise<Committee> => {
+      const uid = requireUid();
+      const curr = stateRef.current;
+      const num =
+        Number.isFinite(input.number) && input.number > 0
+          ? Math.min(999, Math.floor(input.number))
+          : Math.min(999, (curr?.committees.reduce((m, c) => Math.max(m, c.number), 0) ?? 0) + 1);
+      const stageId = sanitizeDocId(
+        input.stageId || curr?.session.activeStageId || 'stage-elementary',
+        'stage',
+        64
       );
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, path);
-    }
-    return created;
-  }, []);
+      const id = makeValidId(`com-${num}`);
+      const created: Committee = {
+        id,
+        number: num,
+        name: clampString(input.name, 100) || `لجنة ${num}`,
+        room: clampString(input.room ?? '', 100),
+        floor: clampString(input.floor ?? '', 80),
+        proctorName: clampString(input.proctorName, 120) || 'مشرف اللجنة',
+        subject:
+          clampString(input.subject, 120) ||
+          (curr ? resolveStageSubject(curr.session, stageId) : 'الاختبار العام'),
+        stageId,
+        studentCount: Math.max(0, Math.min(200, Math.floor(input.studentCount || 0))),
+        students: [],
+        papersReceivedAt: null,
+        papersReturnedAt: null,
+      };
+
+      if (supabase) {
+        const { error: insErr } = await supabase
+          .from('committees')
+          .insert(toCommitteeRow(uid, created));
+        if (insErr) throw formatSupabaseError(insErr, `committees/${id}`);
+      }
+
+      commitState((prev) => ({
+        ...prev,
+        committees: [...prev.committees, created].sort((a, b) => a.number - b.number),
+      }));
+
+      return created;
+    },
+    [commitState]
+  );
 
   const updateCommittee = useCallback(
     async (id: string, input: Partial<CommitteeInput>): Promise<Committee> => {
@@ -1352,7 +1339,7 @@ export function useControlRoom(soundEnabled: boolean) {
       const existing = stateRef.current?.committees.find((c) => c.id === id);
       if (!existing) throw new Error('اللجنة غير موجودة');
 
-      const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      const patch: Record<string, unknown> = {};
       const updated: Committee = { ...existing };
 
       if (input.number !== undefined && Number.isFinite(input.number) && input.number > 0) {
@@ -1373,7 +1360,7 @@ export function useControlRoom(soundEnabled: boolean) {
       }
       if (input.proctorName !== undefined) {
         updated.proctorName = clampString(input.proctorName, 120);
-        patch.proctorName = updated.proctorName;
+        patch.proctor_name = updated.proctorName;
       }
       if (input.subject !== undefined) {
         updated.subject = clampString(input.subject, 120);
@@ -1381,36 +1368,55 @@ export function useControlRoom(soundEnabled: boolean) {
       }
       if (input.stageId !== undefined) {
         updated.stageId = sanitizeDocId(input.stageId, 'stage', 64);
-        patch.stageId = updated.stageId;
+        patch.stage_id = updated.stageId;
       }
       if (input.studentCount !== undefined) {
         updated.studentCount = Math.max(0, Math.min(200, Math.floor(input.studentCount)));
-        patch.studentCount = updated.studentCount;
+        patch.student_count = updated.studentCount;
       }
 
-      const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${id}`;
-      try {
-        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', id), patch);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
+      if (supabase && Object.keys(patch).length > 0) {
+        const { error: upErr } = await supabase
+          .from('committees')
+          .update(patch)
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', id);
+        if (upErr) throw formatSupabaseError(upErr, `committees/${id}`);
       }
+
+      commitState((prev) => ({
+        ...prev,
+        committees: prev.committees
+          .map((c) => (c.id === id ? updated : c))
+          .sort((a, b) => a.number - b.number),
+      }));
+
       return updated;
     },
-    []
+    [commitState]
   );
 
-  const deleteCommittee = useCallback(async (id: string) => {
-    requireUid();
-    const curr = stateRef.current;
-    const ops: Array<(b: WriteBatch) => void> = [];
-    ops.push((b) => b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', id)));
+  const deleteCommittee = useCallback(
+    async (id: string) => {
+      requireUid();
+      if (supabase) {
+        // ON DELETE CASCADE cleans up linked requests & day_archives automatically
+        const { error: delErr } = await supabase
+          .from('committees')
+          .delete()
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', id);
+        if (delErr) throw formatSupabaseError(delErr, `committees/${id}`);
+      }
 
-    for (const req of (curr?.requests ?? []).filter((r) => r.committeeId === id)) {
-      ops.push((b) => b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id)));
-    }
-
-    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees/${id}`);
-  }, []);
+      commitState((prev) => ({
+        ...prev,
+        committees: prev.committees.filter((c) => c.id !== id),
+        requests: prev.requests.filter((r) => r.committeeId !== id),
+      }));
+    },
+    [commitState]
+  );
 
   const updateAttendance = useCallback(
     async (
@@ -1432,7 +1438,6 @@ export function useControlRoom(soundEnabled: boolean) {
         'day',
         64
       );
-      // Strictly isolate from prior days' statuses/timestamps
       const dayScoped = projectCommitteeForDay(existing, activeDayId, curr.dayArchives);
 
       const nowIso = new Date().toISOString();
@@ -1475,22 +1480,25 @@ export function useControlRoom(soundEnabled: boolean) {
         attendanceSubmittedAt: nextSubmittedAt,
       };
 
-      const ops: Array<(b: WriteBatch) => void> = [];
-      const comRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId);
-      const comPatch: Record<string, unknown> = {
-        students: nextStudents,
-        studentCount: nextStudents.length,
-        attendanceSubmittedAt: clampNullableString(nextSubmittedAt, 64),
-        papersReceivedAt: clampNullableString(dayScoped.papersReceivedAt, 64),
-        papersReturnedAt: clampNullableString(dayScoped.papersReturnedAt, 64),
-        updatedAt: serverTimestamp(),
-      };
-      ops.push((b) => b.update(comRef, comPatch));
+      if (supabase) {
+        const { error: comErr } = await supabase
+          .from('committees')
+          .update({
+            students: nextStudents,
+            student_count: nextStudents.length,
+            attendance_submitted_at: clampNullableString(nextSubmittedAt, 64),
+            papers_received_at: clampNullableString(dayScoped.papersReceivedAt, 64),
+            papers_returned_at: clampNullableString(dayScoped.papersReturnedAt, 64),
+          })
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', committeeId);
+        if (comErr) throw formatSupabaseError(comErr, `committees/${committeeId}`);
+      }
 
       const createdAbsenceRequests: CommitteeRequest[] = [];
       const resolvedAbsenceRequests: CommitteeRequest[] = [];
+      const resolveIds: string[] = [];
 
-      // Resolve open absence requests ONLY for the current exam day when student is no longer ABSENT
       for (const req of curr.requests) {
         if (
           req.committeeId !== committeeId ||
@@ -1507,16 +1515,7 @@ export function useControlRoom(soundEnabled: boolean) {
               (req.studentName && req.studentName === s.name))
         );
         if (noLongerAbsent) {
-          const reqRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id);
-          ops.push((b) =>
-            b.update(reqRef, {
-              status: RequestStatus.RESOLVED,
-              acknowledgedAt: req.acknowledgedAt ?? nowIso,
-              resolvedAt: nowIso,
-              handledBy: 'تحديث التحضير (حاضر)',
-              updatedAt: serverTimestamp(),
-            })
-          );
+          resolveIds.push(req.id);
           resolvedAbsenceRequests.push({
             ...req,
             status: RequestStatus.RESOLVED,
@@ -1527,8 +1526,21 @@ export function useControlRoom(soundEnabled: boolean) {
         }
       }
 
-      // Create new absence alerts for the current exam day only
+      if (supabase && resolveIds.length > 0) {
+        const { error: resErr } = await supabase
+          .from('requests')
+          .update({
+            status: RequestStatus.RESOLVED,
+            resolved_at: nowIso,
+            handled_by: 'تحديث التحضير (حاضر)',
+          })
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .in('id', resolveIds);
+        if (resErr) throw formatSupabaseError(resErr, 'requests/resolveAbsence');
+      }
+
       if (payload.notifyAbsence) {
+        const newReqRows: Array<Record<string, unknown>> = [];
         for (const s of nextStudents) {
           if (s.status !== AttendanceStatus.ABSENT) continue;
           const alreadyOpen = curr.requests.some(
@@ -1557,45 +1569,61 @@ export function useControlRoom(soundEnabled: boolean) {
             createdAt: nowIso,
           };
           createdAbsenceRequests.push(created);
+          newReqRows.push({
+            id: reqId,
+            workspace_id: SHARED_WORKSPACE_ID,
+            owner_id: uid,
+            committee_id: committeeId,
+            type: created.type,
+            status: created.status,
+            student_name: created.studentName ?? null,
+            seat_number: created.seatNumber ?? null,
+            guardian_phone: created.guardianPhone ?? null,
+            notes: created.notes ?? null,
+            exam_day_id: activeDayId,
+            created_at_iso: nowIso,
+          });
+        }
 
-          const reqRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', reqId);
-          ops.push((b) =>
-            b.set(
-              reqRef,
-              stripUndefinedDeep({
-                id: reqId,
-                ownerId: uid,
-                workspaceId: SHARED_WORKSPACE_ID,
-                committeeId,
-                type: created.type,
-                status: created.status,
-                studentName: created.studentName,
-                seatNumber: created.seatNumber,
-                guardianPhone: created.guardianPhone,
-                notes: created.notes,
-                examDayId: activeDayId,
-                createdAtIso: nowIso,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-            )
-          );
+        if (supabase && newReqRows.length > 0) {
+          const { error: insErr } = await supabase.from('requests').insert(newReqRows);
+          if (insErr) throw formatSupabaseError(insErr, 'requests/notifyAbsence');
         }
       }
 
-      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`);
-      await upsertDayArchiveSafe(uid, curr, updatedCommittee, { dayId: activeDayId }).catch(
+      const resolveIdSet = new Set(resolveIds);
+      commitState((prev) => ({
+        ...prev,
+        committees: prev.committees.map((c) => (c.id === committeeId ? updatedCommittee : c)),
+        requests: [
+          ...createdAbsenceRequests,
+          ...prev.requests.map((r) =>
+            resolveIdSet.has(r.id)
+              ? {
+                  ...r,
+                  status: RequestStatus.RESOLVED,
+                  acknowledgedAt: r.acknowledgedAt ?? nowIso,
+                  resolvedAt: nowIso,
+                  handledBy: 'تحديث التحضير (حاضر)',
+                }
+              : r
+          ),
+        ],
+      }));
+
+      await upsertDayArchive(uid, curr, updatedCommittee, { dayId: activeDayId }).catch(
         (archiveErr) => {
           console.warn('Non-fatal dayArchive sync after attendance:', archiveErr);
         }
       );
+
       return {
         committee: updatedCommittee,
         createdAbsenceRequests,
         resolvedAbsenceRequests,
       };
     },
-    []
+    [commitState, upsertDayArchive]
   );
 
   const addStudent = useCallback(
@@ -1619,24 +1647,33 @@ export function useControlRoom(soundEnabled: boolean) {
       });
 
       const nextStudents = sanitizeStudentsList([...existing.students, newStudent]);
-      const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`;
-      try {
-        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId), {
-          students: nextStudents,
-          studentCount: nextStudents.length,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
+
+      if (supabase) {
+        const { error: upErr } = await supabase
+          .from('committees')
+          .update({
+            students: nextStudents,
+            student_count: nextStudents.length,
+          })
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', committeeId);
+        if (upErr) throw formatSupabaseError(upErr, `committees/${committeeId}`);
       }
 
-      return {
+      const updated: Committee = {
         ...existing,
         students: nextStudents,
         studentCount: nextStudents.length,
       };
+
+      commitState((prev) => ({
+        ...prev,
+        committees: prev.committees.map((c) => (c.id === committeeId ? updated : c)),
+      }));
+
+      return updated;
     },
-    []
+    [commitState]
   );
 
   const updateCommitteePapers = useCallback(
@@ -1654,7 +1691,6 @@ export function useControlRoom(soundEnabled: boolean) {
         'day',
         64
       );
-      // Strictly isolate from prior days' paper timestamps & attendance
       const dayScoped = projectCommitteeForDay(existing, activeDayId, curr.dayArchives);
 
       const nextReceived =
@@ -1672,20 +1708,24 @@ export function useControlRoom(soundEnabled: boolean) {
         papersReturnedAt: nextReturned,
       };
 
-      const patch: Record<string, unknown> = {
-        papersReceivedAt: nextReceived,
-        papersReturnedAt: nextReturned,
-        updatedAt: serverTimestamp(),
-      };
-
-      const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`;
-      try {
-        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId), patch);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
+      if (supabase) {
+        const { error: upErr } = await supabase
+          .from('committees')
+          .update({
+            papers_received_at: nextReceived,
+            papers_returned_at: nextReturned,
+          })
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', committeeId);
+        if (upErr) throw formatSupabaseError(upErr, `committees/${committeeId}`);
       }
 
-      await upsertDayArchiveSafe(uid, curr, updatedCommittee, {
+      commitState((prev) => ({
+        ...prev,
+        committees: prev.committees.map((c) => (c.id === committeeId ? updatedCommittee : c)),
+      }));
+
+      await upsertDayArchive(uid, curr, updatedCommittee, {
         dayId: activeDayId,
         markCompleted: Boolean(updatedCommittee.papersReturnedAt),
       }).catch((archiveErr) => {
@@ -1694,7 +1734,7 @@ export function useControlRoom(soundEnabled: boolean) {
 
       return updatedCommittee;
     },
-    []
+    [commitState, upsertDayArchive]
   );
 
   const saveCommitteeDaySnapshot = useCallback(
@@ -1715,12 +1755,12 @@ export function useControlRoom(soundEnabled: boolean) {
       );
       const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
 
-      await upsertDayArchiveSafe(uid, curr, dayScoped, {
+      await upsertDayArchive(uid, curr, dayScoped, {
         dayId: resolvedDayId,
         markCompleted: options?.markCompleted ?? true,
       });
     },
-    []
+    [upsertDayArchive]
   );
 
   const saveAllCommitteesDaySnapshot = useCallback(
@@ -1729,24 +1769,41 @@ export function useControlRoom(soundEnabled: boolean) {
       const curr = stateRef.current;
       if (!curr || curr.committees.length === 0) return 0;
 
-      await Promise.all(
-        curr.committees.map((committee) => {
-          const resolvedDayId = sanitizeDocId(
-            options?.dayId ||
-              computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
-            'day',
-            64
+      const archives = curr.committees.map((committee) => {
+        const resolvedDayId = sanitizeDocId(
+          options?.dayId ||
+            computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
+          'day',
+          64
+        );
+        const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
+        return buildDayArchiveObject(curr, dayScoped, {
+          dayId: resolvedDayId,
+          markCompleted: options?.markCompleted ?? Boolean(dayScoped.papersReturnedAt),
+        });
+      });
+
+      if (supabase && archives.length > 0) {
+        const { error: upErr } = await supabase
+          .from('day_archives')
+          .upsert(
+            archives.map((a) => toDayArchiveRow(uid, a)),
+            { onConflict: 'id' }
           );
-          const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
-          return upsertDayArchiveSafe(uid, curr, dayScoped, {
-            dayId: resolvedDayId,
-            markCompleted: options?.markCompleted ?? Boolean(dayScoped.papersReturnedAt),
-          });
-        })
-      );
-      return curr.committees.length;
+        if (upErr) throw formatSupabaseError(upErr, 'day_archives/batch');
+      }
+
+      commitState((prev) => {
+        const nextArchives = { ...(prev.dayArchives ?? {}) };
+        for (const a of archives) {
+          nextArchives[a.id] = a;
+        }
+        return { ...prev, dayArchives: nextArchives };
+      });
+
+      return archives.length;
     },
-    []
+    [commitState]
   );
 
   const clearAllOperationalData = useCallback(async (): Promise<{
@@ -1759,45 +1816,22 @@ export function useControlRoom(soundEnabled: boolean) {
     const curr = stateRef.current;
     if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
 
-    const deleteAllInSubcollection = async (
-      subcollectionName: 'requests' | 'dayArchives' | 'paperTracking'
-    ): Promise<number> => {
-      const path = `workspaces/${SHARED_WORKSPACE_ID}/${subcollectionName}`;
-      let totalDeleted = 0;
-      for (let round = 0; round < 20; round++) {
-        let snap;
-        try {
-          snap = await getDocs(
-            query(
-              collection(db, 'workspaces', SHARED_WORKSPACE_ID, subcollectionName),
-              where('workspaceId', '==', SHARED_WORKSPACE_ID),
-              limit(300)
-            )
-          );
-        } catch (err) {
-          handleFirestoreError(err, OperationType.LIST, path);
-          break;
-        }
-        if (!snap || snap.empty) break;
-        const delOps: Array<(b: WriteBatch) => void> = snap.docs.map(
-          (d) => (b) => b.delete(d.ref)
-        );
-        await commitBatchedOps(delOps, path);
-        totalDeleted += snap.size;
-        if (snap.size < 300) break;
-      }
-      return totalDeleted;
-    };
+    const deletedRequestsCount = curr.requests.length;
+    const deletedArchivesCount = Object.keys(curr.dayArchives ?? {}).length;
+    const deletedPaperTrackingCount = Object.keys(curr.paperTracking ?? {}).length;
 
-    const [deletedRequestsCount, deletedArchivesCount, deletedPaperTrackingCount] =
-      await Promise.all([
-        deleteAllInSubcollection('requests'),
-        deleteAllInSubcollection('dayArchives'),
-        deleteAllInSubcollection('paperTracking'),
+    if (supabase) {
+      const [reqDel, archDel, ptDel] = await Promise.all([
+        supabase.from('requests').delete().eq('workspace_id', SHARED_WORKSPACE_ID),
+        supabase.from('day_archives').delete().eq('workspace_id', SHARED_WORKSPACE_ID),
+        supabase.from('paper_tracking').delete().eq('workspace_id', SHARED_WORKSPACE_ID),
       ]);
+      if (reqDel.error) throw formatSupabaseError(reqDel.error, 'requests/clear');
+      if (archDel.error) throw formatSupabaseError(archDel.error, 'day_archives/clear');
+      if (ptDel.error) throw formatSupabaseError(ptDel.error, 'paper_tracking/clear');
+    }
 
-    const resetOps: Array<(b: WriteBatch) => void> = [];
-    for (const c of curr.committees) {
+    const resetCommittees = curr.committees.map((c) => {
       const resetStudents = sanitizeStudentsList(
         (c.students ?? []).map((s) => ({
           ...s,
@@ -1805,25 +1839,37 @@ export function useControlRoom(soundEnabled: boolean) {
           updatedAt: undefined,
         }))
       );
-      const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id);
-      resetOps.push((b) =>
-        b.update(ref, {
-          students: resetStudents,
-          studentCount:
-            resetStudents.length > 0 ? resetStudents.length : Math.max(0, c.studentCount || 0),
-          attendanceSubmittedAt: null,
-          papersReceivedAt: null,
-          papersReturnedAt: null,
-          updatedAt: serverTimestamp(),
-        })
-      );
-    }
+      return {
+        ...c,
+        students: resetStudents,
+        studentCount:
+          resetStudents.length > 0 ? resetStudents.length : Math.max(0, c.studentCount || 0),
+        attendanceSubmittedAt: undefined,
+        papersReceivedAt: null,
+        papersReturnedAt: null,
+      };
+    });
 
-    if (resetOps.length > 0) {
-      await commitBatchedOps(resetOps, `workspaces/${SHARED_WORKSPACE_ID}/committees`);
+    if (supabase && resetCommittees.length > 0) {
+      const uid = requireUid();
+      const { error: comUpErr } = await supabase
+        .from('committees')
+        .upsert(
+          resetCommittees.map((c) => toCommitteeRow(uid, c)),
+          { onConflict: 'id' }
+        );
+      if (comUpErr) throw formatSupabaseError(comUpErr, 'committees/reset');
     }
 
     knownRequestIdsRef.current = new Set();
+
+    commitState((prev) => ({
+      ...prev,
+      committees: resetCommittees,
+      requests: [],
+      paperTracking: {},
+      dayArchives: {},
+    }));
 
     return {
       deletedRequestsCount,
@@ -1831,61 +1877,65 @@ export function useControlRoom(soundEnabled: boolean) {
       deletedPaperTrackingCount,
       resetCommitteesCount: curr.committees.length,
     };
-  }, []);
+  }, [commitState]);
 
-  const updateSession = useCallback(async (patch: Partial<ExamSession>): Promise<ExamSession> => {
-    requireUid();
-    const curr = stateRef.current;
-    if (!curr) throw new Error('لم يتم تحميل الإعدادات بعد');
-    const updated: ExamSession = { ...curr.session, ...patch };
-    const path = `workspaces/${SHARED_WORKSPACE_ID}`;
-    try {
-      await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID), {
-        session: stripUndefinedDeep(updated),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
-    }
-    return updated;
-  }, []);
+  const updateSession = useCallback(
+    async (patch: Partial<ExamSession>): Promise<ExamSession> => {
+      requireUid();
+      const curr = stateRef.current;
+      if (!curr) throw new Error('لم يتم تحميل الإعدادات بعد');
+      const updated: ExamSession = stripUndefinedDeep({ ...curr.session, ...patch });
 
-  const syncReplacedCommittees = async (
-    uid: string,
-    prevState: ControlRoomState,
-    nextCommittees: Committee[]
-  ) => {
-    const existingIds = new Set(prevState.committees.map((c) => c.id));
-    const nextIds = new Set(nextCommittees.map((c) => c.id));
-    const ops: Array<(b: WriteBatch) => void> = [];
-
-    for (const c of nextCommittees.slice(0, 100)) {
-      const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id);
-      if (existingIds.has(c.id)) {
-        ops.push((b) => b.update(ref, buildCommitteeReplacePatch(c)));
-      } else {
-        ops.push((b) => b.set(ref, buildCommitteeCreateDoc(uid, c)));
+      if (supabase) {
+        const { error: upErr } = await supabase
+          .from('workspaces')
+          .update({ session: updated })
+          .eq('workspace_id', SHARED_WORKSPACE_ID);
+        if (upErr) throw formatSupabaseError(upErr, 'workspaces/session');
       }
-    }
 
-    for (const old of prevState.committees) {
-      if (!nextIds.has(old.id)) {
-        ops.push((b) =>
-          b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', old.id))
-        );
+      commitState((prev) => ({ ...prev, session: updated }));
+      return updated;
+    },
+    [commitState]
+  );
+
+  const syncReplacedCommittees = useCallback(
+    async (uid: string, prevState: ControlRoomState, nextCommittees: Committee[]) => {
+      const bounded = nextCommittees.slice(0, 100);
+      const nextIds = new Set(bounded.map((c) => c.id));
+      const removedIds = prevState.committees
+        .filter((old) => !nextIds.has(old.id))
+        .map((old) => old.id);
+
+      if (supabase) {
+        if (bounded.length > 0) {
+          const { error: upErr } = await supabase
+            .from('committees')
+            .upsert(
+              bounded.map((c) => toCommitteeRow(uid, c)),
+              { onConflict: 'id' }
+            );
+          if (upErr) throw formatSupabaseError(upErr, 'committees/replace');
+        }
+        if (removedIds.length > 0) {
+          const { error: delErr } = await supabase
+            .from('committees')
+            .delete()
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .in('id', removedIds);
+          if (delErr) throw formatSupabaseError(delErr, 'committees/removeOld');
+        }
       }
-    }
 
-    for (const req of prevState.requests) {
-      if (!nextIds.has(req.committeeId)) {
-        ops.push((b) =>
-          b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', req.id))
-        );
-      }
-    }
-
-    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees`);
-  };
+      commitState((prev) => ({
+        ...prev,
+        committees: bounded.sort((a, b) => a.number - b.number),
+        requests: prev.requests.filter((r) => nextIds.has(r.committeeId)),
+      }));
+    },
+    [commitState]
+  );
 
   const importCommitteesStudents = useCallback(
     async (rows: ImportedStudentRow[], mode: 'replace' | 'merge', stageId?: string) => {
@@ -1907,7 +1957,7 @@ export function useControlRoom(soundEnabled: boolean) {
       await syncReplacedCommittees(uid, curr, safeCommittees);
       return { committeesCount, studentsCount };
     },
-    []
+    [syncReplacedCommittees]
   );
 
   const autoDistributeCommittees = useCallback(
@@ -1929,7 +1979,7 @@ export function useControlRoom(soundEnabled: boolean) {
       await syncReplacedCommittees(uid, curr, safeCommittees);
       return { committees: safeCommittees, distribution };
     },
-    []
+    [syncReplacedCommittees]
   );
 
   const importTeachers = useCallback(
@@ -1939,70 +1989,59 @@ export function useControlRoom(soundEnabled: boolean) {
       if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
 
       const { next, teachers, assignedCount } = localImportTeachers(curr, rows, autoAssign);
-      const existingTeacherIds = new Set(curr.teachers.map((t) => t.id));
-      const nextTeacherIds = new Set(teachers.map((t) => t.id));
-      const ops: Array<(b: WriteBatch) => void> = [];
+      const bounded = teachers.slice(0, 200);
+      const nextTeacherIds = new Set(bounded.map((t) => t.id));
+      const removedTeacherIds = curr.teachers
+        .filter((old) => !nextTeacherIds.has(old.id))
+        .map((old) => old.id);
 
-      for (const t of teachers.slice(0, 200)) {
-        const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', t.id);
-        if (existingTeacherIds.has(t.id)) {
-          ops.push((b) =>
-            b.update(
-              ref,
-              stripUndefinedDeep({
-                name: clampString(t.name, 120) || 'معلم',
-                specialty: clampNullableString(t.specialty, 100),
-                phone: clampNullableString(t.phone, 32),
-                teachingClasses: clampNullableString(t.teachingClasses, 300),
-                assignedCommitteeId: clampNullableString(t.assignedCommitteeId, 128),
-                updatedAt: serverTimestamp(),
-              })
-            )
+      if (supabase) {
+        if (bounded.length > 0) {
+          const { error: upErr } = await supabase.from('teachers').upsert(
+            bounded.map((t) => ({
+              id: sanitizeDocId(t.id, 'tch', 120),
+              workspace_id: SHARED_WORKSPACE_ID,
+              owner_id: uid,
+              name: clampString(t.name, 120) || 'معلم',
+              specialty: clampNullableString(t.specialty, 100),
+              phone: clampNullableString(t.phone, 32),
+              teaching_classes: clampNullableString(t.teachingClasses, 300),
+              assigned_committee_id: clampNullableString(t.assignedCommitteeId, 128),
+            })),
+            { onConflict: 'id' }
           );
-        } else {
-          ops.push((b) =>
-            b.set(
-              ref,
-              stripUndefinedDeep({
-                id: t.id,
-                ownerId: uid,
-                workspaceId: SHARED_WORKSPACE_ID,
-                name: clampString(t.name, 120) || 'معلم',
-                specialty: clampOptionalString(t.specialty, 100),
-                phone: clampOptionalString(t.phone, 32),
-                teachingClasses: clampOptionalString(t.teachingClasses, 300),
-                assignedCommitteeId: clampOptionalString(t.assignedCommitteeId, 128),
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-            )
-          );
+          if (upErr) throw formatSupabaseError(upErr, 'teachers/import');
+        }
+
+        if (removedTeacherIds.length > 0) {
+          const { error: delErr } = await supabase
+            .from('teachers')
+            .delete()
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .in('id', removedTeacherIds);
+          if (delErr) throw formatSupabaseError(delErr, 'teachers/removeOld');
+        }
+
+        if (autoAssign && bounded.length > 0 && next.committees.length > 0) {
+          const { error: comErr } = await supabase
+            .from('committees')
+            .upsert(
+              next.committees.map((c) => toCommitteeRow(uid, c)),
+              { onConflict: 'id' }
+            );
+          if (comErr) throw formatSupabaseError(comErr, 'committees/autoAssign');
         }
       }
 
-      for (const old of curr.teachers) {
-        if (!nextTeacherIds.has(old.id)) {
-          ops.push((b) =>
-            b.delete(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', old.id))
-          );
-        }
-      }
+      commitState((prev) => ({
+        ...prev,
+        teachers: bounded,
+        committees: autoAssign ? next.committees : prev.committees,
+      }));
 
-      if (autoAssign && teachers.length > 0) {
-        for (const c of next.committees) {
-          ops.push((b) =>
-            b.update(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id), {
-              proctorName: clampString(c.proctorName, 120),
-              updatedAt: serverTimestamp(),
-            })
-          );
-        }
-      }
-
-      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/teachers`);
-      return { teachers, assignedCount };
+      return { teachers: bounded, assignedCount };
     },
-    []
+    [commitState]
   );
 
   const addTeacher = useCallback(
@@ -2025,28 +2064,27 @@ export function useControlRoom(soundEnabled: boolean) {
         teachingClasses: clampOptionalString(input.teachingClasses, 300),
       };
 
-      const path = `workspaces/${SHARED_WORKSPACE_ID}/teachers/${id}`;
-      try {
-        await setDoc(
-          doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', id),
-          stripUndefinedDeep({
-            id,
-            ownerId: uid,
-            workspaceId: SHARED_WORKSPACE_ID,
-            name: created.name,
-            specialty: created.specialty,
-            phone: created.phone,
-            teachingClasses: created.teachingClasses,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-        );
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, path);
+      if (supabase) {
+        const { error: insErr } = await supabase.from('teachers').insert({
+          id,
+          workspace_id: SHARED_WORKSPACE_ID,
+          owner_id: uid,
+          name: created.name,
+          specialty: created.specialty ?? null,
+          phone: created.phone ?? null,
+          teaching_classes: created.teachingClasses ?? null,
+        });
+        if (insErr) throw formatSupabaseError(insErr, `teachers/${id}`);
       }
+
+      commitState((prev) => ({
+        ...prev,
+        teachers: [...prev.teachers, created],
+      }));
+
       return created;
     },
-    []
+    [commitState]
   );
 
   const updateTeacher = useCallback(
@@ -2063,7 +2101,7 @@ export function useControlRoom(soundEnabled: boolean) {
       const existing = stateRef.current?.teachers.find((t) => t.id === id);
       if (!existing) throw new Error('المعلم غير موجود');
 
-      const updatePayload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      const updatePayload: Record<string, unknown> = {};
       const updated: TeacherRecord = { ...existing };
 
       if (patch.name !== undefined) {
@@ -2080,48 +2118,73 @@ export function useControlRoom(soundEnabled: boolean) {
       }
       if (patch.teachingClasses !== undefined) {
         updated.teachingClasses = clampOptionalString(patch.teachingClasses, 300);
-        updatePayload.teachingClasses = clampNullableString(patch.teachingClasses, 300);
+        updatePayload.teaching_classes = clampNullableString(patch.teachingClasses, 300);
       }
 
-      const path = `workspaces/${SHARED_WORKSPACE_ID}/teachers/${id}`;
-      try {
-        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', id), updatePayload);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
+      if (supabase && Object.keys(updatePayload).length > 0) {
+        const { error: upErr } = await supabase
+          .from('teachers')
+          .update(updatePayload)
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', id);
+        if (upErr) throw formatSupabaseError(upErr, `teachers/${id}`);
       }
+
+      commitState((prev) => ({
+        ...prev,
+        teachers: prev.teachers.map((t) => (t.id === id ? updated : t)),
+      }));
+
       return updated;
     },
-    []
+    [commitState]
   );
 
-  const deleteTeacher = useCallback(async (id: string) => {
-    requireUid();
-    const path = `workspaces/${SHARED_WORKSPACE_ID}/teachers/${id}`;
-    try {
-      await deleteDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'teachers', id));
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, path);
-    }
-  }, []);
+  const deleteTeacher = useCallback(
+    async (id: string) => {
+      requireUid();
+      if (supabase) {
+        const { error: delErr } = await supabase
+          .from('teachers')
+          .delete()
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', id);
+        if (delErr) throw formatSupabaseError(delErr, `teachers/${id}`);
+      }
+
+      commitState((prev) => ({
+        ...prev,
+        teachers: prev.teachers.filter((t) => t.id !== id),
+      }));
+    },
+    [commitState]
+  );
 
   const autoAssignTeachers = useCallback(async () => {
-    requireUid();
+    const uid = requireUid();
     const curr = stateRef.current;
     if (!curr || curr.teachers.length === 0) return;
 
-    const ops: Array<(b: WriteBatch) => void> = [];
-    curr.committees.forEach((c, idx) => {
+    const updatedCommittees = curr.committees.map((c, idx) => {
       const teacher = curr.teachers[idx % curr.teachers.length];
-      ops.push((b) =>
-        b.update(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', c.id), {
-          proctorName: clampString(teacher.name, 120),
-          updatedAt: serverTimestamp(),
-        })
-      );
+      return {
+        ...c,
+        proctorName: clampString(teacher.name, 120),
+      };
     });
 
-    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees`);
-  }, []);
+    if (supabase && updatedCommittees.length > 0) {
+      const { error: upErr } = await supabase
+        .from('committees')
+        .upsert(
+          updatedCommittees.map((c) => toCommitteeRow(uid, c)),
+          { onConflict: 'id' }
+        );
+      if (upErr) throw formatSupabaseError(upErr, 'committees/autoAssignTeachers');
+    }
+
+    commitState((prev) => ({ ...prev, committees: updatedCommittees }));
+  }, [commitState]);
 
   const updatePaperClasses = useCallback(
     async (stageId: string, classes: PaperClassSection[]) => {
@@ -2129,131 +2192,89 @@ export function useControlRoom(soundEnabled: boolean) {
       const curr = stateRef.current;
       if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
 
-      const nextMap: Record<string, PaperClassSection[]> = {
+      const nextMap: Record<string, PaperClassSection[]> = stripUndefinedDeep({
         ...(curr.paperClasses ?? {}),
         [stageId]: classes.slice(0, 60),
-      };
-      const path = `workspaces/${SHARED_WORKSPACE_ID}`;
-      try {
-        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID), {
-          paperClasses: stripUndefinedDeep(nextMap),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
+      });
+
+      if (supabase) {
+        const { error: upErr } = await supabase
+          .from('workspaces')
+          .update({ paper_classes: nextMap })
+          .eq('workspace_id', SHARED_WORKSPACE_ID);
+        if (upErr) throw formatSupabaseError(upErr, 'workspaces/paper_classes');
       }
+
+      commitState((prev) => ({ ...prev, paperClasses: nextMap }));
       return nextMap;
     },
-    []
+    [commitState]
   );
 
-  const updatePaperTracking = useCallback(async (records: PaperTrackingPatchInput[]) => {
-    const uid = requireUid();
-    const curr = stateRef.current;
-    if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+  const updatePaperTracking = useCallback(
+    async (records: PaperTrackingPatchInput[]) => {
+      const uid = requireUid();
+      const curr = stateRef.current;
+      if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
 
-    const nowIso = new Date().toISOString();
-    const nextMap: PaperTrackingMap = { ...(curr.paperTracking ?? {}) };
-    const ops: Array<(b: WriteBatch) => void> = [];
+      const nowIso = new Date().toISOString();
+      const nextMap: PaperTrackingMap = { ...(curr.paperTracking ?? {}) };
+      const upsertRows: Array<Record<string, unknown>> = [];
 
-    const prepared = await Promise.all(
-      records.map(async (patch) => {
+      for (const patch of records) {
         const key = `${patch.dayId}::p${patch.periodNumber}::${patch.stageId}::${patch.classId}`;
-        const docId = toTrackingDocId(key);
-        const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking', docId);
-        let existsInDb = Boolean(curr.paperTracking?.[key]);
-        try {
-          const snap = await getDoc(ref);
-          existsInDb = snap.exists();
-        } catch {
-          // keep local cache hint if transient read error
-        }
-        return { patch, key, ref, existsInDb };
-      })
-    );
-
-    for (const { patch, key, ref, existsInDb } of prepared) {
-      const existing = curr.paperTracking?.[key];
-
-      const fieldPatch: Record<string, unknown> = {
-        updatedAtIso: nowIso,
-        updatedAt: serverTimestamp(),
-      };
-      if (patch.teacherName !== undefined) {
-        fieldPatch.teacherName = clampNullableString(patch.teacherName, 120);
-      }
-      if (patch.questionsCopiedAt !== undefined) {
-        fieldPatch.questionsCopiedAt = clampNullableString(patch.questionsCopiedAt, 64);
-      }
-      if (patch.receivedFromProctorsAt !== undefined) {
-        fieldPatch.receivedFromProctorsAt = clampNullableString(patch.receivedFromProctorsAt, 64);
-      }
-      if (patch.essayGradedAt !== undefined) {
-        fieldPatch.essayGradedAt = clampNullableString(patch.essayGradedAt, 64);
-      }
-      if (patch.autoGradedAt !== undefined) {
-        fieldPatch.autoGradedAt = clampNullableString(patch.autoGradedAt, 64);
-      }
-      if (patch.recordedAt !== undefined) {
-        fieldPatch.recordedAt = clampNullableString(patch.recordedAt, 64);
-      }
-      if (patch.auditedAt !== undefined) {
-        fieldPatch.auditedAt = clampNullableString(patch.auditedAt, 64);
-      }
-      if (patch.printedAt !== undefined) {
-        fieldPatch.printedAt = clampNullableString(patch.printedAt, 64);
-      }
-      if (patch.matchedAt !== undefined) {
-        fieldPatch.matchedAt = clampNullableString(patch.matchedAt, 64);
-      }
-      if (patch.answerSheetsReceivedAt !== undefined) {
-        fieldPatch.answerSheetsReceivedAt = clampNullableString(patch.answerSheetsReceivedAt, 64);
-      }
-      if (patch.archivedAt !== undefined) {
-        fieldPatch.archivedAt = clampNullableString(patch.archivedAt, 64);
-      }
-      if (patch.notes !== undefined) {
-        fieldPatch.notes = clampNullableString(patch.notes, 500);
-      }
-
-      if (existsInDb) {
-        ops.push((b) => b.update(ref, fieldPatch));
-      } else {
-        ops.push((b) =>
-          b.set(
-            ref,
-            stripUndefinedDeep({
-              key: clampString(key, 200),
-              ownerId: uid,
-              workspaceId: SHARED_WORKSPACE_ID,
-              dayId: clampString(patch.dayId, 64),
-              periodNumber: patch.periodNumber === 2 ? 2 : 1,
-              stageId: clampString(patch.stageId, 64),
-              classId: clampString(patch.classId, 64),
-              ...fieldPatch,
-              createdAt: serverTimestamp(),
-            })
-          )
-        );
-      }
-
-      nextMap[key] = {
-        ...(existing ?? {
+        const existing = nextMap[key];
+        const merged: PaperTrackingRecord = {
+          ...(existing ?? {
+            key,
+            dayId: patch.dayId,
+            periodNumber: patch.periodNumber,
+            stageId: patch.stageId,
+            classId: patch.classId,
+          }),
+          ...patch,
           key,
-          dayId: patch.dayId,
-          periodNumber: patch.periodNumber,
-          stageId: patch.stageId,
-          classId: patch.classId,
-        }),
-        ...patch,
-        key,
-        updatedAt: nowIso,
-      };
-    }
+          updatedAt: nowIso,
+        };
+        nextMap[key] = merged;
 
-    await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/paperTracking`);
-    return nextMap;
-  }, []);
+        upsertRows.push({
+          id: toTrackingDocId(key),
+          workspace_id: SHARED_WORKSPACE_ID,
+          owner_id: uid,
+          key: clampString(key, 200),
+          day_id: clampString(merged.dayId, 64),
+          period_number: merged.periodNumber === 2 ? 2 : 1,
+          stage_id: clampString(merged.stageId, 64),
+          class_id: clampString(merged.classId, 64),
+          teacher_name: clampNullableString(merged.teacherName, 120),
+          questions_copied_at: clampNullableString(merged.questionsCopiedAt, 64),
+          received_from_proctors_at: clampNullableString(merged.receivedFromProctorsAt, 64),
+          essay_graded_at: clampNullableString(merged.essayGradedAt, 64),
+          auto_graded_at: clampNullableString(merged.autoGradedAt, 64),
+          recorded_at: clampNullableString(merged.recordedAt, 64),
+          audited_at: clampNullableString(merged.auditedAt, 64),
+          printed_at: clampNullableString(merged.printedAt, 64),
+          matched_at: clampNullableString(merged.matchedAt, 64),
+          answer_sheets_received_at: clampNullableString(merged.answerSheetsReceivedAt, 64),
+          archived_at: clampNullableString(merged.archivedAt, 64),
+          notes: clampNullableString(merged.notes, 500),
+          updated_at_iso: nowIso,
+        });
+      }
+
+      if (supabase && upsertRows.length > 0) {
+        const { error: upErr } = await supabase
+          .from('paper_tracking')
+          .upsert(upsertRows, { onConflict: 'id' });
+        if (upErr) throw formatSupabaseError(upErr, 'paper_tracking/upsert');
+      }
+
+      commitState((prev) => ({ ...prev, paperTracking: nextMap }));
+      return nextMap;
+    },
+    [commitState]
+  );
 
   return {
     state,

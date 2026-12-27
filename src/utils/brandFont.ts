@@ -1,13 +1,4 @@
-import {
-  deleteDoc,
-  doc,
-  getDoc,
-  onSnapshot,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-} from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { formatSupabaseError, supabase } from '../supabase';
 
 export const BRAND_FONT_FAMILY = 'BrandIdentityFont';
 export const DEFAULT_ARABIC_FONT = '"IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
@@ -19,8 +10,6 @@ const RECORD_KEY = 'identity_font';
 const BRAND_FONT_EVENT = 'brand-font-changed';
 const SHARED_WORKSPACE_ID = 'school-main';
 const MAX_FONT_BYTES = 15 * 1024 * 1024; // 15 MB
-const CHUNK_RAW_BYTES = 450_000; // ~600 KB base64 per Firestore chunk doc (< 1 MiB limit)
-const MAX_CHUNKS = 40;
 
 export type BrandFontSlot = 'regular' | 'bold';
 
@@ -51,17 +40,13 @@ export interface BrandFontStatus {
   bold: BrandFontSlotInfo | null;
 }
 
-interface CloudFontMetaDoc {
-  id: string;
-  ownerId: string;
-  workspaceId: string;
-  kind: 'meta';
+interface CloudFontMetaRow {
+  workspace_id: string;
   slot: BrandFontSlot;
-  fileName: string;
+  file_name: string;
   size: number;
-  chunkCount: number;
   revision: string;
-  uploadedAt: string;
+  uploaded_at: string;
 }
 
 let currentStatus: BrandFontStatus = {
@@ -73,7 +58,7 @@ let currentStatus: BrandFontStatus = {
 let activeWorkspaceId = SHARED_WORKSPACE_ID;
 const loadedFaces: FontFace[] = [];
 
-// Serialize local IndexedDB mutations so concurrent cloud updates for regular & bold never overwrite each other
+// Serialize local IndexedDB mutations so concurrent cloud updates never overwrite each other
 let recordMutationQueue: Promise<void> = Promise.resolve();
 function enqueueMutation<T>(fn: () => Promise<T>): Promise<T> {
   const next = recordMutationQueue.then(fn, fn);
@@ -186,7 +171,6 @@ function clearLoadedFaces() {
 }
 
 async function registerFace(buffer: ArrayBuffer, weight: string): Promise<void> {
-  // Clone buffer so IndexedDB/re-loads never hit a detached ArrayBuffer
   const copy = buffer.slice(0);
   const face = new FontFace(BRAND_FONT_FAMILY, copy, {
     style: 'normal',
@@ -225,7 +209,6 @@ async function applyStoredRecord(record: StoredBrandFontRecord): Promise<BrandFo
     await registerFace(record.bold!.data, '600');
     await registerFace(record.bold!.data, '700');
   } else if (hasRegular) {
-    // Register as normal so browsers cleanly synthesize bold weights on DOM & Canvas
     await registerFace(record.regular!.data, 'normal');
   } else if (hasBold) {
     await registerFace(record.bold!.data, 'normal');
@@ -284,7 +267,9 @@ function validateFontFile(file: File): void {
     lower.endsWith('.woff2') ||
     lower.endsWith('.woff');
   if (!validExt) {
-    throw new Error('صيغة الملف غير مدعومة. يرجى اختيار ملف خط بصيغة OTF أو TTF أو WOFF2 أو WOFF.');
+    throw new Error(
+      'صيغة الملف غير مدعومة. يرجى اختيار ملف خط بصيغة OTF أو TTF أو WOFF2 أو WOFF.'
+    );
   }
   if (file.size <= 0) {
     throw new Error('ملف الخط فارغ.');
@@ -294,156 +279,43 @@ function validateFontFile(file: File): void {
   }
 }
 
-async function upsertFontDoc(
-  workspaceId: string,
-  docId: string,
-  createPayload: Record<string, unknown>,
-  updatePayload: Record<string, unknown>
-): Promise<void> {
-  const ref = doc(db, 'workspaces', workspaceId, 'brandFonts', docId);
-  const path = `workspaces/${workspaceId}/brandFonts/${docId}`;
-  let exists = false;
-  try {
-    const snap = await getDoc(ref);
-    exists = snap.exists();
-  } catch {
-    exists = false;
-  }
-
-  try {
-    if (exists) {
-      await updateDoc(ref, updatePayload);
-    } else {
-      await setDoc(ref, createPayload);
-    }
-  } catch (err) {
-    // Handle concurrent create/delete races gracefully
-    const msg = err instanceof Error ? err.message : String(err);
-    if (exists && (msg.includes('not-found') || msg.includes('No document to update'))) {
-      try {
-        await setDoc(ref, createPayload);
-        return;
-      } catch (retryErr) {
-        handleFirestoreError(retryErr, OperationType.CREATE, path);
-      }
-    }
-    if (!exists && (msg.includes('already-exists') || msg.includes('permission-denied'))) {
-      try {
-        await updateDoc(ref, updatePayload);
-        return;
-      } catch (retryErr) {
-        handleFirestoreError(retryErr, OperationType.UPDATE, path);
-      }
-    }
-    handleFirestoreError(err, exists ? OperationType.UPDATE : OperationType.CREATE, path);
-  }
-}
-
 async function uploadSlotToCloud(
   slot: BrandFontSlot,
   blob: StoredFontBlob,
   workspaceId: string = activeWorkspaceId
-): Promise<string> {
-  const uid = auth.currentUser?.uid;
+): Promise<string | null> {
+  if (!supabase) return null;
+
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id;
   if (!uid) {
-    throw new Error('جاري الاتصال بقاعدة البيانات لحفظ الخط على جميع الأجهزة، يرجى المحاولة بعد لحظة.');
-  }
-
-  const totalBytes = blob.data.byteLength;
-  const chunkCount = Math.max(1, Math.ceil(totalBytes / CHUNK_RAW_BYTES));
-  if (chunkCount > MAX_CHUNKS) {
-    throw new Error('حجم ملف الخط يتجاوز الحد الأقصى للمزامنة السحابية.');
-  }
-
-  const revision = blob.revision || makeRevision();
-  const safeFileName = clampStr(blob.fileName || `${slot}.otf`, 200) || `${slot}.otf`;
-  const safeUploadedAt = clampStr(blob.uploadedAt || new Date().toISOString(), 64);
-
-  // Read previous chunkCount so we can clean up stale trailing chunks after updating
-  const metaRef = doc(db, 'workspaces', workspaceId, 'brandFonts', slot);
-  let previousChunkCount = 0;
-  try {
-    const prevSnap = await getDoc(metaRef);
-    if (prevSnap.exists()) {
-      const prevData = prevSnap.data();
-      if (typeof prevData.chunkCount === 'number' && prevData.chunkCount > 0) {
-        previousChunkCount = prevData.chunkCount;
-      }
-    }
-  } catch {
-    previousChunkCount = 0;
-  }
-
-  // 1. Write all chunks first so any listening device reads complete chunks once meta updates
-  for (let i = 0; i < chunkCount; i += 1) {
-    const start = i * CHUNK_RAW_BYTES;
-    const end = Math.min(start + CHUNK_RAW_BYTES, totalBytes);
-    const sliceBuf = blob.data.slice(start, end);
-    const dataBase64 = arrayBufferToBase64(sliceBuf);
-    const chunkDocId = `${slot}__chunk_${i}`;
-    await upsertFontDoc(
-      workspaceId,
-      chunkDocId,
-      {
-        id: chunkDocId,
-        ownerId: uid,
-        workspaceId,
-        kind: 'chunk',
-        slot,
-        chunkIndex: i,
-        revision,
-        dataBase64,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-      {
-        chunkIndex: i,
-        revision,
-        dataBase64,
-        updatedAt: serverTimestamp(),
-      }
+    throw new Error(
+      'جاري الاتصال بقاعدة البيانات لحفظ الخط على جميع الأجهزة، يرجى المحاولة بعد لحظة.'
     );
   }
 
-  // 2. Write metadata document last (atomic visibility trigger for all other devices)
-  await upsertFontDoc(
-    workspaceId,
-    slot,
+  const totalBytes = blob.data.byteLength;
+  const revision = blob.revision || makeRevision();
+  const safeFileName = clampStr(blob.fileName || `${slot}.otf`, 200) || `${slot}.otf`;
+  const safeUploadedAt = clampStr(blob.uploadedAt || new Date().toISOString(), 64);
+  const dataBase64 = arrayBufferToBase64(blob.data);
+
+  const { error } = await supabase.from('brand_fonts').upsert(
     {
-      id: slot,
-      ownerId: uid,
-      workspaceId,
-      kind: 'meta',
+      workspace_id: workspaceId,
       slot,
-      fileName: safeFileName,
+      owner_id: uid,
+      file_name: safeFileName,
       size: totalBytes,
-      chunkCount,
       revision,
-      uploadedAt: safeUploadedAt,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      uploaded_at: safeUploadedAt,
+      data_base64: dataBase64,
     },
-    {
-      fileName: safeFileName,
-      size: totalBytes,
-      chunkCount,
-      revision,
-      uploadedAt: safeUploadedAt,
-      updatedAt: serverTimestamp(),
-    }
+    { onConflict: 'workspace_id,slot' }
   );
 
-  // 3. Best-effort cleanup of extra trailing chunks if the new font is smaller than the previous one
-  if (previousChunkCount > chunkCount) {
-    const cleanupPromises: Promise<unknown>[] = [];
-    for (let i = chunkCount; i < previousChunkCount; i += 1) {
-      cleanupPromises.push(
-        deleteDoc(doc(db, 'workspaces', workspaceId, 'brandFonts', `${slot}__chunk_${i}`)).catch(
-          () => undefined
-        )
-      );
-    }
-    await Promise.all(cleanupPromises);
+  if (error) {
+    throw formatSupabaseError(error, `brand_fonts/${workspaceId}/${slot}`);
   }
 
   return revision;
@@ -453,81 +325,50 @@ async function deleteSlotFromCloud(
   slot: BrandFontSlot,
   workspaceId: string = activeWorkspaceId
 ): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) return;
+  if (!supabase) return;
 
-  const metaRef = doc(db, 'workspaces', workspaceId, 'brandFonts', slot);
-  const metaPath = `workspaces/${workspaceId}/brandFonts/${slot}`;
-  let chunkCount = 0;
-  try {
-    const snap = await getDoc(metaRef);
-    if (!snap.exists()) return;
-    const raw = snap.data();
-    if (typeof raw.chunkCount === 'number' && raw.chunkCount > 0) {
-      chunkCount = raw.chunkCount;
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, metaPath);
-  }
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user?.id) return;
 
-  // Delete metadata first so other devices immediately restore default font
-  try {
-    await deleteDoc(metaRef);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, metaPath);
-  }
+  const { error } = await supabase
+    .from('brand_fonts')
+    .delete()
+    .eq('workspace_id', workspaceId)
+    .eq('slot', slot);
 
-  if (chunkCount > 0) {
-    const deletions: Promise<unknown>[] = [];
-    for (let i = 0; i < chunkCount; i += 1) {
-      deletions.push(
-        deleteDoc(doc(db, 'workspaces', workspaceId, 'brandFonts', `${slot}__chunk_${i}`)).catch(
-          () => undefined
-        )
-      );
-    }
-    await Promise.all(deletions);
+  if (error) {
+    throw formatSupabaseError(error, `brand_fonts/${workspaceId}/${slot}`);
   }
 }
 
 async function downloadSlotFromCloud(
-  meta: CloudFontMetaDoc,
-  workspaceId: string
+  meta: CloudFontMetaRow
 ): Promise<StoredFontBlob | null> {
-  const chunkCount = Math.max(1, Math.min(MAX_CHUNKS, Math.floor(meta.chunkCount)));
-  const chunkPromises = Array.from({ length: chunkCount }, (_, i) =>
-    getDoc(doc(db, 'workspaces', workspaceId, 'brandFonts', `${meta.slot}__chunk_${i}`))
-  );
-  const snaps = await Promise.all(chunkPromises);
+  if (!supabase) return null;
 
-  const decodedParts: Uint8Array[] = [];
-  let totalLength = 0;
-  for (let i = 0; i < snaps.length; i += 1) {
-    const snap = snaps[i];
-    if (!snap.exists()) return null;
-    const data = snap.data();
-    const b64 = typeof data.dataBase64 === 'string' ? data.dataBase64 : '';
-    if (!b64) return null;
-    const bytes = base64ToUint8Array(b64);
-    decodedParts.push(bytes);
-    totalLength += bytes.byteLength;
+  const { data, error } = await supabase
+    .from('brand_fonts')
+    .select('file_name, size, revision, uploaded_at, data_base64')
+    .eq('workspace_id', meta.workspace_id)
+    .eq('slot', meta.slot)
+    .maybeSingle();
+
+  if (error || !data || typeof data.data_base64 !== 'string' || !data.data_base64) {
+    return null;
   }
 
-  if (totalLength <= 0) return null;
+  const bytes = base64ToUint8Array(data.data_base64);
+  if (bytes.byteLength <= 0) return null;
 
-  const combined = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const part of decodedParts) {
-    combined.set(part, offset);
-    offset += part.byteLength;
-  }
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
 
   return {
-    fileName: meta.fileName,
-    size: combined.byteLength,
-    uploadedAt: meta.uploadedAt,
-    data: combined.buffer,
-    revision: meta.revision,
+    fileName: String(data.file_name || meta.file_name),
+    size: bytes.byteLength,
+    uploadedAt: String(data.uploaded_at || meta.uploaded_at),
+    data: buffer,
+    revision: String(data.revision || meta.revision),
     syncedToCloud: true,
   };
 }
@@ -547,12 +388,14 @@ export async function initSavedBrandFont(): Promise<BrandFontStatus> {
 }
 
 /**
- * Subscribe to shared workspace brand font metadata documents in Firestore.
+ * Subscribe to shared workspace brand font rows in Supabase.
  * Automatically downloads new font revisions to every connected device and caches them in IndexedDB.
- * Also migrates any legacy locally-uploaded font once to Firestore if the cloud has no font yet.
  */
 export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_ID): () => void {
   activeWorkspaceId = workspaceId;
+  if (!supabase) return () => {};
+
+  const client = supabase;
   let cancelled = false;
   const inFlightRevision: Record<BrandFontSlot, string | null> = {
     regular: null,
@@ -560,11 +403,10 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
   };
   const migratedSlots = new Set<BrandFontSlot>();
 
-  const handleSlotSnapshot = (slot: BrandFontSlot, raw: Record<string, unknown> | null) => {
+  const handleSlotState = (slot: BrandFontSlot, meta: CloudFontMetaRow | null) => {
     if (cancelled) return;
 
-    if (!raw) {
-      // Cloud slot does not exist
+    if (!meta) {
       void enqueueMutation(async () => {
         if (cancelled) return;
         const local = await readStoredRecord();
@@ -572,7 +414,6 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
         if (!localSlot) return;
 
         if (localSlot.syncedToCloud) {
-          // Was previously synced and has now been deleted on another device -> clear locally
           const nextRecord: StoredBrandFontRecord = { ...local, [slot]: null };
           await writeStoredRecord(nextRecord);
           if (!cancelled) {
@@ -581,7 +422,7 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
           return;
         }
 
-        // Legacy pre-cloud font found locally while cloud is empty -> auto-migrate once to all devices
+        // Auto-migrate legacy locally-uploaded font once to Supabase if cloud is empty
         if (!migratedSlots.has(slot) && localSlot.data && localSlot.data.byteLength > 0) {
           migratedSlots.add(slot);
           try {
@@ -604,26 +445,12 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
               }
             }
           } catch (err) {
-            console.warn('Could not auto-migrate local brand font to cloud:', err);
+            console.warn('Could not auto-migrate local brand font to Supabase:', err);
           }
         }
       });
       return;
     }
-
-    if (raw.kind !== 'meta' || typeof raw.revision !== 'string') return;
-    const meta: CloudFontMetaDoc = {
-      id: String(raw.id ?? slot),
-      ownerId: String(raw.ownerId ?? ''),
-      workspaceId: String(raw.workspaceId ?? workspaceId),
-      kind: 'meta',
-      slot,
-      fileName: String(raw.fileName ?? `${slot}.otf`),
-      size: typeof raw.size === 'number' ? raw.size : 0,
-      chunkCount: typeof raw.chunkCount === 'number' ? raw.chunkCount : 1,
-      revision: raw.revision,
-      uploadedAt: String(raw.uploadedAt ?? new Date().toISOString()),
-    };
 
     if (inFlightRevision[slot] === meta.revision) return;
 
@@ -638,7 +465,6 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
         localSlot.data &&
         localSlot.data.byteLength > 0
       ) {
-        // Already cached locally at exact revision; ensure it's applied & marked synced
         if (!localSlot.syncedToCloud || !currentStatus[slot]?.syncedToCloud) {
           const updated: StoredBrandFontRecord = {
             ...local,
@@ -654,10 +480,9 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
 
       inFlightRevision[slot] = meta.revision;
       try {
-        const downloaded = await downloadSlotFromCloud(meta, workspaceId);
+        const downloaded = await downloadSlotFromCloud(meta);
         if (!downloaded || cancelled) return;
 
-        // Verify browser can parse downloaded font before applying
         const verifyFace = new FontFace('BrandIdentityFontCloudVerify', downloaded.data.slice(0));
         await verifyFace.load();
 
@@ -671,7 +496,7 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
           await applyStoredRecord(nextRecord);
         }
       } catch (err) {
-        console.warn(`Failed to sync cloud brand font (${slot}):`, err);
+        console.warn(`Failed to sync Supabase brand font (${slot}):`, err);
       } finally {
         if (inFlightRevision[slot] === meta.revision) {
           inFlightRevision[slot] = null;
@@ -680,30 +505,45 @@ export function subscribeCloudBrandFonts(workspaceId: string = SHARED_WORKSPACE_
     });
   };
 
-  const unsubRegular = onSnapshot(
-    doc(db, 'workspaces', workspaceId, 'brandFonts', 'regular'),
-    (snap) => {
-      handleSlotSnapshot('regular', snap.exists() ? (snap.data() as Record<string, unknown>) : null);
-    },
-    (err) => {
-      console.warn('Brand font (regular) sync listener error:', err);
-    }
-  );
+  const syncAllMeta = async () => {
+    try {
+      const { data, error } = await client
+        .from('brand_fonts')
+        .select('workspace_id, slot, file_name, size, revision, uploaded_at')
+        .eq('workspace_id', workspaceId);
 
-  const unsubBold = onSnapshot(
-    doc(db, 'workspaces', workspaceId, 'brandFonts', 'bold'),
-    (snap) => {
-      handleSlotSnapshot('bold', snap.exists() ? (snap.data() as Record<string, unknown>) : null);
-    },
-    (err) => {
-      console.warn('Brand font (bold) sync listener error:', err);
+      if (error || cancelled) return;
+      const rows = (data ?? []) as CloudFontMetaRow[];
+      const reg = rows.find((r) => r.slot === 'regular') ?? null;
+      const bold = rows.find((r) => r.slot === 'bold') ?? null;
+      handleSlotState('regular', reg);
+      handleSlotState('bold', bold);
+    } catch (err) {
+      console.warn('Brand font initial sync warning:', err);
     }
-  );
+  };
+
+  void syncAllMeta();
+
+  const channel = client
+    .channel(`brand-fonts-${workspaceId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'brand_fonts',
+        filter: `workspace_id=eq.${workspaceId}`,
+      },
+      () => {
+        void syncAllMeta();
+      }
+    )
+    .subscribe();
 
   return () => {
     cancelled = true;
-    unsubRegular();
-    unsubBold();
+    void client.removeChannel(channel);
   };
 }
 
@@ -714,12 +554,13 @@ export async function saveBrandFontFile(
   validateFontFile(file);
   const buffer = await file.arrayBuffer();
 
-  // Verify the browser can actually parse this font before saving it
   const testFace = new FontFace('BrandIdentityFontVerify', buffer.slice(0));
   try {
     await testFace.load();
   } catch {
-    throw new Error('تعذر قراءة ملف الخط. تأكد أن الملف سليم بصيغة OpenType (.otf) أو TrueType (.ttf).');
+    throw new Error(
+      'تعذر قراءة ملف الخط. تأكد أن الملف سليم بصيغة OpenType (.otf) أو TrueType (.ttf).'
+    );
   }
 
   return enqueueMutation(async () => {
@@ -733,16 +574,18 @@ export async function saveBrandFontFile(
       syncedToCloud: false,
     };
 
-    // Save locally and apply immediately for instant visual feedback
     const existing = await readStoredRecord();
     const localRecord: StoredBrandFontRecord = {
       ...existing,
       [slot]: blob,
     };
     await writeStoredRecord(localRecord);
-    await applyStoredRecord(localRecord);
+    const localStatus = await applyStoredRecord(localRecord);
 
-    // Upload to Firestore so every other device receives this font automatically
+    if (!supabase) {
+      return localStatus;
+    }
+
     await uploadSlotToCloud(slot, blob, activeWorkspaceId);
 
     const syncedRecord: StoredBrandFontRecord = {
@@ -765,13 +608,11 @@ export async function saveBrandFontFilesAuto(files: FileList | File[]): Promise<
   if (list.length === 1) {
     const f = list[0];
     const existing = await readStoredRecord();
-    // If no regular exists yet, always place single upload into regular so normal & bold both work
     const slot: BrandFontSlot =
       existing.regular && isLikelyBoldFileName(f.name) ? 'bold' : 'regular';
     return saveBrandFontFile(slot, f);
   }
 
-  // Two files selected together: auto-assign Regular & Bold by filename
   const [f1, f2] = list;
   const f1Bold = isLikelyBoldFileName(f1.name);
   const f2Bold = isLikelyBoldFileName(f2.name);
@@ -799,14 +640,15 @@ export async function removeBrandFont(
     await writeStoredRecord(nextRecord);
     const status = await applyStoredRecord(nextRecord);
 
-    // Remove from Firestore so all other devices also revert cleanly
-    if (slot === 'all') {
-      await Promise.all([
-        deleteSlotFromCloud('regular', activeWorkspaceId),
-        deleteSlotFromCloud('bold', activeWorkspaceId),
-      ]);
-    } else {
-      await deleteSlotFromCloud(slot, activeWorkspaceId);
+    if (supabase) {
+      if (slot === 'all') {
+        await Promise.all([
+          deleteSlotFromCloud('regular', activeWorkspaceId),
+          deleteSlotFromCloud('bold', activeWorkspaceId),
+        ]);
+      } else {
+        await deleteSlotFromCloud(slot, activeWorkspaceId);
+      }
     }
 
     return status;
