@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 // A4 Landscape (297 x 210 mm) so all 14 columns have ample room for names and handwritten signatures
 export const DAILY_FLOW_A4_WIDTH_MM = 297;
@@ -190,33 +191,16 @@ export async function renderDailyPapersFlowCanvas(
   const metaValW = secMetaW - metaLabelW;
   ctx.fillRect(secMetaX + metaValW, hdrTopY, metaLabelW, hdrH);
 
-  // Draw RCJY logo inside rightmost cell
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const maxW = secLogoW * 0.88;
-    const maxH = hdrH * 0.80;
-    const ratio = sw / sh;
-    let drawW = maxW;
-    let drawH = drawW / ratio;
-    if (drawH > maxH) {
-      drawH = maxH;
-      drawW = drawH * ratio;
-    }
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      secLogoX + (secLogoW - drawW) / 2,
-      hdrTopY + (hdrH - drawH) / 2,
-      drawW,
-      drawH
-    );
-  }
+  // Draw official RCJY horizontal lockup logo inside rightmost cell
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    secLogoX + secLogoW * 0.06,
+    hdrTopY + hdrH * 0.09,
+    secLogoW * 0.88,
+    hdrH * 0.82,
+    'center'
+  );
 
   // Internal borders of header box
   ctx.strokeStyle = BORDER_COLOR;
@@ -338,8 +322,8 @@ export async function renderDailyPapersFlowCanvas(
   const tblHdrTotalH = height * 0.064;
 
   const rows = data.rows.length > 0 ? data.rows : createEmptyFlowRows(6);
-  const maxBodyH = height * 0.565;
-  const rowH = Math.min(height * 0.094, maxBodyH / Math.max(5, rows.length));
+  const maxBodyH = height * 0.525;
+  const rowH = Math.min(height * 0.088, maxBodyH / Math.max(5, rows.length));
 
   // 8 spacious columns (RTL right to left), sum of ratios = 1.00 (no الملاحظات column)
   const cols = [
@@ -549,7 +533,7 @@ export async function renderDailyPapersFlowCanvas(
   ctx.restore();
 
   // === COMPACT OFFICIAL APPROVAL FOOTER ===
-  const footerTopY = Math.max(tblBottomY + height * 0.032, height - height * 0.135);
+  const footerTopY = Math.max(tblBottomY + height * 0.026, height - height * 0.168);
   const halfW = contentW / 2;
   const rightCenterX = width - marginX - halfW / 2;
   const leftCenterX = marginX + halfW / 2;
@@ -600,6 +584,9 @@ export async function renderDailyPapersFlowCanvas(
   ctx.fillText('التوقيع والختم', leftCenterX, sigLineY + height * 0.020);
 
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

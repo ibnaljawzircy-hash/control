@@ -2,8 +2,8 @@ import { jsPDF } from 'jspdf';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
-import { ENVELOPE_STICKER_ORIG_URL } from './envelopeStickerPdf';
 import { buildQuestionEnvelopeItems } from './questionEnvelopePdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox, loadRcjyLogoImage, RCJY_COLORS } from './rcjyBrand';
 
 export const SUBMISSION_A4_WIDTH_MM = 297;
 export const SUBMISSION_A4_HEIGHT_MM = 210;
@@ -33,8 +33,8 @@ export interface QuestionsSubmissionPdfOptions {
   stageLabel?: string;
 }
 
-const NAVY_DARK = '#17365D';
-const NAVY_HEADER_BG = '#1B3A63';
+const NAVY_DARK = RCJY_COLORS.navy;
+const NAVY_HEADER_BG = RCJY_COLORS.navyLight;
 const ROW_ALT_BG = '#F8FAFC';
 const BORDER_COLOR = '#CBD5E1';
 const TEXT_MAIN = '#0F172A';
@@ -219,19 +219,8 @@ export function buildDefaultSubmissionRows(
   return rows;
 }
 
-let cachedBrandSheetPromise: Promise<HTMLImageElement | null> | null = null;
-
 export function loadRcjyLogoSourceImage(): Promise<HTMLImageElement | null> {
-  if (!cachedBrandSheetPromise) {
-    cachedBrandSheetPromise = new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = ENVELOPE_STICKER_ORIG_URL;
-    });
-  }
-  return cachedBrandSheetPromise;
+  return loadRcjyLogoImage();
 }
 
 function fitFontSize(
@@ -368,26 +357,16 @@ export async function renderSubmissionPageCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.115;
 
-  // Top-right RCJY logo cropped cleanly from /assets/envelope-sticker-orig.png
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.86;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  // Top-right official RCJY horizontal lockup logo
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.24,
+    marginTop + headerH * 0.06,
+    contentW * 0.24,
+    headerH * 0.86,
+    'right'
+  );
 
   // Center Title & Term Subtitle
   const titleText = toLatinDigits(options.title.trim() || 'نموذج متابعة تسليم أسئلة الاختبارات');
@@ -485,8 +464,8 @@ export async function renderSubmissionPageCanvas(
   // === TABLE GEOMETRY ===
   const tableTopY = dividerY + height * 0.018;
   const isLastPage = pageIndex === totalPages - 1;
-  const footerReserveH = isLastPage ? height * 0.115 : height * 0.045;
-  const availableTableH = height - tableTopY - footerReserveH - height * 0.025;
+  const footerReserveH = isLastPage ? height * 0.155 : height * 0.062;
+  const availableTableH = height - tableTopY - footerReserveH - height * 0.02;
 
   const headerRowH = height * 0.056;
   const maxBodyH = availableTableH - headerRowH;
@@ -653,7 +632,7 @@ export async function renderSubmissionPageCanvas(
 
   // === OFFICIAL SIGNATURES FOOTER ON LAST PAGE ===
   if (isLastPage) {
-    const sigTopY = height - height * 0.105;
+    const sigTopY = height - height * 0.145;
     const sigTitles = ['رئيس لجنة الكنترول', 'وكيل الشؤون التعليمية', 'مدير المدرسة'];
     const slotW = contentW / 3;
 
@@ -672,16 +651,19 @@ export async function renderSubmissionPageCanvas(
       ctx.strokeStyle = '#94A3B8';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(slotCenterX - slotW * 0.28, sigTopY + height * 0.052);
-      ctx.lineTo(slotCenterX + slotW * 0.28, sigTopY + height * 0.052);
+      ctx.moveTo(slotCenterX - slotW * 0.28, sigTopY + height * 0.048);
+      ctx.lineTo(slotCenterX + slotW * 0.28, sigTopY + height * 0.048);
       ctx.stroke();
 
       ctx.fillStyle = TEXT_MUTED;
       ctx.font = `500 ${Math.round(height * 0.0125)}px ${fontFamily}`;
-      ctx.fillText('الاسم والتوقيع', slotCenterX, sigTopY + height * 0.072);
+      ctx.fillText('الاسم والتوقيع', slotCenterX, sigTopY + height * 0.068);
     });
     ctx.restore();
   }
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

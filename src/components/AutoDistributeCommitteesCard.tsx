@@ -1,12 +1,12 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Download, Eye, EyeOff, FileSpreadsheet, Shuffle, Upload, X } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, FileSpreadsheet, Shuffle, Upload, X } from 'lucide-react';
 import { Committee, StageSchedule } from '../types/control';
 import {
   AutoDistributionResult,
   DistributableStudentInput,
   distributeStudentsAcrossStages,
 } from '../utils/distribution';
-import { exportDistributedCommitteesExcel, ImportedStudentRow } from '../utils/excel';
+import { ImportedStudentRow } from '../utils/excel';
 import { parseLatinInt } from '../utils/digits';
 import { formatActionError } from '../utils/errorFormat';
 
@@ -152,27 +152,24 @@ export function AutoDistributeCommitteesCard({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
-      {/* Header & Grouped Excel Action Toolbar */}
-      <div className="space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
-          <div className="flex items-center gap-2">
-            <Shuffle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0" />
-            <h2 className="text-base font-bold text-slate-950 dark:text-white leading-snug">
-              توزيع اللجان تلقائياً (دمج الصفوف داخل كل لجنة)
-            </h2>
+    <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 sm:p-6 space-y-5">
+      {/* Header & Committees Import Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
+            <Shuffle className="w-4 h-4" />
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            الأول–الثالث: المرحلة المتوسطة · الرابع–السادس: المرحلة الابتدائية
-          </p>
+          <h2 className="font-display text-base font-bold text-[#0A2A66] dark:text-white leading-snug">
+            توزيع اللجان تلقائياً (دمج الصفوف داخل كل لجنة)
+          </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {onTriggerImportCommittees && (
             <button
               type="button"
               onClick={onTriggerImportCommittees}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.99] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.99] rounded-xl transition-colors cursor-pointer whitespace-nowrap shadow-xs"
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
               استيراد اللجان
@@ -183,40 +180,10 @@ export function AutoDistributeCommitteesCard({
             <button
               type="button"
               onClick={onDownloadCommitteesTemplate}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200/90 dark:border-blue-800/80 hover:bg-blue-100/70 dark:hover:bg-blue-950/60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/35 border border-blue-200/90 dark:border-blue-800/80 hover:bg-blue-100/80 dark:hover:bg-blue-950/60 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
               قالب اللجان
-            </button>
-          )}
-
-          {(onTriggerImportCommittees || onDownloadCommitteesTemplate) &&
-            (onTriggerUpload || onDownloadTemplate) && (
-              <span
-                aria-hidden="true"
-                className="hidden sm:inline-block w-px h-5 bg-slate-200 dark:bg-slate-700 mx-1"
-              />
-            )}
-
-          {onTriggerUpload && (
-            <button
-              type="button"
-              onClick={onTriggerUpload}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5 shrink-0" />
-              استيراد ملف الأسماء
-            </button>
-          )}
-
-          {onDownloadTemplate && (
-            <button
-              type="button"
-              onClick={onDownloadTemplate}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
-              قالب الأسماء
             </button>
           )}
 
@@ -224,39 +191,12 @@ export function AutoDistributeCommitteesCard({
             <button
               type="button"
               onClick={() => setShowPreview((v) => !v)}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               {showPreview ? <EyeOff className="w-3.5 h-3.5 shrink-0" /> : <Eye className="w-3.5 h-3.5 shrink-0" />}
               {showPreview ? 'إخفاء المعاينة' : 'معاينة التوزيع الجديد'}
             </button>
           )}
-
-          <button
-            type="button"
-            disabled={preview.buckets.length === 0 && committees.length === 0}
-            onClick={() => {
-              if (hasPendingChange) {
-                exportDistributedCommitteesExcel(preview.buckets);
-              } else {
-                const liveBuckets = committees.map((c) => ({
-                  number: c.number,
-                  name: c.name,
-                  stageId: c.stageId,
-                  stageName:
-                    stages.find((s) => s.id === c.stageId)?.name ||
-                    (c.stageId === 'stage-middle' ? midStageName : elemStageName),
-                  students: c.students,
-                }));
-                exportDistributedCommitteesExcel(
-                  liveBuckets.length > 0 ? liveBuckets : preview.buckets
-                );
-              }
-            }}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            تصدير التوزيع إكسل
-          </button>
         </div>
       </div>
 
@@ -282,17 +222,12 @@ export function AutoDistributeCommitteesCard({
       {/* Inputs Row: Elementary Count + Middle Count + Primary Generate CTA & Secondary Actions */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 p-4 sm:p-5 rounded-xl bg-slate-50/80 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 items-start">
         <div className="md:col-span-4 space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <label
-              htmlFor="auto-dist-elementary"
-              className="block text-[13px] font-bold text-slate-900 dark:text-slate-100"
-            >
-              عدد اللجان للمرحلة الابتدائية
-            </label>
-            <span className="text-[11px] font-medium text-sky-700 dark:text-sky-400 whitespace-nowrap">
-              الرابع – السادس
-            </span>
-          </div>
+          <label
+            htmlFor="auto-dist-elementary"
+            className="block text-[13px] font-bold text-slate-900 dark:text-slate-100"
+          >
+            عدد اللجان للمرحلة الابتدائية
+          </label>
           <input
             id="auto-dist-elementary"
             type="text"
@@ -304,7 +239,7 @@ export function AutoDistributeCommitteesCard({
               const v = Math.max(0, Math.min(60, parseLatinInt(e.target.value, 0)));
               setElementaryCount(v);
             }}
-            className="w-full h-11 px-3 py-0 leading-none text-lg font-mono tabular-nums font-bold text-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-600/25 focus:border-red-600 transition-colors"
+            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8] transition-colors"
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
             {elemSummary && elemSummary.studentCount > 0 ? (
@@ -327,17 +262,12 @@ export function AutoDistributeCommitteesCard({
         </div>
 
         <div className="md:col-span-4 space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <label
-              htmlFor="auto-dist-middle"
-              className="block text-[13px] font-bold text-slate-900 dark:text-slate-100"
-            >
-              عدد اللجان للمرحلة المتوسطة
-            </label>
-            <span className="text-[11px] font-medium text-indigo-700 dark:text-indigo-400 whitespace-nowrap">
-              الأول – الثالث
-            </span>
-          </div>
+          <label
+            htmlFor="auto-dist-middle"
+            className="block text-[13px] font-bold text-slate-900 dark:text-slate-100"
+          >
+            عدد اللجان للمرحلة المتوسطة
+          </label>
           <input
             id="auto-dist-middle"
             type="text"
@@ -349,7 +279,7 @@ export function AutoDistributeCommitteesCard({
               const v = Math.max(0, Math.min(60, parseLatinInt(e.target.value, 0)));
               setMiddleCount(v);
             }}
-            className="w-full h-11 px-3 py-0 leading-none text-lg font-mono tabular-nums font-bold text-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-600/25 focus:border-red-600 transition-colors"
+            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8] transition-colors"
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
             {midSummary && midSummary.studentCount > 0 ? (
@@ -376,7 +306,7 @@ export function AutoDistributeCommitteesCard({
             type="button"
             disabled={generating || (elementaryCount <= 0 && middleCount <= 0) || sourcePool.length === 0}
             onClick={handleGenerate}
-            className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer whitespace-nowrap shadow-xs"
+            className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 text-xs font-bold text-white bg-gradient-to-l from-[#0A2A66] to-[#1D4ED8] hover:from-[#08204E] hover:to-[#1E40AF] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed rounded-xl transition-all cursor-pointer whitespace-nowrap shadow-xs"
           >
             <Shuffle className="w-4 h-4 shrink-0" />
             {generating ? 'جاري التوليد والتوزيع...' : 'توليد تلقائي وتوزيع اللجان'}

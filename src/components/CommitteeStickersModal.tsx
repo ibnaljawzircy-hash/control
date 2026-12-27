@@ -24,6 +24,7 @@ import {
   STICKERS_PER_PAGE,
   StickerRenderOptions,
 } from '../utils/stickerPdf';
+import { loadRcjyLogoImage, RCJY_LOGO_URL } from '../utils/rcjyBrand';
 
 const LOGO_STORAGE_KEY = 'control_room_sticker_logo_v1';
 const TITLE_STORAGE_KEY = 'control_room_sticker_title_v1';
@@ -301,7 +302,7 @@ export function CommitteeStickersModal({
     try {
       const logoImg = renderOptions.logoDataUrl
         ? await loadImageElement(renderOptions.logoDataUrl)
-        : null;
+        : await loadRcjyLogoImage();
       const offscreen = document.createElement('canvas');
       const pageDataUrls: string[] = [];
 
@@ -496,14 +497,33 @@ export function CommitteeStickersModal({
                   </div>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => logoInputRef.current?.click()}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-xl border-2 border-dashed border-blue-300 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20 hover:bg-blue-50 dark:hover:bg-blue-950/35 text-xs font-bold text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
-                >
-                  <ImagePlus className="w-4 h-4" />
-                  إضافة صورة الشعار (PNG / JPG)
-                </button>
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#1D4ED8]/20 dark:border-blue-900/50 bg-[#EEF4FF]/60 dark:bg-blue-950/20">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-14 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
+                      <img
+                        src={RCJY_LOGO_URL}
+                        alt="شعار الهيئة الملكية للجبيل وينبع"
+                        className="max-w-full max-h-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#0A2A66] dark:text-sky-200">
+                        شعار الهيئة الملكية (الافتراضي)
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        مُفعّل تلقائياً أعلى كل استكر
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#1D4ED8] dark:text-sky-300 hover:bg-white/80 dark:hover:bg-blue-950/50 rounded-lg cursor-pointer shrink-0"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    تخصيص
+                  </button>
+                </div>
               )}
             </div>
 

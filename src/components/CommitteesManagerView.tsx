@@ -43,6 +43,7 @@ import {
   resolveCommitteeProctorDuty,
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
+import { RCJY_LOGO_URL } from '../utils/rcjyBrand';
 import { AutoDistributeCommitteesCard } from './AutoDistributeCommitteesCard';
 import { getTeacherScreenUrl } from './QrCodeModal';
 import { parseLatinInt } from '../utils/digits';
@@ -619,10 +620,12 @@ export function CommitteesManagerView({
   return (
     <section className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-200/85 dark:border-slate-800/85">
         <div className="flex items-center gap-2.5 min-w-0">
-          <GraduationCap className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0" />
-          <h1 className="text-base sm:text-lg font-bold text-slate-950 dark:text-white leading-snug">
+          <div className="w-9 h-9 rounded-xl bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <h1 className="font-display text-base sm:text-lg font-bold text-[#0A2A66] dark:text-white leading-snug">
             إدارة القاعات وتصنيف اللجان حسب المرحلة
           </h1>
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap">
@@ -695,7 +698,7 @@ export function CommitteesManagerView({
             <button
               type="button"
               onClick={() => setShowClearConfirm(true)}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-red-700 dark:text-red-400 bg-red-50/60 dark:bg-red-950/30 border border-red-200/90 dark:border-red-900/70 hover:bg-red-100/70 dark:hover:bg-red-950/50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-red-700 dark:text-red-400 bg-red-50/75 dark:bg-red-950/30 border border-red-200/90 dark:border-red-900/70 hover:bg-red-100/80 dark:hover:bg-red-950/50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               مسح البيانات السابقة
@@ -709,7 +712,7 @@ export function CommitteesManagerView({
               setShowAddCommittee(false);
               setShowAutoDistribute(false);
             }}
-            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer surface-card"
           >
             <Plus className="w-3.5 h-3.5" />
             إضافة مرحلة أخرى
@@ -748,9 +751,9 @@ export function CommitteesManagerView({
                 <button
                   type="button"
                   onClick={onShowAllQr}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-[#F4F7FC] dark:hover:bg-slate-800 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <QrCode className="w-3.5 h-3.5 shrink-0 text-red-700 dark:text-red-400" />
+                  <QrCode className="w-3.5 h-3.5 shrink-0 text-[#1D4ED8] dark:text-sky-400" />
                   <span>باركود القاعات</span>
                 </button>
                 <button
@@ -763,9 +766,9 @@ export function CommitteesManagerView({
                       openAddCommitteeForm();
                     }
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-[#F4F7FC] dark:hover:bg-slate-800 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <Plus className="w-3.5 h-3.5 shrink-0 text-[#0A2A66] dark:text-sky-300" />
                   <span>إضافة لجنة</span>
                 </button>
               </div>
@@ -790,8 +793,8 @@ export function CommitteesManagerView({
             onClick={() => setStageFilter('all')}
             className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
               stageFilter === 'all'
-                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                ? 'bg-[#0A2A66] dark:bg-sky-500 text-white dark:text-slate-950 border-[#0A2A66] dark:border-sky-500'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-[#1D4ED8]/40'
             }`}
           >
             <span>جميع اللجان</span>
@@ -807,7 +810,7 @@ export function CommitteesManagerView({
                 key={st.id}
                 className={`inline-flex items-center rounded-lg border transition-colors ${
                   active
-                    ? 'bg-red-700 text-white border-red-800'
+                    ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
                     : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
@@ -1797,7 +1800,7 @@ export function CommitteesManagerView({
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] rounded-lg cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     طباعة الكشف
@@ -1814,22 +1817,29 @@ export function CommitteesManagerView({
               </div>
 
               {/* Printable Body */}
-              <div className="p-5 overflow-y-auto space-y-4 print:overflow-visible print:p-4">
-                <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 print:border-slate-400">
-                  <div>
-                    <p className="text-xs font-semibold text-red-700 print:text-black">
-                      منصة كنترول الاختبارات · {stName}
-                    </p>
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 print:text-black">
-                      {printCommittee.name}
-                      {(() => {
-                        const loc = [printCommittee.room, printCommittee.floor]
-                          .map((v) => v.trim())
-                          .filter(Boolean)
-                          .join(' · ');
-                        return loc ? ` — ${loc}` : '';
-                      })()}
-                    </h3>
+              <div className="relative p-5 overflow-y-auto space-y-4 print:overflow-visible print:p-4">
+                <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 print:border-slate-400">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={RCJY_LOGO_URL}
+                      alt="الهيئة الملكية للجبيل وينبع"
+                      className="h-10 sm:h-11 w-auto object-contain shrink-0"
+                    />
+                    <div className="border-r border-slate-200 dark:border-slate-800 pr-3">
+                      <p className="text-xs font-semibold text-[#1D4ED8] print:text-[#0A2A66]">
+                        منصة كنترول الاختبارات · {stName}
+                      </p>
+                      <h3 className="text-lg font-bold text-[#0A2A66] dark:text-slate-100 print:text-black">
+                        {printCommittee.name}
+                        {(() => {
+                          const loc = [printCommittee.room, printCommittee.floor]
+                            .map((v) => v.trim())
+                            .filter(Boolean)
+                            .join(' · ');
+                          return loc ? ` — ${loc}` : '';
+                        })()}
+                      </h3>
+                    </div>
                   </div>
                   <div className="text-left text-xs text-slate-600 dark:text-slate-300 tabular-nums space-y-0.5 print:text-black">
                     <div>
@@ -1906,6 +1916,12 @@ export function CommitteesManagerView({
                     </table>
                   </div>
                 )}
+
+                {/* Official RCJY Footer */}
+                <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 print:border-slate-200 flex items-center justify-between text-xs font-bold text-[#7B3FF2]">
+                  <span>صناعة وحياة</span>
+                  <span dir="ltr" className="font-semibold">RCJY.gov.sa</span>
+                </div>
               </div>
             </div>
           </div>

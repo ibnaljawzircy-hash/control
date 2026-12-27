@@ -1130,24 +1130,38 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
-      {/* Top Bar — Clean 3-Zone Contract on Desktop, Compact 2-Slot Bar on Mobile */}
+    <div className="min-h-screen bg-[#F6F9FC] dark:bg-[#080D18] text-slate-900 dark:text-slate-100 flex flex-col">
+      {/* Top Bar — Light Institutional RCJY Header */}
       {!wallboardMode && (
-        <header className="relative z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 print:hidden">
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
-            {/* Zone 1: Single-line Brand Wordmark */}
+        <header className="sticky top-0 z-30 bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-b border-[#0A2A66]/10 dark:border-slate-800/90 shadow-[0_1px_3px_rgba(10,42,102,0.04)] print:hidden">
+          <div aria-hidden="true" className="h-[3px] w-full rcjy-top-ribbon" />
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 h-15 md:h-16 flex items-center justify-between gap-4 md:gap-8">
+            {/* Zone 1: Official RCJY Lockup + Platform Title */}
             <button
               type="button"
               onClick={() => setActiveTab('board')}
-              className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded"
+              className="inline-flex items-center gap-3 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35 rounded-lg py-1"
             >
-              كنترول الاختبارات
+              <span className="inline-flex items-center justify-center rounded-lg bg-white px-1.5 py-0.5 dark:px-2 dark:py-1 dark:shadow-2xs">
+                <img
+                  src="/assets/aistudio/RCJY_Horizontal_Lockup_156339ec.png"
+                  alt="الهيئة الملكية للجبيل وينبع"
+                  className="h-8 sm:h-9 w-auto object-contain select-none"
+                />
+              </span>
+              <span
+                aria-hidden="true"
+                className="hidden sm:block h-6 w-px bg-slate-200 dark:bg-slate-700"
+              />
+              <span className="font-display text-sm sm:text-base font-bold text-[#0A2A66] dark:text-white">
+                كنترول الاختبارات
+              </span>
             </button>
 
             {/* Zone 2: Clean Single-Line Navigation Links (Desktop) */}
             <nav
               aria-label="التنقل الرئيسي"
-              className="hidden md:flex items-center gap-4 lg:gap-6"
+              className="hidden md:flex items-center gap-5 lg:gap-7"
             >
               {(
                 [
@@ -1164,17 +1178,17 @@ export default function App() {
                     key={tab}
                     type="button"
                     onClick={() => setActiveTab(tab)}
-                    className={`relative py-5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`relative py-5 font-display text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
-                        ? 'text-slate-950 dark:text-white font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'text-[#0A2A66] dark:text-sky-300 font-semibold'
+                        : 'text-slate-500 dark:text-slate-400 font-medium hover:text-[#0A2A66] dark:hover:text-slate-100'
                     }`}
                   >
                     {label}
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-0.5 bg-red-700 dark:bg-red-500"
+                        className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-t-full bg-gradient-to-l from-[#0A2A66] via-[#1D4ED8] to-[#38BDF8]"
                       />
                     )}
                   </button>
@@ -1190,7 +1204,7 @@ export default function App() {
         className={`flex-1 w-full mx-auto ${qrModalMode ? 'print:hidden' : ''} ${
           wallboardMode
             ? 'max-w-none px-4 sm:px-5 py-4 pb-6'
-            : 'max-w-[1480px] px-4 sm:px-6 py-4 sm:py-5 pb-24 md:pb-6'
+            : 'max-w-[1480px] px-4 sm:px-6 py-5 sm:py-6 pb-24 md:pb-8'
         }`}
       >
         {actionErrorToast && (
@@ -1255,10 +1269,10 @@ export default function App() {
           </div>
         ) : activeTab === 'board' ? (
           <div className="space-y-4">
-            {/* Compact Control Room Strip (Day Navigation + Auto Schedule Status + Summary Metrics + Operational Controls) */}
+            {/* Executive Control Room Strip (Day Navigation + Auto Schedule Status + Summary Metrics + Operational Controls) */}
             <section
               aria-label="ملخص الفترة وأدوات التحكم"
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+              className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card px-4 sm:px-5 py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4"
             >
               {/* Start side: Day Switcher (Past / Current / Upcoming) + Period Title + Summary Counters */}
               <div className="space-y-2 min-w-0">
@@ -1331,15 +1345,14 @@ export default function App() {
 
                     {dayViewMode === 'live' ? (
                       <>
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60 text-[11px] font-bold">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/60 text-[11px] font-semibold">
                           اليوم الحالي
                         </span>
                         <button
                           type="button"
                           onClick={handleSaveAllDayArchive}
                           disabled={savingDayArchive || stats.total === 0}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-50 transition-colors cursor-pointer"
                         >
                           <Archive className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                           {savingDayArchive ? 'جاري الحفظ...' : 'حفظ يوم الاختبار'}
@@ -1369,7 +1382,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setBoardDayId(null)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold text-white bg-red-700 hover:bg-red-800 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           العودة لليوم الحالي
@@ -1413,7 +1426,7 @@ export default function App() {
                       </h1>
 
                       {stages.length > 1 && (
-                        <span className="text-xs font-semibold text-red-700 dark:text-red-400">
+                        <span className="text-xs font-semibold text-[#1D4ED8] dark:text-sky-400">
                           · {activeSch.stageName}
                         </span>
                       )}
@@ -1549,12 +1562,12 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {dayViewMode === 'live' ? (
                   <div
-                    className={`flex items-center gap-3 px-3 py-1.5 rounded-lg border ${
+                    className={`flex items-center gap-3.5 px-3.5 py-2 rounded-xl border ${
                       liveSchedule.stage === CountdownStage.FINISHED
-                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900'
+                        ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-200/90 dark:border-rose-900'
                         : liveSchedule.stage === CountdownStage.MIDPOINT
-                          ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900'
-                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                          ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200/90 dark:border-amber-900'
+                          : 'bg-slate-50/90 dark:bg-slate-950/80 border-slate-200/80 dark:border-slate-800'
                     }`}
                   >
                     <div className="text-right">
@@ -1650,14 +1663,14 @@ export default function App() {
                   onClick={() => setSoundEnabled((v) => !v)}
                   title={soundEnabled ? 'التنبيه الصوتي مفعل' : 'التنبيه الصوتي مكتوم'}
                   aria-label={soundEnabled ? 'كتم التنبيه الصوتي' : 'تفعيل التنبيه الصوتي'}
-                  className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
                     soundEnabled
-                      ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 text-slate-500'
+                      ? 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 hover:border-slate-300 dark:hover:bg-slate-800'
+                      : 'border-slate-200/80 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-950 text-slate-500'
                   }`}
                 >
                   {soundEnabled ? (
-                    <Volume2 className="w-4 h-4 text-red-700 dark:text-red-400" />
+                    <Volume2 className="w-4 h-4 text-[#1D4ED8] dark:text-sky-400" />
                   ) : (
                     <VolumeX className="w-4 h-4" />
                   )}
@@ -1669,7 +1682,7 @@ export default function App() {
                   type="button"
                   onClick={() => setDarkMode((d) => !d)}
                   aria-label={darkMode ? 'التبديل للوضع الفاتح' : 'التبديل للوضع الداكن'}
-                  className="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] inline-flex items-center justify-center rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
@@ -1678,7 +1691,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleFullscreen}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-slate-300 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {wallboardMode ? (
                     <>
@@ -1759,12 +1772,12 @@ export default function App() {
             {/* Unified Horizontal Sliding Filter & Sort Strip */}
             <div
               ref={boardFilterStripRef}
-              className="flex items-center xl:justify-between gap-2 overflow-x-auto snap-x snap-proximity no-scrollbar py-0.5 px-0.5 max-w-full"
+              className="flex items-center xl:justify-between gap-2.5 overflow-x-auto snap-x snap-proximity no-scrollbar py-0.5 px-0.5 max-w-full"
             >
               <div
                 role="tablist"
                 aria-label="تصفية اللجان"
-                className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/60 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0"
+                className="flex items-center gap-1 p-1 rounded-xl bg-slate-200/65 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 shrink-0"
               >
                 {(
                   [
@@ -1794,12 +1807,12 @@ export default function App() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setBoardFilter(val)}
-                      className={`snap-center min-h-[36px] sm:min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`snap-center min-h-[36px] sm:min-h-[34px] px-3.5 py-1.5 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? val === 'alerts' && stats.alerted > 0
                             ? 'bg-red-700 text-white shadow-xs font-semibold'
-                            : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs font-semibold'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                            : 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.08)] font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       {label}
@@ -1808,13 +1821,13 @@ export default function App() {
                 })}
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 {stages.length > 1 && (
                   <select
                     aria-label="تصفية حسب المرحلة الدراسية"
                     value={stageFilter}
                     onChange={(e) => setStageFilter(e.target.value)}
-                    className="snap-center h-[42px] sm:h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 cursor-pointer shrink-0 whitespace-nowrap"
+                    className="snap-center h-[42px] sm:h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 surface-card cursor-pointer shrink-0 whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-red-600/20"
                   >
                     <option value="all">جميع المراحل ({stages.length})</option>
                     {stages.map((st) => (
@@ -1827,16 +1840,16 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPrioritizeAlerts((p) => !p)}
-                  className="snap-center inline-flex items-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="snap-center inline-flex items-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 surface-card hover:bg-slate-50 hover:border-slate-300 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                   {prioritizeAlerts ? 'الترتيب: اللجان الطارئة أولاً' : 'الترتيب: حسب رقم اللجنة'}
                 </button>
                 {wallboardMode && (
                   <button
                     type="button"
                     onClick={() => openQuickRequestForCommittee(undefined)}
-                    className="snap-center inline-flex items-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-3.5 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                    className="snap-center inline-flex items-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] rounded-xl shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     تسجيل طلب
@@ -2010,13 +2023,30 @@ export default function App() {
         })()}
       </main>
 
+      {/* Subtle Official RCJY Footer (Desktop) */}
+      {!wallboardMode && (
+        <footer className="hidden md:block border-t border-[#0A2A66]/10 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/50 print:hidden">
+          <div className="max-w-[1480px] mx-auto px-6 py-3 flex items-center justify-between text-xs">
+            <span className="font-display font-semibold text-[#7B3FF2] dark:text-violet-300">
+              صناعة وحياة
+            </span>
+            <span
+              dir="ltr"
+              className="font-display font-medium text-[#7B3FF2] dark:text-violet-300"
+            >
+              RCJY.gov.sa
+            </span>
+          </div>
+        </footer>
+      )}
+
       {/* Mobile Thumb-Zone Bottom Tab Bar */}
       {!wallboardMode && (
         <nav
           aria-label="التنقل السريع للجوال"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe print:hidden"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#0A2A66]/10 dark:border-slate-800/80 shadow-[0_-2px_10px_rgba(10,42,102,0.05)] pb-safe print:hidden"
         >
-          <div className="grid grid-cols-5 h-[60px]">
+          <div className="grid grid-cols-5 h-[62px]">
             {(
               [
                 ['board', 'اللجان', LayoutGrid],
@@ -2034,14 +2064,20 @@ export default function App() {
                   onClick={() => setActiveTab(tab)}
                   className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors cursor-pointer ${
                     active
-                      ? 'text-red-700 dark:text-red-400 font-bold'
+                      ? 'text-[#0A2A66] dark:text-sky-300 font-bold'
                       : 'text-slate-500 dark:text-slate-400 font-medium'
                   }`}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-gradient-to-l from-[#0A2A66] via-[#1D4ED8] to-[#38BDF8]"
+                    />
+                  )}
                   <div className="relative">
                     <Icon className="w-5 h-5" aria-hidden="true" />
                     {tab === 'board' && liveAlertedCount > 0 && (
-                      <span className="absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-700 text-white text-[10px] font-mono tabular-nums font-bold inline-flex items-center justify-center">
+                      <span className="absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-700 text-white text-[10px] font-mono tabular-nums font-bold inline-flex items-center justify-center shadow-xs">
                         {liveAlertedCount}
                       </span>
                     )}

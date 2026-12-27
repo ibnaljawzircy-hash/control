@@ -189,29 +189,29 @@ export function ControlMembersPanel({
   return (
     <div className="space-y-5">
       {/* Top Header & Save Action */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5">
+      <div className="rounded-2xl border border-[#0A2A66]/10 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 flex items-center justify-center shrink-0">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#0A2A66] dark:text-white">
                   البيانات الأساسية للكنترول وأعضائه
                 </h2>
                 {hasUnsavedChanges ? (
-                  <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                  <span className="inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/90 dark:border-amber-800">
                     تغييرات غير محفوظة
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/60">
                     <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                     محفوظ ومزامن
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                 إدارة أسماء القيادة ومسؤولي لجنة الاختبارات وأعضاء الكنترول؛ وتُدرج هذه البيانات تلقائياً في النماذج والمحاضر الرسمية.
               </p>
             </div>
@@ -221,7 +221,7 @@ export function ControlMembersPanel({
             type="button"
             disabled={saving || !hasUnsavedChanges}
             onClick={handleSave}
-            className="inline-flex items-center justify-center gap-2 h-10 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-500 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 text-xs font-bold text-white bg-gradient-to-l from-[#0A2A66] to-[#1D4ED8] hover:from-[#08204E] hover:to-[#1E40AF] disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-800 dark:disabled:to-slate-800 disabled:text-slate-500 dark:disabled:text-slate-500 rounded-xl transition-all cursor-pointer disabled:cursor-not-allowed shrink-0 shadow-xs"
           >
             {saving ? (
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -236,16 +236,16 @@ export function ControlMembersPanel({
       {/* Leadership Cards (مدير المدرسة · رئيس لجنة الاختبارات · رئيس الكنترول) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 1. مدير المدرسة */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
                 <Award className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
                 <label
                   htmlFor="control-school-principal"
-                  className="block text-sm font-bold text-slate-900 dark:text-slate-100"
+                  className="block font-display text-sm font-bold text-slate-950 dark:text-white"
                 >
                   مدير المدرسة
                 </label>
@@ -287,16 +287,16 @@ export function ControlMembersPanel({
         </div>
 
         {/* 2. رئيس لجنة الاختبارات */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
                 <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
                 <label
                   htmlFor="control-exam-chair"
-                  className="block text-sm font-bold text-slate-900 dark:text-slate-100"
+                  className="block font-display text-sm font-bold text-slate-950 dark:text-white"
                 >
                   رئيس لجنة الاختبارات
                 </label>
@@ -338,16 +338,16 @@ export function ControlMembersPanel({
         </div>
 
         {/* 3. رئيس الكنترول */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <UserCheck className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
                 <label
                   htmlFor="control-head-name"
-                  className="block text-sm font-bold text-slate-900 dark:text-slate-100"
+                  className="block font-display text-sm font-bold text-slate-950 dark:text-white"
                 >
                   رئيس الكنترول
                 </label>
@@ -390,14 +390,14 @@ export function ControlMembersPanel({
       </div>
 
       {/* Control Room Members Section (أعضاء الكنترول) */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4" aria-hidden="true" />
+      <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3.5 border-b border-slate-200/85 dark:border-slate-800/85">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-900/60 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+              <Users className="w-4.5 h-4.5" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="font-display text-sm sm:text-base font-bold text-slate-950 dark:text-white">
                 أعضاء الكنترول
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -406,7 +406,7 @@ export function ControlMembersPanel({
             </div>
           </div>
 
-          <div className="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg self-start sm:self-center">
+          <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800 px-3 py-1.5 rounded-xl self-start sm:self-center tabular-nums">
             إجمالي الأعضاء: {controlMembers.length}
           </div>
         </div>

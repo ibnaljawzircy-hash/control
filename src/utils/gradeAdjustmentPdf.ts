@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 export const GRADE_FORM_A4_WIDTH_MM = 210;
 export const GRADE_FORM_A4_HEIGHT_MM = 297;
@@ -186,26 +187,16 @@ export async function renderGradeAdjustmentPageCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.088;
 
-  // Top-right RCJY logo cropped cleanly from /assets/envelope-sticker-orig.png
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.82;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  // Top-right official RCJY horizontal lockup logo
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.48,
+    marginTop + headerH * 0.08,
+    contentW * 0.48,
+    headerH * 0.84,
+    'right'
+  );
 
   // Title Banner on Left / Center-Left
   ctx.save();
@@ -465,10 +456,10 @@ export async function renderGradeAdjustmentPageCanvas(
 
   // === BODY ROWS (Always display at least 11 rows on page 1, matching official sheet) ===
   const rowsToDrawCount = Math.max(pageRows.length, pageIndex === 0 ? DEFAULT_GRADE_FORM_ROWS : 1);
-  const footerBlockH = height * 0.165;
-  const bottomMargin = height * 0.032;
-  const availableBodyH = height - (tableTopY + totalHeaderH) - footerBlockH - bottomMargin - height * 0.026;
-  const rowH = Math.min(height * 0.044, availableBodyH / rowsToDrawCount);
+  const footerBlockH = height * 0.155;
+  const bottomMargin = height * 0.062;
+  const availableBodyH = height - (tableTopY + totalHeaderH) - footerBlockH - bottomMargin - height * 0.022;
+  const rowH = Math.min(height * 0.042, availableBodyH / rowsToDrawCount);
 
   for (let i = 0; i < rowsToDrawCount; i++) {
     const row = pageRows[i];
@@ -698,6 +689,9 @@ export async function renderGradeAdjustmentPageCanvas(
     ctx.strokeRect(marginX, decisionTopY, contentW, footerBlockH);
     ctx.restore();
   }
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

@@ -4,6 +4,7 @@ import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { resolveUnifiedGradeForStage } from './questionEnvelopePdf';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 import { getSessionStages } from './schedule';
 
 export const HANDOVER_A4_WIDTH_MM = 210;
@@ -179,25 +180,15 @@ export async function renderAnswerSheetHandoverCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.070;
 
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.84;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.44,
+    marginTop + headerH * 0.06,
+    contentW * 0.44,
+    headerH * 0.86,
+    'right'
+  );
 
   // Title Badge on Left
   ctx.save();
@@ -245,8 +236,8 @@ export async function renderAnswerSheetHandoverCanvas(
     data.rows.length > 0 ? data.rows : createEmptyHandoverRows(DEFAULT_HANDOVER_ROW_COUNT);
   const footerRowH = height * 0.032;
   const footerTotalH = footerRowH * 2;
-  const maxBodyH = height - tblTopY - tblHdrH - footerTotalH - height * 0.024;
-  const rowH = Math.min(height * 0.0285, maxBodyH / Math.max(DEFAULT_HANDOVER_ROW_COUNT, rows.length));
+  const maxBodyH = height - tblTopY - tblHdrH - footerTotalH - height * 0.062;
+  const rowH = Math.min(height * 0.0275, maxBodyH / Math.max(DEFAULT_HANDOVER_ROW_COUNT, rows.length));
 
   const colRatios = [0.065, 0.175, 0.440, 0.320];
   const colRects: Array<{ x: number; w: number }> = [];
@@ -471,6 +462,9 @@ export async function renderAnswerSheetHandoverCanvas(
   ctx.lineWidth = 1.8;
   ctx.strokeRect(marginX, tblTopY, contentW, tblBottomY - tblTopY);
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

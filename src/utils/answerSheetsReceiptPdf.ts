@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 export const RECEIPT_A4_WIDTH_MM = 210;
 export const RECEIPT_A4_HEIGHT_MM = 297;
@@ -249,25 +250,15 @@ export async function renderAnswerSheetsReceiptCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.082;
 
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.82;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.42,
+    marginTop + headerH * 0.08,
+    contentW * 0.42,
+    headerH * 0.84,
+    'right'
+  );
 
   // Title Badge on Left
   ctx.save();
@@ -416,8 +407,8 @@ export async function renderAnswerSheetsReceiptCanvas(
   const tblHdrH = height * 0.048;
   const rows = data.rows.length > 0 ? data.rows : createDefaultReceiptRows(11);
   const totalRowH = height * 0.042;
-  const availableBodyH = height * 0.56;
-  const rowH = Math.min(height * 0.046, availableBodyH / Math.max(11, rows.length));
+  const availableBodyH = height * 0.525;
+  const rowH = Math.min(height * 0.044, availableBodyH / Math.max(11, rows.length));
 
   const cols = [
     { key: 'committee', label: 'اللجنة', ratio: 0.075, align: 'center' as const },
@@ -623,7 +614,7 @@ export async function renderAnswerSheetsReceiptCanvas(
   ctx.restore();
 
   // === OFFICIAL APPROVAL FOOTER (2 Columns) ===
-  const footerTopY = Math.max(tblBottomY + height * 0.025, height - height * 0.112);
+  const footerTopY = Math.max(tblBottomY + height * 0.022, height - height * 0.145);
   const halfW = contentW / 2;
   const rightCenterX = width - marginX - halfW / 2;
   const leftCenterX = marginX + halfW / 2;
@@ -676,6 +667,9 @@ export async function renderAnswerSheetsReceiptCanvas(
   ctx.fillText('التوقيع والختم', leftCenterX, sigLineY + height * 0.015);
 
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

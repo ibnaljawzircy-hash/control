@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 export const QUESTION_ERROR_A4_WIDTH_MM = 210;
 export const QUESTION_ERROR_A4_HEIGHT_MM = 297;
@@ -244,25 +245,15 @@ export async function renderQuestionErrorReportCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.086;
 
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.82;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.45,
+    marginTop + headerH * 0.08,
+    contentW * 0.45,
+    headerH * 0.84,
+    'right'
+  );
 
   // Title Badge on Left
   ctx.save();
@@ -700,12 +691,12 @@ export async function renderQuestionErrorReportCanvas(
   ctx.strokeRect(marginX, sigTopY, contentW, sigTableH);
   ctx.restore();
 
-  // === BOTTOM LEFT: يعتمد مدير المدرسة (عبدالعزيز بن محمد الشهري) ===
+  // === BOTTOM LEFT: يعتمد مدير المدرسة ===
   const principalBlockW = contentW * 0.44;
   const principalCenterX = marginX + principalBlockW / 2;
-  const principalTopY = Math.max(
-    sigTopY + sigTableH + height * 0.026,
-    height - height * 0.118
+  const principalTopY = Math.min(
+    Math.max(sigTopY + sigTableH + height * 0.02, height - height * 0.145),
+    height - height * 0.138
   );
 
   ctx.save();
@@ -729,9 +720,9 @@ export async function renderQuestionErrorReportCanvas(
     fontFamily
   );
   ctx.font = `700 ${pSize}px ${fontFamily}`;
-  ctx.fillText(pName, principalCenterX, principalTopY + height * 0.031);
+  ctx.fillText(pName, principalCenterX, principalTopY + height * 0.029);
 
-  const sigLineY = principalTopY + height * 0.064;
+  const sigLineY = principalTopY + height * 0.060;
   ctx.strokeStyle = '#94A3B8';
   ctx.lineWidth = 1.3;
   ctx.beginPath();
@@ -743,6 +734,9 @@ export async function renderQuestionErrorReportCanvas(
   ctx.font = `500 ${Math.round(height * 0.0115)}px ${fontFamily}`;
   ctx.fillText('التوقيع والختم', principalCenterX, sigLineY + height * 0.016);
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

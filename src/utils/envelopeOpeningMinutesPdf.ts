@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 export const MINUTES_A4_WIDTH_MM = 210;
 export const MINUTES_A4_HEIGHT_MM = 297;
@@ -167,25 +168,15 @@ export async function renderEnvelopeOpeningMinutesCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.092;
 
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.82;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.46,
+    marginTop + headerH * 0.08,
+    contentW * 0.46,
+    headerH * 0.84,
+    'right'
+  );
 
   // Title Badge on Left
   ctx.save();
@@ -531,8 +522,8 @@ export async function renderEnvelopeOpeningMinutesCanvas(
   ctx.restore();
 
   // === OFFICIAL SIGNATURES FOOTER (2 Columns: Right = Control Head, Left = Principal) ===
-  const footerBoxH = height * 0.145;
-  const footerTopY = height - height * 0.055 - footerBoxH;
+  const footerBoxH = height * 0.135;
+  const footerTopY = height - height * 0.072 - footerBoxH;
   const halfW = contentW / 2;
   const rightCenterX = width - marginX - halfW / 2;
   const leftCenterX = marginX + halfW / 2;
@@ -611,6 +602,9 @@ export async function renderEnvelopeOpeningMinutesCanvas(
   ctx.fillText('التوقيع والختم', leftCenterX, footerTopY + footerBoxH * 0.94);
 
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

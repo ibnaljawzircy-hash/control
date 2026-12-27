@@ -130,22 +130,22 @@ export function CommitteeCard({
             onSelect(committee);
           }
         }}
-        className={`group relative flex flex-col justify-between rounded-xl border transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-600 dark:focus-visible:ring-offset-slate-950 ${
+        className={`group relative flex flex-col justify-between rounded-2xl border transition-all duration-200 cursor-pointer hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-600 dark:focus-visible:ring-offset-slate-950 ${
           hasPending
-            ? 'bg-red-700 border-red-800 text-white shadow-sm hover:bg-red-800/95'
-            : 'bg-red-800 border-red-900 text-white shadow-sm hover:bg-red-900/95'
-        } ${wallboardMode ? 'p-5 min-h-[224px]' : 'p-4 min-h-[206px]'}`}
+            ? 'bg-gradient-to-br from-red-700 to-rose-800 border-red-800/90 text-white shadow-[0_8px_20px_-8px_rgba(185,28,28,0.45)] hover:shadow-[0_12px_26px_-8px_rgba(185,28,28,0.55)]'
+            : 'bg-gradient-to-br from-red-800 to-rose-900 border-red-900/90 text-white shadow-[0_6px_18px_-8px_rgba(136,19,55,0.42)] hover:shadow-[0_10px_24px_-8px_rgba(136,19,55,0.52)]'
+        } ${wallboardMode ? 'p-5 min-h-[228px]' : 'p-4.5 min-h-[210px]'}`}
       >
         {/* Top Row: Committee ID + Alert Timer on start, Circular Exam Countdown in top-left corner */}
         <div>
           <div className="flex items-start justify-between gap-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2 flex-wrap">
-                <h3 className={`font-bold text-white tabular-nums ${wallboardMode ? 'text-xl' : 'text-lg'}`}>
+                <h3 className={`font-display font-bold text-white tabular-nums ${wallboardMode ? 'text-xl' : 'text-[17px]'}`}>
                   {committee.name}
                 </h3>
                 {(committee.room ?? '').trim() && (
-                  <span className="text-xs text-red-100 truncate">{committee.room}</span>
+                  <span className="text-xs text-red-100/90 truncate">{committee.room}</span>
                 )}
               </div>
               <p className="text-xs text-red-100/90 mt-0.5 truncate">
@@ -270,19 +270,19 @@ export function CommitteeCard({
           onSelect(committee);
         }
       }}
-      className={`group flex flex-col justify-between rounded-xl border bg-white dark:bg-slate-900 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-slate-100 ${
+      className={`group flex flex-col justify-between rounded-2xl border bg-white dark:bg-slate-900 surface-card-interactive cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35 dark:focus-visible:ring-sky-400 ${
         paperHighlight === 'returned'
-          ? 'border-emerald-500 ring-2 ring-emerald-500/40 shadow-sm'
+          ? 'border-emerald-500 ring-2 ring-emerald-500/35'
           : paperHighlight === 'received'
-            ? 'border-blue-500 ring-2 ring-blue-500/40 shadow-sm'
-            : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-      } ${wallboardMode ? 'p-5 min-h-[224px]' : 'p-4 min-h-[198px]'}`}
+            ? 'border-blue-500 ring-2 ring-blue-500/35'
+            : 'border-slate-200/85 dark:border-slate-800/85 hover:border-[#1D4ED8]/35 dark:hover:border-slate-700'
+      } ${wallboardMode ? 'p-5 min-h-[228px]' : 'p-4.5 min-h-[202px]'}`}
     >
       <div>
         <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2 flex-wrap">
-              <h3 className={`font-bold text-slate-900 dark:text-slate-100 tabular-nums ${wallboardMode ? 'text-xl' : 'text-lg'}`}>
+              <h3 className={`font-display font-bold text-[#0A2A66] dark:text-white tabular-nums ${wallboardMode ? 'text-xl' : 'text-[17px]'}`}>
                 {committee.name}
               </h3>
               {(committee.room ?? '').trim() && (
@@ -419,7 +419,7 @@ export function CommitteeCard({
           <button
             type="button"
             onClick={() => onQuickRequest(committee)}
-            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-[#0A2A66] dark:text-sky-200 bg-[#F1F5FD] dark:bg-slate-800/80 hover:text-white hover:bg-[#0A2A66] dark:hover:bg-[#1D4ED8] dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             تسجيل طلب
@@ -428,7 +428,7 @@ export function CommitteeCard({
           <button
             type="button"
             onClick={() => onSelect(committee)}
-            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {isPast ? 'عرض الأحداث' : 'تفاصيل اليوم'}
           </button>

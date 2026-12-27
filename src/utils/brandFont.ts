@@ -1,8 +1,8 @@
 import { formatSupabaseError, supabase } from '../supabase';
 
 export const BRAND_FONT_FAMILY = 'BrandIdentityFont';
-export const DEFAULT_ARABIC_FONT = '"IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
-export const DEFAULT_CSS_SANS = '"IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif';
+export const DEFAULT_ARABIC_FONT = '"IBM Plex Sans Arabic", "Readex Pro", "Segoe UI", Tahoma, Arial, sans-serif';
+export const DEFAULT_CSS_SANS = '"IBM Plex Sans Arabic", "Readex Pro", system-ui, -apple-system, sans-serif';
 
 const DB_NAME = 'control_room_brand_assets_v1';
 const STORE_NAME = 'fonts';

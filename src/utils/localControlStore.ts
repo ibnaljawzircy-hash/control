@@ -19,7 +19,7 @@ import {
   AutoDistributionResult,
   DistributableStudentInput,
   distributeStudentsAcrossStages,
-  inferCommitteeStageFromGrades,
+  inferCommitteeStageFromRows,
 } from './distribution';
 import { ImportedStudentRow, ImportedTeacherRow } from './excel';
 import { getDefaultSundayISO } from './schedule';
@@ -636,11 +636,7 @@ export function localImportCommitteesStudents(
           ? 'stage-middle'
           : 'stage-elementary';
       const inferredStage =
-        stageId ||
-        inferCommitteeStageFromGrades(
-          grp.rows.map((r) => r.grade),
-          fallbackStage
-        );
+        stageId || inferCommitteeStageFromRows(grp.rows, fallbackStage);
 
       const students: StudentRecord[] = grp.rows.slice(0, 200).map((r, sIdx) => {
         const cleanNatId = r.nationalId?.trim() || '';

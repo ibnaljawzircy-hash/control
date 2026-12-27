@@ -128,6 +128,19 @@ export function inferStageBucketFromStudent(
 }
 
 /**
+ * Explicitly classifies a value from the «المرحلة» column (Column F) into its stage bucket.
+ */
+export function inferExplicitStageFromStageLabel(
+  stageLabel?: string
+): 'stage-elementary' | 'stage-middle' | null {
+  const s = normalizeArabicText(stageLabel || '');
+  if (!s) return null;
+  if (s.includes('متوسط') || s === 'م') return 'stage-middle';
+  if (s.includes('ابتدا') || s === 'ب') return 'stage-elementary';
+  return null;
+}
+
+/**
  * Infers a committee's stage from its students' grades:
  * - Committees containing 1st/2nd/3rd grades belong to Middle ('stage-middle').
  * - Committees containing 4th/5th/6th grades (and remaining committees) belong to Elementary ('stage-elementary').
@@ -149,6 +162,33 @@ export function inferCommitteeStageFromGrades(
   if (midVotes > 0 && elemVotes === 0) return 'stage-middle';
   if (elemVotes > 0 && midVotes === 0) return 'stage-elementary';
   return midVotes >= elemVotes ? 'stage-middle' : 'stage-elementary';
+}
+
+/**
+ * Infers a committee's stage from imported rows, prioritizing explicit Column F («المرحلة»)
+ * values first and falling back to grade-based classification (1st–3rd Middle, 4th–6th Elementary).
+ */
+export function inferCommitteeStageFromRows(
+  rows: Array<{ stage?: string; grade?: string }>,
+  fallbackStageId: 'stage-elementary' | 'stage-middle' = 'stage-elementary'
+): 'stage-elementary' | 'stage-middle' {
+  let stageElemVotes = 0;
+  let stageMidVotes = 0;
+
+  for (const row of rows) {
+    const explicit = inferExplicitStageFromStageLabel(row.stage);
+    if (explicit === 'stage-middle') stageMidVotes += 1;
+    else if (explicit === 'stage-elementary') stageElemVotes += 1;
+  }
+
+  if (stageMidVotes > 0 || stageElemVotes > 0) {
+    return stageMidVotes >= stageElemVotes ? 'stage-middle' : 'stage-elementary';
+  }
+
+  return inferCommitteeStageFromGrades(
+    rows.map((r) => r.grade),
+    fallbackStageId
+  );
 }
 
 export function canonicalGradeLabel(

@@ -788,20 +788,20 @@ export function SettingsView({
     <section className="space-y-5">
       {/* Header (shown only in Settings mode; Halls mode opens directly at the top) */}
       {mode === 'settings' && (
-        <div className="space-y-3.5 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="space-y-4 pb-5 border-b border-slate-200/85 dark:border-slate-800/85">
           {/* Row 1: Single-line Title + Brand Identity Font Control (zero wrapping / zero clipping) */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white tracking-tight whitespace-nowrap">
+            <h1 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white whitespace-nowrap">
               إعدادات منصة الكنترول والجدول
             </h1>
 
             <button
               type="button"
               onClick={() => setBrandFontModalOpen(true)}
-              className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer surface-card ${
                 brandFontActive
-                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'border-emerald-300/90 dark:border-emerald-800 bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/90 dark:hover:bg-emerald-950/60'
+                  : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               <Type className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -813,7 +813,7 @@ export function SettingsView({
           <div
             role="tablist"
             aria-label="أقسام الإعدادات"
-            className="inline-flex max-w-full items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 overflow-x-auto no-scrollbar"
+            className="inline-flex max-w-full items-center gap-1 p-1 rounded-xl bg-slate-200/65 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 overflow-x-auto no-scrollbar"
           >
             {(
               [
@@ -832,13 +832,18 @@ export function SettingsView({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSubTab(id)}
-                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <Icon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      active ? 'text-[#1D4ED8] dark:text-sky-400' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
                   {label}
                 </button>
               );
@@ -901,7 +906,7 @@ export function SettingsView({
       {effectiveSubTab === 'schedule' && selectedStage && (
         <div className="space-y-5">
           {/* UNIFIED SIDE-BY-SIDE MULTI-STAGE WEEKLY SCHEDULE TABLE */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <label
@@ -1879,28 +1884,45 @@ export function SettingsView({
                               <th className="py-2 px-3 font-semibold">الهوية</th>
                               <th className="py-2 px-3 font-semibold">رقم الجلوس</th>
                               <th className="py-2 px-3 font-semibold">اللجنة</th>
+                              <th className="py-2 px-3 font-semibold">المرحلة</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-slate-800 dark:text-slate-200">
-                            {preDistributedRows.slice(0, 5).map((row, idx) => (
-                              <tr key={`${row.committeeNumber}-${row.seatNumber}-${idx}`}>
-                                <td className="py-1.5 px-3 whitespace-nowrap">
-                                  {row.grade || '—'}
-                                </td>
-                                <td className="py-1.5 px-3 font-medium whitespace-nowrap">
-                                  {row.name}
-                                </td>
-                                <td className="py-1.5 px-3 font-mono whitespace-nowrap" dir="ltr">
-                                  {row.nationalId || '—'}
-                                </td>
-                                <td className="py-1.5 px-3 font-mono font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap" dir="ltr">
-                                  {row.seatNumber || '—'}
-                                </td>
-                                <td className="py-1.5 px-3 font-semibold whitespace-nowrap">
-                                  لجنة {row.committeeNumber}
-                                </td>
-                              </tr>
-                            ))}
+                            {preDistributedRows.slice(0, 5).map((row, idx) => {
+                              const sum = preDistributedSummary.find(
+                                (c) => c.number === row.committeeNumber
+                              );
+                              const stageText =
+                                row.stage ||
+                                (sum?.stageId === 'stage-middle'
+                                  ? 'المرحلة المتوسطة'
+                                  : 'المرحلة الابتدائية');
+                              return (
+                                <tr key={`${row.committeeNumber}-${row.seatNumber}-${idx}`}>
+                                  <td className="py-1.5 px-3 whitespace-nowrap">
+                                    {row.grade || '—'}
+                                  </td>
+                                  <td className="py-1.5 px-3 font-medium whitespace-nowrap">
+                                    {row.name}
+                                  </td>
+                                  <td className="py-1.5 px-3 font-mono whitespace-nowrap" dir="ltr">
+                                    {row.nationalId || '—'}
+                                  </td>
+                                  <td
+                                    className="py-1.5 px-3 font-mono font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap"
+                                    dir="ltr"
+                                  >
+                                    {row.seatNumber || '—'}
+                                  </td>
+                                  <td className="py-1.5 px-3 font-semibold whitespace-nowrap">
+                                    لجنة {row.committeeNumber}
+                                  </td>
+                                  <td className="py-1.5 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                    {stageText}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                         {preDistributedRows.length > 5 && (

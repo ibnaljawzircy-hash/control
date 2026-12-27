@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 export const ABSENCE_REPORT_A4_WIDTH_MM = 210;
 export const ABSENCE_REPORT_A4_HEIGHT_MM = 297;
@@ -228,25 +229,15 @@ export async function renderAttendanceAbsenceReportCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.068;
 
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.84;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.40,
+    marginTop + headerH * 0.08,
+    contentW * 0.40,
+    headerH * 0.84,
+    'right'
+  );
 
   // Title Badge on Left
   ctx.save();
@@ -828,12 +819,13 @@ export async function renderAttendanceAbsenceReportCanvas(
   );
 
   // === BOTTOM PROCEDURAL INSTRUCTIONS BOX (4 NUMBERED ITEMS) ===
-  const notesTopY = sigRow2Y + sigRowH + height * 0.012;
-  const notesBoxH = height - height * 0.022 - notesTopY;
+  const notesTopY = sigRow2Y + sigRowH + height * 0.008;
+  const maxNotesBottomY = height - height * 0.056;
+  const notesBoxH = Math.max(height * 0.056, maxNotesBottomY - notesTopY);
 
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(marginX, notesTopY, contentW, Math.max(notesBoxH, height * 0.072), 8);
+  ctx.roundRect(marginX, notesTopY, contentW, notesBoxH, 8);
   ctx.fillStyle = SOFT_BG;
   ctx.fill();
   ctx.strokeStyle = BORDER_COLOR;
@@ -851,15 +843,17 @@ export async function renderAttendanceAbsenceReportCanvas(
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = TEXT_MAIN;
-  const instFont = Math.round(height * 0.0108);
+  const instFont = Math.round(height * 0.0102);
   ctx.font = `600 ${instFont}px ${fontFamily}`;
 
-  const actualH = Math.max(notesBoxH, height * 0.072);
-  const stepY = actualH / 4.4;
+  const stepY = notesBoxH / 4.4;
   instructions.forEach((line, idx) => {
     ctx.fillText(line, width - marginX - 16, notesTopY + stepY * (idx + 0.7));
   });
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

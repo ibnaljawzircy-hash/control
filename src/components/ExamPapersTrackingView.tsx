@@ -38,6 +38,7 @@ import {
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
 import { detectPaperGradeBucket } from '../utils/paperGrades';
+import { RCJY_LOGO_URL } from '../utils/rcjyBrand';
 import { formatTimeShort } from '../utils/time';
 import { toLatinDigits } from '../utils/digits';
 import { PapersProgressChart } from './PapersProgressChart';
@@ -817,18 +818,25 @@ export function ExamPapersTrackingView({
   return (
     <div className="space-y-4">
       {/* Official Print-Only Header */}
-      <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-lg font-bold text-slate-950">
-              كشف متابعة وسير أوراق الاختبارات — {session.title || 'كنترول الاختبارات'}
-            </h1>
-            <p className="text-xs text-slate-700 mt-1">
-              اليوم: {selectedDayInfo.day?.dayName}
-              {selectedDayInfo.hijri ? ` (${selectedDayInfo.hijri})` : ''}
-              {selectedDayInfo.gregorian ? ` · ${selectedDayInfo.gregorian}` : ''} ·{' '}
-              {selectedPeriod === 1 ? 'الفترة الأولى' : 'الفترة الثانية'}
-            </p>
+      <div className="hidden print:block border-b-2 border-[#0A2A66] pb-3 mb-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img
+              src={RCJY_LOGO_URL}
+              alt="الهيئة الملكية للجبيل وينبع"
+              className="h-11 w-auto object-contain shrink-0"
+            />
+            <div className="border-r border-slate-300 pr-3">
+              <h1 className="text-lg font-bold text-[#0A2A66]">
+                كشف متابعة وسير أوراق الاختبارات — {session.title || 'كنترول الاختبارات'}
+              </h1>
+              <p className="text-xs text-slate-700 mt-1">
+                اليوم: {selectedDayInfo.day?.dayName}
+                {selectedDayInfo.hijri ? ` (${selectedDayInfo.hijri})` : ''}
+                {selectedDayInfo.gregorian ? ` · ${selectedDayInfo.gregorian}` : ''} ·{' '}
+                {selectedPeriod === 1 ? 'الفترة الأولى' : 'الفترة الثانية'}
+              </p>
+            </div>
           </div>
           <div className="text-left text-[11px] text-slate-600 font-mono tabular-nums" dir="ltr">
             {new Date().toISOString().slice(0, 10)} {formatTimeShort(new Date().toISOString())}
@@ -856,13 +864,13 @@ export function ExamPapersTrackingView({
       />
 
       {!isLogUnlocked ? (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 print:hidden">
+        <section className="rounded-2xl border border-[#0A2A66]/10 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-6 sm:p-7 print:hidden">
           <div className="max-w-md mx-auto text-center space-y-4">
-            <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300">
               <Lock className="w-5 h-5" aria-hidden="true" />
             </div>
-            <div className="space-y-1">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+            <div className="space-y-1.5">
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#0A2A66] dark:text-white">
                 سجل سير أوراق الاختبارات — خاص برئيس الكنترول
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -879,7 +887,7 @@ export function ExamPapersTrackingView({
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
-                dir="ltr"
+                dir={pinInput ? 'ltr' : 'rtl'}
                 value={pinInput}
                 onChange={(e) => {
                   setPinInput(e.target.value);
@@ -887,11 +895,13 @@ export function ExamPapersTrackingView({
                 }}
                 placeholder="الرقم السري"
                 aria-label="الرقم السري الخاص برئيس الكنترول"
-                className="flex-1 min-w-0 h-10 px-3 text-center text-sm font-mono tracking-[0.25em] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-600/30 focus:border-red-600"
+                className={`flex-1 min-w-0 h-10 px-3 text-center text-sm rounded-xl border border-slate-300/90 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8] ${
+                  pinInput ? 'font-mono tracking-[0.25em]' : 'font-sans'
+                }`}
               />
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-white bg-gradient-to-l from-[#0A2A66] to-[#1D4ED8] hover:from-[#08204E] hover:to-[#1E40AF] rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LockOpen className="w-3.5 h-3.5" />
                 إظهار السجل
@@ -906,11 +916,13 @@ export function ExamPapersTrackingView({
       ) : (
         <>
           {/* Compact Controls Card: Title + Lock Button + Synchronized Days Strip */}
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 space-y-3 print:hidden">
+          <section className="rounded-2xl border border-[#0A2A66]/10 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-4 sm:p-5 space-y-3 print:hidden">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <FileCheck2 className="w-4 h-4 sm:w-5 sm:h-5 text-red-700 dark:text-red-400 shrink-0" />
-                <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
+                  <FileCheck2 className="w-4 h-4" />
+                </div>
+                <h1 className="font-display text-sm sm:text-base font-bold text-[#0A2A66] dark:text-white truncate">
                   سجل سير أوراق الاختبارات
                 </h1>
               </div>
@@ -918,7 +930,7 @@ export function ExamPapersTrackingView({
               <button
                 type="button"
                 onClick={handleLockLog}
-                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/40 dark:hover:text-red-300 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100/90 dark:bg-slate-800 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/40 dark:hover:text-red-300 border border-slate-200/90 dark:border-slate-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
                 إخفاء وقفل السجل
@@ -1114,6 +1126,11 @@ export function ExamPapersTrackingView({
           <p className="font-bold">مدير المدرسة</p>
           <p className="mt-8 border-t border-slate-400 pt-1">الاسم / التوقيع</p>
         </div>
+      </div>
+      {/* Official Print-Only RCJY Footer */}
+      <div className="hidden print:flex items-center justify-between pt-4 mt-6 border-t border-slate-200 text-xs font-bold text-[#7B3FF2]">
+        <span>صناعة وحياة</span>
+        <span dir="ltr" className="font-semibold">RCJY.gov.sa</span>
       </div>
         </>
       )}

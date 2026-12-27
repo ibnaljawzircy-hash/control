@@ -234,34 +234,34 @@ export function ExamFormsView({
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header Card */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 flex items-center justify-center shrink-0">
+      <div className="rounded-2xl border border-[#0A2A66]/10 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
               <FileText className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="font-display text-base sm:text-lg font-bold text-[#0A2A66] dark:text-white">
                 النماذج والمطبوعات الرسمية للاختبارات
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                مركز موحد لجميع نماذج سير أعمال الاختبارات المرتبطة تلقائياً ببيانات اللجان، الجدول، الطلاب، والمعلمين، والمطبوعة بخط الهوية المعتمد.
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                مركز موحد لجميع نماذج سير أعمال الاختبارات المرتبطة تلقائياً ببيانات اللجان، الجدول، الطلاب، والمعلمين، والمطبوعة بالهوية الرسمية للهيئة الملكية للجبيل وينبع.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 shrink-0">
-            <Printer className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>النماذج المتوفرة حالياً: {builtInForms.length}</span>
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#0A2A66] dark:text-sky-200 bg-[#F4F7FC] dark:bg-slate-950/80 border border-[#0A2A66]/12 dark:border-slate-800 rounded-xl px-3.5 py-2.5 shrink-0 tabular-nums">
+            <Printer className="w-4 h-4 text-[#1D4ED8] dark:text-sky-400 shrink-0" />
+            <span>النماذج المتوفرة: {builtInForms.length}</span>
           </div>
         </div>
       </div>
 
       {/* Ready Forms Grid */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+      <div className="space-y-3.5">
+        <h3 className="font-display text-sm font-bold text-[#0A2A66] dark:text-slate-200">
           النماذج المفعّلة حالياً
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -270,25 +270,25 @@ export function ExamFormsView({
             return (
               <div
                 key={form.id}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-4 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                className="group rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card-interactive p-5 flex flex-col justify-between gap-4 hover:border-[#1D4ED8]/35 dark:hover:border-sky-800"
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
                     <div
-                      className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${form.iconTone}`}
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${form.iconTone}`}
                     >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
+                      <Icon className="w-4.5 h-4.5" aria-hidden="true" />
                     </div>
-                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                       {form.meta}
                     </span>
                   </div>
 
                   <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    <h4 className="font-display text-[14.5px] font-bold text-[#0A2A66] dark:text-white leading-snug">
                       {form.title}
                     </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
                       {form.description}
                     </p>
                   </div>
@@ -297,9 +297,9 @@ export function ExamFormsView({
                 <button
                   type="button"
                   onClick={form.onOpen}
-                  className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-bold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-900 hover:text-white dark:hover:bg-slate-100 dark:hover:text-slate-900 rounded-lg transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 h-10 px-3.5 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#F1F5FD] dark:bg-slate-800/90 hover:bg-[#0A2A66] hover:text-white dark:hover:bg-[#1D4ED8] dark:hover:text-white rounded-xl transition-colors cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   {form.buttonLabel}
                 </button>
               </div>
@@ -309,11 +309,11 @@ export function ExamFormsView({
       </div>
 
       {/* Upcoming Custom Forms Slot */}
-      <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-6 sm:p-8 text-center space-y-2">
-        <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+      <div className="rounded-2xl border border-dashed border-slate-300/90 dark:border-slate-700/90 bg-white/60 dark:bg-slate-900/40 p-6 sm:p-8 text-center space-y-2.5">
+        <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-500 dark:text-slate-400 shadow-2xs">
           <FolderPlus className="w-5 h-5" aria-hidden="true" />
         </div>
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+        <h3 className="font-display text-sm font-bold text-slate-800 dark:text-slate-200">
           مساحة النماذج المخصّصة جاهزة للإدراج
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">

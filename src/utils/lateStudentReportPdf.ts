@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 export const LATE_REPORT_A4_WIDTH_MM = 210;
 export const LATE_REPORT_A4_HEIGHT_MM = 297;
@@ -181,26 +182,16 @@ export async function renderLateStudentReportCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.088;
 
-  // Top-right RCJY logo cropped cleanly from /assets/envelope-sticker-orig.png
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.82;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  // Top-right official RCJY horizontal lockup logo
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.40,
+    marginTop + headerH * 0.08,
+    contentW * 0.40,
+    headerH * 0.84,
+    'right'
+  );
 
   // Title Box on Left
   ctx.save();
@@ -606,8 +597,8 @@ export async function renderLateStudentReportCanvas(
   ctx.restore();
 
   // === SECTION 4: PRINCIPAL SIGNATURE & STAMP + GUARDIAN ACKNOWLEDGMENT ===
-  const footerTopY = decTableTopY + decRows.length * decRowH + height * 0.026;
-  const principalBoxH = height * 0.125;
+  const footerTopY = decTableTopY + decRows.length * decRowH + height * 0.018;
+  const principalBoxH = height * 0.112;
 
   ctx.save();
   ctx.beginPath();
@@ -677,8 +668,8 @@ export async function renderLateStudentReportCanvas(
   ctx.restore();
 
   // Bottom Guardian / Student Acknowledgment Bar
-  const ackTopY = footerTopY + principalBoxH + height * 0.022;
-  const ackBoxH = height * 0.052;
+  const ackTopY = Math.min(footerTopY + principalBoxH + height * 0.014, height - height * 0.105);
+  const ackBoxH = height * 0.048;
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(marginX, ackTopY, contentW, ackBoxH, 8);
@@ -704,6 +695,9 @@ export async function renderLateStudentReportCanvas(
     : 'التاريخ : ................................';
   ctx.fillText(ackDateText, width - marginX - contentW * 0.66, ackTopY + ackBoxH * 0.52);
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

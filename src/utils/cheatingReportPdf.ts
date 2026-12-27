@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
 import { loadRcjyLogoSourceImage } from './questionsSubmissionPdf';
+import { drawRcjyFormBranding, drawRcjyLogoInBox } from './rcjyBrand';
 
 export const CHEATING_REPORT_A4_WIDTH_MM = 210;
 export const CHEATING_REPORT_A4_HEIGHT_MM = 297;
@@ -305,25 +306,15 @@ export async function renderCheatingReportCanvas(
   // === TOP OFFICIAL HEADER ===
   const headerH = height * 0.086;
 
-  if (logoSource && logoSource.naturalWidth >= 1500) {
-    const sx = 795;
-    const sy = 42;
-    const sw = 795;
-    const sh = 236;
-    const drawH = headerH * 0.82;
-    const drawW = (sw / sh) * drawH;
-    ctx.drawImage(
-      logoSource,
-      sx,
-      sy,
-      sw,
-      sh,
-      width - marginX - drawW,
-      marginTop + (headerH - drawH) * 0.35,
-      drawW,
-      drawH
-    );
-  }
+  drawRcjyLogoInBox(
+    ctx,
+    logoSource,
+    width - marginX - contentW * 0.48,
+    marginTop + headerH * 0.08,
+    contentW * 0.48,
+    headerH * 0.84,
+    'right'
+  );
 
   // Title Badge on Left
   ctx.save();
@@ -703,7 +694,7 @@ export async function renderCheatingReportCanvas(
   );
 
   // === BOTTOM LEFT: مدير المدرسة ===
-  const principalTopY = sigRow2Y + cardH + height * 0.032;
+  const principalTopY = Math.min(sigRow2Y + cardH + height * 0.018, height - height * 0.135);
   const principalCenterX = leftCardX + cardW / 2;
 
   ctx.save();
@@ -719,10 +710,10 @@ export async function renderCheatingReportCanvas(
   ctx.fillStyle = NAVY_DARK;
   const pSize = fitFontSize(ctx, pName, cardW - 12, height * 0.0175, height * 0.012, '700', fontFamily);
   ctx.font = `700 ${pSize}px ${fontFamily}`;
-  ctx.fillText(pName, principalCenterX, principalTopY + height * 0.032);
+  ctx.fillText(pName, principalCenterX, principalTopY + height * 0.028);
 
   // Signature / Stamp dotted line
-  const lineY = principalTopY + height * 0.068;
+  const lineY = principalTopY + height * 0.058;
   ctx.strokeStyle = '#94A3B8';
   ctx.lineWidth = 1.3;
   ctx.beginPath();
@@ -732,8 +723,11 @@ export async function renderCheatingReportCanvas(
 
   ctx.fillStyle = TEXT_MUTED;
   ctx.font = `500 ${Math.round(height * 0.0118)}px ${fontFamily}`;
-  ctx.fillText('التوقيع والختم', principalCenterX, lineY + height * 0.017);
+  ctx.fillText('التوقيع والختم', principalCenterX, lineY + height * 0.016);
   ctx.restore();
+
+  // === OFFICIAL RCJY CROSSING LINES & FOOTER ===
+  drawRcjyFormBranding(ctx, width, height, { marginX, fontFamily });
 }
 
 /**

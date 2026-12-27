@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { getNoorGradeCode, inferCommitteeStageFromGrades } from './distribution';
+import { getNoorGradeCode, inferCommitteeStageFromRows } from './distribution';
 
 export interface ImportedStudentRow {
   guardianPhone?: string; // الجوال
@@ -10,6 +10,7 @@ export interface ImportedStudentRow {
   committeeLabel: string; // رقم اللجنة (فارغ عند الاستيراد ويُصدر عند التوليد)
   committeeNumber: number; // 0 إذا كان فارغاً عند الاستيراد
   seatNumber: string; // رقم الجلوس (فارغ عند الاستيراد ويُصدر عند التوليد)
+  stage?: string; // المرحلة (العمود F في قالب اللجان)
 }
 
 export interface ImportedTeacherRow {
@@ -91,6 +92,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
     nationalId: -1,
     committee: -1,
     seatNumber: -1,
+    stage: -1,
   };
 
   for (let r = 0; r < Math.min(6, matrix.length); r++) {
@@ -103,6 +105,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
       nationalId: -1,
       committee: -1,
       seatNumber: -1,
+      stage: -1,
     };
 
     row.forEach((cell, idx) => {
@@ -118,6 +121,11 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
         (h.includes('فصل') || h.includes('شعبه') || h === 'section' || h === 'class')
       ) {
         candidate.section = idx;
+      } else if (
+        candidate.stage === -1 &&
+        (h.includes('مرحل') || h === 'stage')
+      ) {
+        candidate.stage = idx;
       } else if (
         candidate.grade === -1 &&
         (h.includes('رقم الصف') || h.includes('صف') || h === 'grade')
@@ -170,6 +178,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
       nationalId: 4,
       committee: 5,
       seatNumber: 6,
+      stage: -1,
     };
     headerRowIdx = 0;
   }
@@ -177,7 +186,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
   const rows: ImportedStudentRow[] = [];
   const committeeCounts = new Map<
     number,
-    { label: string; count: number; rowGrades: string[] }
+    { label: string; count: number; stageRows: Array<{ stage?: string; grade?: string }> }
   >();
   let unassignedCount = 0;
 
@@ -194,6 +203,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
     const nationalId = colMap.nationalId >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.nationalId])) : '';
     const committeeRaw = colMap.committee >= 0 ? cleanCell(row[colMap.committee]) : '';
     const seatRaw = colMap.seatNumber >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.seatNumber])) : '';
+    const stageRaw = colMap.stage >= 0 ? cleanCell(row[colMap.stage]) : '';
 
     const hasCommittee = Boolean(committeeRaw);
     const committeeNumber = hasCommittee ? extractCommitteeNumber(committeeRaw, 0) : 0;
@@ -206,10 +216,10 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
       const entry = committeeCounts.get(committeeNumber) ?? {
         label: normalizedLabel,
         count: 0,
-        rowGrades: [],
+        stageRows: [],
       };
       entry.count += 1;
-      if (grade) entry.rowGrades.push(grade);
+      entry.stageRows.push({ stage: stageRaw || undefined, grade: grade || undefined });
       committeeCounts.set(committeeNumber, entry);
       committeeLabel = entry.label;
     } else {
@@ -225,6 +235,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
       committeeLabel,
       committeeNumber,
       seatNumber: seatRaw,
+      stage: stageRaw || undefined,
     });
   }
 
@@ -239,7 +250,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
       number,
       label: info.label,
       count: info.count,
-      stageId: inferCommitteeStageFromGrades(info.rowGrades, 'stage-elementary'),
+      stageId: inferCommitteeStageFromRows(info.stageRows, 'stage-elementary'),
     }))
     .sort((a, b) => a.number - b.number);
 
@@ -315,7 +326,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
       firstSeat: string;
       lastSeat: string;
       grades: Set<string>;
-      rowGrades: string[];
+      stageRows: Array<{ stage?: string; grade?: string }>;
     }
   >();
 
@@ -336,6 +347,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
       nationalId: -1,
       seatNumber: -1,
       committee: -1,
+      stage: -1,
       section: -1,
       phone: -1,
     };
@@ -348,6 +360,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
         nationalId: -1,
         seatNumber: -1,
         committee: -1,
+        stage: -1,
         section: -1,
         phone: -1,
       };
@@ -360,6 +373,11 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
           (h === 'اللجنه' || h === 'لجنه' || h.includes('رقم اللجنه') || h.includes('لجنه') || h === 'committee')
         ) {
           candidate.committee = idx;
+        } else if (
+          candidate.stage === -1 &&
+          (h === 'المرحله' || h === 'مرحله' || h.includes('مرحل') || h === 'stage')
+        ) {
+          candidate.stage = idx;
         } else if (
           candidate.seatNumber === -1 &&
           (h.includes('رقم الجلوس') || h.includes('جلوس') || h.includes('مقعد') || h === 'seat')
@@ -407,7 +425,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
       }
     }
 
-    // Fallback to exact 5-column layout shown in screenshot: الصف | الاسم | الهوية | رقم الجلوس | اللجنة
+    // Fallback to exact 6-column layout: A=الصف | B=الاسم | C=الهوية | D=رقم الجلوس | E=اللجنة | F=المرحلة
     if (headerRowIdx === -1) {
       if (workbook.SheetNames.length > 1 && rows.length > 0) {
         // Skip auxiliary non-student sheets in multi-sheet workbooks
@@ -419,6 +437,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
         nationalId: 2,
         seatNumber: 3,
         committee: 4,
+        stage: 5,
         section: -1,
         phone: -1,
       };
@@ -449,6 +468,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
       const phoneRaw =
         colMap.phone >= 0 ? normalizeArabicDigits(cleanCell(row[colMap.phone])) : '';
       const committeeRaw = colMap.committee >= 0 ? cleanCell(row[colMap.committee]) : '';
+      const stageRaw = colMap.stage >= 0 ? cleanCell(row[colMap.stage]) : '';
 
       let committeeNumber = committeeRaw ? parseCommitteeCellNumber(committeeRaw) : 0;
       let committeeLabel = '';
@@ -475,15 +495,13 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
         firstSeat: seatNumber,
         lastSeat: seatNumber,
         grades: new Set<string>(),
-        rowGrades: [],
+        stageRows: [],
       };
       stat.count += 1;
       if (!stat.firstSeat && seatNumber) stat.firstSeat = seatNumber;
       if (seatNumber) stat.lastSeat = seatNumber;
-      if (grade) {
-        stat.grades.add(grade);
-        stat.rowGrades.push(grade);
-      }
+      if (grade) stat.grades.add(grade);
+      stat.stageRows.push({ stage: stageRaw || undefined, grade: grade || undefined });
       committeeStats.set(committeeNumber, stat);
 
       rows.push({
@@ -495,13 +513,14 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
         committeeLabel: stat.label,
         committeeNumber,
         seatNumber,
+        stage: stageRaw || undefined,
       });
     }
   }
 
   if (rows.length === 0) {
     throw new Error(
-      'لم يتم العثور على بيانات لجان صالحة داخل الملف. تأكد من وجود الأعمدة: الصف، الاسم، الهوية، رقم الجلوس، اللجنة.'
+      'لم يتم العثور على بيانات لجان صالحة داخل الملف. تأكد من وجود الأعمدة: الصف، الاسم، الهوية، رقم الجلوس، اللجنة، المرحلة.'
     );
   }
 
@@ -513,7 +532,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
       firstSeat: info.firstSeat,
       lastSeat: info.lastSeat,
       grades: Array.from(info.grades),
-      stageId: inferCommitteeStageFromGrades(info.rowGrades, 'stage-elementary'),
+      stageId: inferCommitteeStageFromRows(info.stageRows, 'stage-elementary'),
     }))
     .sort((a, b) => a.number - b.number);
 
@@ -624,13 +643,13 @@ export function downloadCommitteesExcelTemplate(): void {
 
 export function downloadPreDistributedCommitteesTemplate(): void {
   const data = [
-    ['الصف', 'الاسم', 'الهوية', 'رقم الجلوس', 'اللجنة'],
-    ['الرابع', 'أحمد سعد العتيبي', '1123456789', '401', 'لجنة 1'],
-    ['الخامس', 'محمد فهد القحطاني', '1123456790', '501', 'لجنة 1'],
-    ['السادس', 'عبدالله خالد الشمري', '1123456791', '601', 'لجنة 1'],
-    ['الأول', 'سلمان ناصر الحربي', '1123456792', '101', 'لجنة 2'],
-    ['الثاني', 'خالد فيصل الدوسري', '1123456793', '201', 'لجنة 2'],
-    ['الثالث', 'فهد عبدالعزيز الزهراني', '1123456794', '301', 'لجنة 2'],
+    ['الصف', 'الاسم', 'الهوية', 'رقم الجلوس', 'اللجنة', 'المرحلة'],
+    ['الرابع', 'أحمد سعد العتيبي', '1123456789', '401', 'لجنة 1', 'المرحلة الابتدائية'],
+    ['الخامس', 'محمد فهد القحطاني', '1123456790', '501', 'لجنة 1', 'المرحلة الابتدائية'],
+    ['السادس', 'عبدالله خالد الشمري', '1123456791', '601', 'لجنة 1', 'المرحلة الابتدائية'],
+    ['الأول', 'سلمان ناصر الحربي', '1123456792', '101', 'لجنة 2', 'المرحلة المتوسطة'],
+    ['الثاني', 'خالد فيصل الدوسري', '1123456793', '201', 'لجنة 2', 'المرحلة المتوسطة'],
+    ['الثالث', 'فهد عبدالعزيز الزهراني', '1123456794', '301', 'لجنة 2', 'المرحلة المتوسطة'],
   ];
   const ws = XLSX.utils.aoa_to_sheet(data);
   ws['!cols'] = [
@@ -639,6 +658,7 @@ export function downloadPreDistributedCommitteesTemplate(): void {
     { wch: 16 },
     { wch: 14 },
     { wch: 14 },
+    { wch: 20 },
   ];
   const wb = XLSX.utils.book_new();
   if (!wb.Workbook) wb.Workbook = {};

@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { Committee } from '../types/control';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
+import { drawRcjyStickerBranding, loadRcjyLogoImage, RCJY_COLORS } from './rcjyBrand';
 
 export const A4_WIDTH_MM = 210;
 export const A4_HEIGHT_MM = 297;
@@ -173,15 +174,15 @@ export function drawStickerCell(
     drawRoundedRect(ctx, innerX, innerY, innerW, innerH, mm(2.6));
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = Math.max(1, mm(0.4));
+    ctx.strokeStyle = RCJY_COLORS.navy;
+    ctx.lineWidth = Math.max(1, mm(0.38));
     ctx.stroke();
 
-    // Subtle top accent bar inside inner card
+    // Subtle top accent bar inside inner card (RCJY Navy)
     ctx.save();
     drawRoundedRect(ctx, innerX, innerY, innerW, innerH, mm(2.6));
     ctx.clip();
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = RCJY_COLORS.navy;
     ctx.fillRect(innerX, innerY, innerW, mm(1.5));
     ctx.restore();
   }
@@ -253,7 +254,8 @@ export function drawStickerCell(
   }
 
   // Compute remaining vertical space for Name + National ID + Grade/Committee + Seat Number
-  const bodyBottom = innerY + innerH - mm(2.6);
+  // Reserve clean bottom strip for RCJY crossing lines + «صناعة وحياة» / «RCJY.gov.sa»
+  const bodyBottom = innerY + innerH - mm(5.6);
   const bodyH = bodyBottom - bodyTop;
 
   // Vertical allocations (proportional so whether logo is present or not, spacing stays airy and balanced)
@@ -382,10 +384,10 @@ export function drawStickerCell(
   const seatCenterY = seatTop + seatBoxH / 2;
 
   drawRoundedRect(ctx, contentLeft, seatTop, contentW, seatBoxH, mm(2.0));
-  ctx.fillStyle = '#f1f5f9';
+  ctx.fillStyle = '#EEF4FF';
   ctx.fill();
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = Math.max(1, mm(0.38));
+  ctx.strokeStyle = RCJY_COLORS.navy;
+  ctx.lineWidth = Math.max(1, mm(0.36));
   ctx.stroke();
 
   ctx.font = `700 ${mm(3.35)}px ${ARABIC_FONT}`;
@@ -413,6 +415,9 @@ export function drawStickerCell(
   ctx.fillText(seatDisplay, contentLeft + mm(4.0), seatCenterY + mm(0.2));
   ctx.restore();
 
+  // Official RCJY micro footer («صناعة وحياة» / «RCJY.gov.sa») inside sticker
+  drawRcjyStickerBranding(ctx, innerX, innerY, innerW, innerH, ARABIC_FONT);
+
   ctx.restore();
 }
 
@@ -428,7 +433,9 @@ export async function renderSingleStickerCanvas(
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready;
   }
-  const logoImg = options.logoDataUrl ? await loadImageElement(options.logoDataUrl) : null;
+  const logoImg = options.logoDataUrl
+    ? await loadImageElement(options.logoDataUrl)
+    : await loadRcjyLogoImage();
   const pxPerMm = dpi / 25.4;
 
   canvas.width = Math.round(STICKER_WIDTH_MM * pxPerMm);
@@ -461,7 +468,7 @@ export async function renderA4StickerPageCanvas(
       ? preloadedLogo
       : options.logoDataUrl
         ? await loadImageElement(options.logoDataUrl)
-        : null;
+        : await loadRcjyLogoImage();
 
   const pxPerMm = dpi / 25.4;
   canvas.width = Math.round(A4_WIDTH_MM * pxPerMm);
@@ -503,7 +510,9 @@ export async function exportCommitteesStickersPdf(
     await document.fonts.ready;
   }
 
-  const logoImg = options.logoDataUrl ? await loadImageElement(options.logoDataUrl) : null;
+  const logoImg = options.logoDataUrl
+    ? await loadImageElement(options.logoDataUrl)
+    : await loadRcjyLogoImage();
   const totalPages = Math.ceil(items.length / STICKERS_PER_PAGE);
 
   const pdf = new jsPDF({

@@ -2,9 +2,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Cairo", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
-  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-display: "Readex Pro", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans Arabic", "Readex Pro", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-rcjy-navy: #0A2A66;
+  --color-rcjy-blue: #1D4ED8;
+  --color-rcjy-sky: #38BDF8;
+  --color-rcjy-green: #1EB970;
+  --color-rcjy-purple: #7B3FF2;
 }
 
 @layer base {
@@ -13,19 +18,96 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+    letter-spacing: 0;
+  }
+
+  body {
+    font-feature-settings: "kern" 1, "liga" 1;
+    line-height: 1.6;
   }
 
   h1,
   h2,
-  h3 {
+  h3,
+  h4 {
     font-family: var(--font-display);
     text-wrap: balance;
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    letter-spacing: 0;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Feather-light RCJY brand top hairline ribbon */
+.rcjy-top-ribbon {
+  background: linear-gradient(90deg, #7B3FF2 0%, #1D4ED8 35%, #38BDF8 68%, #1EB970 100%);
+}
+
+/* Airy institutional card elevation & smooth transitions */
+.surface-card {
+  box-shadow: 0 1px 2px rgba(10, 42, 102, 0.04), 0 1px 1px rgba(10, 42, 102, 0.02);
+}
+
+.dark .surface-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.surface-card-interactive {
+  box-shadow: 0 1px 2px rgba(10, 42, 102, 0.04), 0 1px 1px rgba(10, 42, 102, 0.02);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.surface-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -12px rgba(10, 42, 102, 0.13), 0 2px 6px -2px rgba(10, 42, 102, 0.05);
+}
+
+.dark .surface-card-interactive {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.dark .surface-card-interactive:hover {
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* Refined thin scrollbars for data tables and panels */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.42);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.62);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.55);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.78);
 }
 
 @keyframes alert-beacon {
@@ -44,6 +126,9 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-alert-beacon {
     animation: none;
+  }
+  .surface-card-interactive:hover {
+    transform: none;
   }
 }
 
@@ -64,5 +149,9 @@
   body {
     background: #ffffff !important;
     color: #000000 !important;
+  }
+  .surface-card,
+  .surface-card-interactive {
+    box-shadow: none !important;
   }
 }
