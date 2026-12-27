@@ -12,8 +12,8 @@ export const RCJY_LOGO_URL = '/assets/aistudio/RCJY_Horizontal_Lockup_156339ec.p
 export const RCJY_COLORS = {
   navy: '#0A2A66',
   navyLight: '#143D87',
-  royalBlue: '#1D4ED8',
-  sky: '#38BDF8',
+  royalBlue: '#0A2A66',
+  sky: '#163B80',
   emerald: '#1EB970',
   purple: '#7B3FF2',
   softTint: '#F4F7FC',

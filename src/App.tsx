@@ -1112,7 +1112,7 @@ export default function App() {
                   href={SUPABASE_DASHBOARD_AUTH_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg"
                 >
                   فتح إعدادات Supabase للتفعيل
                 </a>
@@ -1183,7 +1183,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('board')}
-              className="inline-flex items-center gap-3 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35 rounded-lg py-1"
+              className="inline-flex items-center gap-3 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]/35 rounded-lg py-1"
             >
               <span className="inline-flex items-center justify-center rounded-lg bg-white px-1.5 py-0.5 dark:px-2 dark:py-1 dark:shadow-2xs">
                 <img
@@ -1223,7 +1223,7 @@ export default function App() {
                     onClick={() => setActiveTab(tab)}
                     className={`relative py-5 font-display text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
-                        ? 'text-[#0A2A66] dark:text-sky-300 font-semibold'
+                        ? 'text-[#0A2A66] dark:text-white font-semibold'
                         : 'text-slate-600 dark:text-slate-300 font-medium hover:text-[#0A2A66] dark:hover:text-slate-100'
                     }`}
                   >
@@ -1231,7 +1231,7 @@ export default function App() {
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-t-full bg-gradient-to-l from-[#0A2A66] via-[#1D4ED8] to-[#38BDF8]"
+                        className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-t-full bg-[#0A2A66] dark:bg-[#5B80C4]"
                       />
                     )}
                   </button>
@@ -1296,7 +1296,7 @@ export default function App() {
                   href={SUPABASE_DASHBOARD_AUTH_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg"
                 >
                   فتح لوحة Supabase للتفعيل
                 </a>
@@ -1304,7 +1304,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={refetch}
-                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg cursor-pointer"
+                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg cursor-pointer"
               >
                 {anonymousAuthDisabled ? 'إعادة المحاولة بعد التفعيل' : 'إعادة المحاولة'}
               </button>
@@ -1407,7 +1407,7 @@ export default function App() {
                           className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold border ${
                             dayViewMode === 'past'
                               ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/60'
-                              : 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60'
+                              : 'bg-[#0A2A66]/[0.06] dark:bg-[#0A2A66]/35 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/20 dark:border-[#2C5299]/60'
                           }`}
                         >
                           {dayViewMode === 'past' ? (
@@ -1425,7 +1425,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setBoardDayId(null)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           العودة لليوم الحالي
@@ -1469,7 +1469,7 @@ export default function App() {
                       </h1>
 
                       {stages.length > 1 && (
-                        <span className="text-xs font-semibold text-[#1D4ED8] dark:text-sky-400">
+                        <span className="text-xs font-semibold text-[#0A2A66] dark:text-slate-200">
                           · {activeSch.stageName}
                         </span>
                       )}
@@ -1604,7 +1604,7 @@ export default function App() {
                     className={`flex items-center gap-3 px-3 py-1.5 rounded-lg border ${
                       dayViewMode === 'past'
                         ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60'
-                        : 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-900/60'
+                        : 'bg-[#0A2A66]/[0.05] dark:bg-[#0A2A66]/30 border-[#0A2A66]/20 dark:border-[#2C5299]/60'
                     }`}
                   >
                     <div className="text-right">
@@ -1615,7 +1615,7 @@ export default function App() {
                         className={`text-xs font-bold mt-1 ${
                           dayViewMode === 'past'
                             ? 'text-amber-800 dark:text-amber-300'
-                            : 'text-sky-800 dark:text-sky-300'
+                            : 'text-[#0A2A66] dark:text-slate-200'
                         }`}
                       >
                         {dayViewMode === 'past'
@@ -1641,7 +1641,7 @@ export default function App() {
                   }`}
                 >
                   {soundEnabled ? (
-                    <Volume2 className="w-4 h-4 text-[#1D4ED8] dark:text-sky-400" />
+                    <Volume2 className="w-4 h-4 text-[#0A2A66] dark:text-slate-200" />
                   ) : (
                     <VolumeX className="w-4 h-4" />
                   )}
@@ -1825,7 +1825,7 @@ export default function App() {
                       className={`snap-center min-h-[36px] sm:min-h-[34px] px-3.5 py-1.5 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? val === 'alerts' && stats.alerted > 0
-                            ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white shadow-xs font-semibold'
+                            ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-xs font-semibold'
                             : 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.08)] font-semibold'
                           : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
@@ -1842,7 +1842,7 @@ export default function App() {
                     aria-label="تصفية حسب المرحلة الدراسية"
                     value={stageFilter}
                     onChange={(e) => setStageFilter(e.target.value)}
-                    className="snap-center h-[42px] sm:h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 surface-card cursor-pointer shrink-0 whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-red-600/20"
+                    className="snap-center h-[42px] sm:h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 surface-card cursor-pointer shrink-0 whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/20"
                   >
                     <option value="all">جميع المراحل ({stages.length})</option>
                     {stages.map((st) => (
@@ -1864,7 +1864,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => openQuickRequestForCommittee(undefined)}
-                    className="snap-center inline-flex items-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] rounded-xl shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+                    className="snap-center inline-flex items-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] rounded-xl shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     تسجيل طلب
@@ -1890,7 +1890,7 @@ export default function App() {
                         }));
                         setActiveTab('settings');
                       }}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       إضافة اللجان من الإعدادات
@@ -2079,14 +2079,14 @@ export default function App() {
                   onClick={() => setActiveTab(tab)}
                   className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors cursor-pointer ${
                     active
-                      ? 'text-[#0A2A66] dark:text-sky-300 font-bold'
+                      ? 'text-[#0A2A66] dark:text-white font-bold'
                       : 'text-slate-600 dark:text-slate-300 font-medium'
                   }`}
                 >
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-gradient-to-l from-[#0A2A66] via-[#1D4ED8] to-[#38BDF8]"
+                      className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-[#0A2A66] dark:bg-[#5B80C4]"
                     />
                   )}
                   <div className="relative">

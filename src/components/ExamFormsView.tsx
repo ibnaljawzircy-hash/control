@@ -71,7 +71,7 @@ export function ExamFormsView({
       meta: `${committees.length} لجنة · A4`,
       icon: FileText,
       iconTone:
-        'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'طباعة مظروف فتح الأسئلة',
       onOpen: onOpenQuestionEnvelope,
     },
@@ -83,7 +83,7 @@ export function ExamFormsView({
       meta: `${totalStudents} طالب · A4`,
       icon: StickyNote,
       iconTone:
-        'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'طباعة استكرات اللجان',
       onOpen: onOpenCommitteeStickers,
     },
@@ -95,7 +95,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: FileCheck2,
       iconTone:
-        'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتجهيز الكشوف',
       onOpen: onOpenAnswerSheetHandover,
     },
@@ -107,7 +107,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: PhoneCall,
       iconTone:
-        'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة التقرير',
       onOpen: onOpenAttendanceAbsenceReport,
     },
@@ -119,7 +119,7 @@ export function ExamFormsView({
       meta: 'A4 أفقي · PDF / طباعة',
       icon: FileSpreadsheet,
       iconTone:
-        'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة النموذج',
       onOpen: onOpenDailyPapersFlow,
     },
@@ -131,7 +131,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: ClipboardList,
       iconTone:
-        'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة السجل',
       onOpen: onOpenAnswerSheetsReceipt,
     },
@@ -143,7 +143,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: FileWarning,
       iconTone:
-        'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة المحضر',
       onOpen: onOpenQuestionErrorReport,
     },
@@ -155,7 +155,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: AlertTriangle,
       iconTone:
-        'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة المحضر',
       onOpen: onOpenCheatingReport,
     },
@@ -167,7 +167,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: FolderOpen,
       iconTone:
-        'bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة المحضر',
       onOpen: onOpenEnvelopeOpeningMinutes,
     },
@@ -179,7 +179,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: Clock,
       iconTone:
-        'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة المحضر',
       onOpen: onOpenLateStudentReport,
     },
@@ -191,7 +191,7 @@ export function ExamFormsView({
       meta: 'A4 طولي · PDF / طباعة',
       icon: FileEdit,
       iconTone:
-        'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتعبئة النموذج',
       onOpen: onOpenGradeAdjustment,
     },
@@ -203,7 +203,7 @@ export function ExamFormsView({
       meta: 'كشف متابعة · PDF / إكسل',
       icon: ClipboardCheck,
       iconTone:
-        'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح كشف المتابعة',
       onOpen: onOpenQuestionsSubmission,
     },
@@ -215,7 +215,7 @@ export function ExamFormsView({
       meta: 'A4 أفقي · أصل + بديل',
       icon: Tags,
       iconTone:
-        'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'فتح وتجهيز الملصقات',
       onOpen: onOpenEnvelopeStickers,
     },
@@ -227,7 +227,7 @@ export function ExamFormsView({
       meta: `${committees.length} لجنة · ${teachers.length} معلم`,
       icon: QrCode,
       iconTone:
-        'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/60',
+        'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/15 dark:border-[#2C5299]/60',
       buttonLabel: 'عرض وطباعة الباركود',
       onOpen: onShowAllQr,
     },
@@ -239,7 +239,7 @@ export function ExamFormsView({
       <div className="rounded-2xl border border-[#0A2A66]/10 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-[#EEF2F9] dark:bg-[#0A2A66]/40 border border-[#0A2A66]/15 dark:border-[#2C5299]/60 text-[#0A2A66] dark:text-slate-200 flex items-center justify-center shrink-0">
               <FileText className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
@@ -252,8 +252,8 @@ export function ExamFormsView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#0A2A66] dark:text-sky-200 bg-[#F4F7FC] dark:bg-slate-950/80 border border-[#0A2A66]/12 dark:border-slate-800 rounded-xl px-3.5 py-2.5 shrink-0 tabular-nums">
-            <Printer className="w-4 h-4 text-[#1D4ED8] dark:text-sky-400 shrink-0" />
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#0A2A66] dark:text-slate-200 bg-[#F4F7FC] dark:bg-slate-950/80 border border-[#0A2A66]/15 dark:border-slate-800 rounded-xl px-3.5 py-2.5 shrink-0 tabular-nums">
+            <Printer className="w-4 h-4 text-[#0A2A66] dark:text-slate-200 shrink-0" />
             <span>النماذج المتوفرة: {builtInForms.length}</span>
           </div>
         </div>
@@ -270,7 +270,7 @@ export function ExamFormsView({
             return (
               <div
                 key={form.id}
-                className="group rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card-interactive p-5 flex flex-col justify-between gap-4 hover:border-[#1D4ED8]/35 dark:hover:border-sky-800"
+                className="group rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card-interactive p-5 flex flex-col justify-between gap-4 hover:border-[#0A2A66]/35 dark:hover:border-[#2C5299]"
               >
                 <div className="space-y-3.5">
                   <div className="flex items-center justify-between gap-2">
@@ -297,7 +297,7 @@ export function ExamFormsView({
                 <button
                   type="button"
                   onClick={form.onOpen}
-                  className="w-full inline-flex items-center justify-center gap-2 h-10 px-3.5 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#F1F5FD] dark:bg-slate-800/90 hover:bg-[#0A2A66] hover:text-white dark:hover:bg-[#1D4ED8] dark:hover:text-white rounded-xl transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 h-10 px-3.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   {form.buttonLabel}

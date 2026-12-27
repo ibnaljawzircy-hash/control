@@ -302,7 +302,7 @@ export function EnvelopeOpeningMinutesModal({
         {/* Top Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <FolderOpen className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -319,14 +319,14 @@ export function EnvelopeOpeningMinutesModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EEF2F9] dark:bg-slate-800 border border-[#0A2A66]/15 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setViewMode('edit')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'edit'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -337,8 +337,8 @@ export function EnvelopeOpeningMinutesModal({
                 onClick={() => setViewMode('preview')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'preview'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -351,7 +351,7 @@ export function EnvelopeOpeningMinutesModal({
               disabled={exporting || printing}
               onClick={onClose}
               aria-label="إغلاق"
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+              className="p-2 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 transition-colors cursor-pointer disabled:opacity-40"
             >
               <X className="w-5 h-5" />
             </button>
@@ -378,9 +378,9 @@ export function EnvelopeOpeningMinutesModal({
             )}
 
             {/* Quick Autofill Bar from Exam Schedule */}
-            <div className="rounded-xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/60 dark:bg-teal-950/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="rounded-xl border border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-[#F0F4FA] dark:bg-[#0A2A66]/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex-1 min-w-0">
-                <label className="block text-[11px] font-bold text-teal-900 dark:text-teal-200 mb-1">
+                <label className="block text-[11px] font-bold text-[#0A2A66] dark:text-slate-200 mb-1">
                   تعبئة سريعة من جدول الاختبارات (اختياري)
                 </label>
                 <select
@@ -388,7 +388,7 @@ export function EnvelopeOpeningMinutesModal({
                   onChange={(e) => {
                     if (e.target.value) handleApplySchedulePreset(e.target.value);
                   }}
-                  className="w-full h-9 px-3 text-xs rounded-lg border border-teal-300 dark:border-teal-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  className="w-full h-9 px-3 text-xs rounded-lg border border-[#0A2A66]/25 dark:border-[#3A60A8]/60 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 >
                   <option value="">— اختر يوماً ومادة وصفاً لتعبئة البيانات تلقائياً —</option>
                   {schedulePresets.map((p) => (
@@ -402,7 +402,7 @@ export function EnvelopeOpeningMinutesModal({
               <button
                 type="button"
                 onClick={handleResetBlank}
-                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-lg shrink-0 sm:mt-4 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg shrink-0 sm:mt-4 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 تفريغ الحقول (نسخة فارغة)
@@ -532,7 +532,7 @@ export function EnvelopeOpeningMinutesModal({
                       name="envelope-integrity"
                       checked={data.integrity === val}
                       onChange={() => update({ integrity: val })}
-                      className="accent-teal-600 cursor-pointer"
+                      className="accent-[#0A2A66] cursor-pointer"
                     />
                     <span>{label}</span>
                   </label>
@@ -549,7 +549,7 @@ export function EnvelopeOpeningMinutesModal({
                 <button
                   type="button"
                   onClick={addMember}
-                  className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   إضافة عضو
@@ -558,7 +558,7 @@ export function EnvelopeOpeningMinutesModal({
 
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-right border-collapse">
-                  <thead className="bg-slate-900 text-white text-[11px] font-bold">
+                  <thead className="bg-[#0A2A66] text-white text-[11px] font-bold">
                     <tr>
                       <th className="py-2 px-2.5 text-center w-12">م</th>
                       <th className="py-2 px-3">أعضاء اللجنة</th>
@@ -654,7 +654,7 @@ export function EnvelopeOpeningMinutesModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {printing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -668,7 +668,7 @@ export function EnvelopeOpeningMinutesModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

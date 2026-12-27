@@ -151,13 +151,13 @@ export function RequestsLogView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="بحث باللجنة، الطالب، الملاحظ، أو التفاصيل..."
-              className="w-full min-h-[40px] pr-9 pl-3 py-2 text-xs rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 surface-card text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8]/60"
+              className="w-full min-h-[40px] pr-9 pl-3 py-2 text-xs rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 surface-card text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/20 focus:border-[#0A2A66]/60"
             />
           </div>
 
           {examDays.length > 0 && (
             <div className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 surface-card self-start shrink-0">
-              <CalendarDays className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-sky-400 shrink-0" aria-hidden="true" />
+              <CalendarDays className="w-3.5 h-3.5 text-[#0A2A66] dark:text-slate-200 shrink-0" aria-hidden="true" />
               <select
                 aria-label="تصفية الطلبات حسب يوم الاختبار"
                 value={dayFilter}
@@ -253,7 +253,7 @@ export function RequestsLogView({
           <button
             type="button"
             onClick={onNewRequest}
-            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-gradient-to-l from-[#0A2A66] to-[#1D4ED8] hover:from-[#08204E] hover:to-[#1E40AF] rounded-xl shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl shadow-xs transition-all cursor-pointer"
           >
             تسجيل طلب جديد
           </button>
@@ -381,7 +381,7 @@ export function RequestsLogView({
                           type="button"
                           disabled={busyReqId === req.id}
                           onClick={() => handleRequestAction(req.id, onResolve)}
-                          className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer"
+                          className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-60 rounded-lg cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           {busyReqId === req.id ? 'جاري...' : 'إنهاء'}
@@ -523,7 +523,7 @@ export function RequestsLogView({
                               type="button"
                               disabled={busyReqId === req.id}
                               onClick={() => handleRequestAction(req.id, onResolve)}
-                              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-md cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-60 rounded-md cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               {busyReqId === req.id ? 'جاري...' : 'إنهاء'}

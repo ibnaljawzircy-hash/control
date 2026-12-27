@@ -427,7 +427,7 @@ export function EnvelopeStickersModal({
         {/* Top Modal Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -460,7 +460,7 @@ export function EnvelopeStickersModal({
             disabled={exporting || printing}
             onClick={onClose}
             aria-label="إغلاق"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+            className="p-2 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 transition-colors cursor-pointer disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -482,7 +482,7 @@ export function EnvelopeStickersModal({
                     value={prefs.semester}
                     onChange={(e) => setPrefs((p) => ({ ...p, semester: e.target.value }))}
                     placeholder="مثال: الثاني"
-                    className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+                      className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66]"
                   />
                 </div>
                 <div>
@@ -494,7 +494,7 @@ export function EnvelopeStickersModal({
                     value={prefs.academicYear}
                     onChange={(e) => setPrefs((p) => ({ ...p, academicYear: e.target.value }))}
                     placeholder="مثال: 1448 هـ"
-                    className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+                    className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66]"
                   />
                 </div>
               </div>
@@ -507,7 +507,7 @@ export function EnvelopeStickersModal({
                     onChange={(e) =>
                       setPrefs((p) => ({ ...p, showCutGuides: e.target.checked }))
                     }
-                    className="w-4 h-4 rounded border-slate-300 accent-amber-600 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 accent-[#0A2A66] cursor-pointer"
                   />
                   خطوط القص بين الملصقات
                 </label>
@@ -517,7 +517,7 @@ export function EnvelopeStickersModal({
                     type="button"
                     onClick={handleResyncFromSchedule}
                     title="تحديث القائمة من الجدول والمعلمين"
-                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     مزامنة الجدول
@@ -525,7 +525,7 @@ export function EnvelopeStickersModal({
                   <button
                     type="button"
                     onClick={() => setShowAddForm((v) => !v)}
-                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     إضافة ملصق جديد
@@ -537,9 +537,9 @@ export function EnvelopeStickersModal({
               {showAddForm && (
                 <form
                   onSubmit={handleAddNewSticker}
-                  className="p-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/25 space-y-2.5"
+                  className="p-3 rounded-xl border border-[#0A2A66]/20 dark:border-[#3A60A8]/40 bg-[#EEF2F9]/80 dark:bg-[#16346B]/30 space-y-2.5"
                 >
-                  <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                  <p className="text-xs font-bold text-[#0A2A66] dark:text-slate-100">
                     إضافة ملصق جديد (أصل يمين + بديل يسار)
                   </p>
                   <div className="grid grid-cols-2 gap-2">
@@ -571,13 +571,13 @@ export function EnvelopeStickersModal({
                     <button
                       type="button"
                       onClick={() => setShowAddForm(false)}
-                      className="h-8 px-3 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                      className="h-8 px-3 text-xs font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer"
                     >
                       إلغاء
                     </button>
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1 h-8 px-3 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 h-8 px-3 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg transition-colors cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                       إضافة للقائمة
@@ -587,7 +587,7 @@ export function EnvelopeStickersModal({
               )}
 
               {inlineNotice && (
-                <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                <div className="px-2.5 py-1.5 rounded-lg bg-[#EEF2F9] dark:bg-[#16346B]/40 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100">
                   {inlineNotice}
                 </div>
               )}
@@ -608,7 +608,7 @@ export function EnvelopeStickersModal({
                 <button
                   type="button"
                   onClick={() => handleToggleAllIncluded(true)}
-                  className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  className="font-semibold text-[#0A2A66] dark:text-[#8FB0EC] hover:underline cursor-pointer"
                 >
                   تحديد الكل
                 </button>
@@ -631,7 +631,7 @@ export function EnvelopeStickersModal({
                   <button
                     type="button"
                     onClick={() => setShowAddForm(true)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] text-white text-xs font-bold transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     إضافة ملصق جديد
@@ -654,7 +654,7 @@ export function EnvelopeStickersModal({
                         !item.included
                           ? 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/60 dark:bg-slate-950/30 opacity-60'
                           : isOnCurrentPage
-                            ? 'border-amber-400 dark:border-amber-600 bg-amber-50/40 dark:bg-amber-950/20'
+                            ? 'border-[#0A2A66]/45 dark:border-[#3A60A8] bg-[#EEF2F9]/75 dark:bg-[#16346B]/30'
                             : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
                       }`}
                     >
@@ -668,7 +668,7 @@ export function EnvelopeStickersModal({
                               handleUpdateItem(item.id, { included: e.target.checked })
                             }
                             aria-label={`تضمين ${item.subject}`}
-                            className="w-4 h-4 rounded accent-amber-600 cursor-pointer shrink-0"
+                            className="w-4 h-4 rounded accent-[#0A2A66] cursor-pointer shrink-0"
                           />
                           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 font-mono">
                             #{idx + 1}
@@ -679,7 +679,7 @@ export function EnvelopeStickersModal({
                             </span>
                           )}
                           {item.isCustom && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#E8EEF8] dark:bg-[#16346B]/60 text-[#0A2A66] dark:text-slate-200">
                               مضاف يدوياً
                             </span>
                           )}
@@ -707,7 +707,7 @@ export function EnvelopeStickersModal({
                           }
                           placeholder="المادة"
                           aria-label="المادة"
-                          className="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                          className="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0A2A66]"
                         />
                         <input
                           type="text"
@@ -718,7 +718,7 @@ export function EnvelopeStickersModal({
                           }
                           placeholder="الصف"
                           aria-label="الصف"
-                          className="h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                          className="h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0A2A66]"
                         />
                       </div>
 
@@ -731,7 +731,7 @@ export function EnvelopeStickersModal({
                         }
                         placeholder="اسم المعلم (اختياري — اتركه فارغاً أو عدّله)"
                         aria-label="اسم المعلم"
-                        className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0A2A66]"
                       />
                     </div>
                   );
@@ -759,7 +759,7 @@ export function EnvelopeStickersModal({
                   disabled={pageIndex <= 0}
                   onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
                   aria-label="الصفحة السابقة"
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                  className="p-1.5 rounded-lg border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 bg-[#E8EEF8] dark:bg-[#16346B]/60 text-[#0A2A66] dark:text-slate-100 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -772,7 +772,7 @@ export function EnvelopeStickersModal({
                   disabled={pageIndex >= totalPages - 1}
                   onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
                   aria-label="الصفحة التالية"
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                  className="p-1.5 rounded-lg border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 bg-[#E8EEF8] dark:bg-[#16346B]/60 text-[#0A2A66] dark:text-slate-100 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -806,7 +806,7 @@ export function EnvelopeStickersModal({
 
           <div className="flex items-center gap-2">
             {progress && (
-              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
+              <span className="text-xs font-semibold text-[#0A2A66] dark:text-[#8FB0EC] font-mono tabular-nums">
                 جاري التجهيز ({progress.current} / {progress.total})...
               </span>
             )}
@@ -815,7 +815,7 @@ export function EnvelopeStickersModal({
               type="button"
               disabled={includedItems.length === 0 || exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {printing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -829,7 +829,7 @@ export function EnvelopeStickersModal({
               type="button"
               disabled={includedItems.length === 0 || exporting || printing}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

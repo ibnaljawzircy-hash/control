@@ -337,7 +337,7 @@ export function NewRequestModal({
                       onClick={() => toggleItem(item)}
                       className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
+                          ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white border-[#0A2A66] dark:border-[#1B428A]'
                           : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-400'
                       }`}
                     >
@@ -382,7 +382,7 @@ export function NewRequestModal({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               {submitting ? 'جاري الإرسال...' : 'إرسال الطلب وتنبيه الكنترول'}

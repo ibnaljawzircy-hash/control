@@ -61,7 +61,7 @@ export function CircularCountdown({
       centerTextClass = 'text-amber-100';
       subTextClass = 'text-amber-200 font-bold';
     } else if (isBreakOrMorning) {
-      ringStroke = 'stroke-sky-200';
+      ringStroke = 'stroke-slate-200';
     } else {
       ringStroke = 'stroke-emerald-300';
     }
@@ -84,7 +84,7 @@ export function CircularCountdown({
       periodTextClass = 'text-amber-800 dark:text-amber-300';
       subTextClass = 'text-amber-600 dark:text-amber-400 font-bold';
     } else if (isBreakOrMorning) {
-      ringStroke = 'stroke-sky-600 dark:stroke-sky-400';
+      ringStroke = 'stroke-[#0A2A66] dark:stroke-[#5B80C4]';
       trackStroke = 'stroke-slate-200 dark:stroke-slate-800';
       centerTextClass = 'text-slate-800 dark:text-slate-200';
     }

@@ -138,7 +138,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'الرصد',
     shortLabel: 'الرصد',
     tone: 'blue',
-    summaryTextClass: 'text-blue-700 dark:text-blue-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
   {
     field: 'auditedAt',
@@ -147,7 +147,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'التدقيق',
     shortLabel: 'التدقيق',
     tone: 'indigo',
-    summaryTextClass: 'text-indigo-700 dark:text-indigo-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
   {
     field: 'printedAt',
@@ -156,7 +156,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'الطباعة',
     shortLabel: 'الطباعة',
     tone: 'sky',
-    summaryTextClass: 'text-sky-700 dark:text-sky-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
   {
     field: 'matchedAt',
@@ -342,7 +342,7 @@ function findSubjectTeacherForClass(
 
 function getProgressStrokeClass(percent: number): string {
   if (percent >= 100) return 'stroke-emerald-600 dark:stroke-emerald-500';
-  if (percent >= 70) return 'stroke-blue-600 dark:stroke-blue-500';
+  if (percent >= 70) return 'stroke-[#0A2A66] dark:stroke-[#5B80C4]';
   if (percent >= 40) return 'stroke-amber-500 dark:stroke-amber-400';
   if (percent > 0) return 'stroke-red-600 dark:stroke-red-500';
   return 'stroke-slate-300 dark:stroke-slate-700';
@@ -350,7 +350,7 @@ function getProgressStrokeClass(percent: number): string {
 
 function getProgressTextClass(percent: number): string {
   if (percent >= 100) return 'text-emerald-700 dark:text-emerald-400';
-  if (percent >= 70) return 'text-blue-700 dark:text-blue-400';
+  if (percent >= 70) return 'text-[#0A2A66] dark:text-[#8FB0EC]';
   if (percent >= 40) return 'text-amber-700 dark:text-amber-400';
   if (percent > 0) return 'text-red-700 dark:text-red-400';
   return 'text-slate-500 dark:text-slate-400';
@@ -866,7 +866,7 @@ export function ExamPapersTrackingView({
       {!isLogUnlocked ? (
         <section className="rounded-2xl border border-[#0A2A66]/10 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-6 sm:p-7 print:hidden">
           <div className="max-w-md mx-auto text-center space-y-4">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#EEF2F9] dark:bg-[#0A2A66]/40 border border-[#0A2A66]/15 dark:border-[#2C5299]/60 text-[#0A2A66] dark:text-slate-200">
               <Lock className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1.5">
@@ -895,13 +895,13 @@ export function ExamPapersTrackingView({
                 }}
                 placeholder="الرقم السري"
                 aria-label="الرقم السري الخاص برئيس الكنترول"
-                className={`flex-1 min-w-0 h-10 px-3 text-center text-sm rounded-xl border border-slate-300/90 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8] ${
+                className={`flex-1 min-w-0 h-10 px-3 text-center text-sm rounded-xl border border-slate-300/90 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66] ${
                   pinInput ? 'font-mono tracking-[0.25em]' : 'font-sans'
                 }`}
               />
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-white bg-gradient-to-l from-[#0A2A66] to-[#1D4ED8] hover:from-[#08204E] hover:to-[#1E40AF] rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LockOpen className="w-3.5 h-3.5" />
                 إظهار السجل
@@ -919,7 +919,7 @@ export function ExamPapersTrackingView({
           <section className="rounded-2xl border border-[#0A2A66]/10 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card p-4 sm:p-5 space-y-3 print:hidden">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#EEF2F9] dark:bg-[#0A2A66]/40 border border-[#0A2A66]/15 dark:border-[#2C5299]/60 text-[#0A2A66] dark:text-slate-200 flex items-center justify-center shrink-0">
                   <FileCheck2 className="w-4 h-4" />
                 </div>
                 <h1 className="font-display text-sm sm:text-base font-bold text-[#0A2A66] dark:text-white truncate">
@@ -1191,10 +1191,10 @@ const STEP_TONE_ICON_BG: Record<StepTone, string> = {
     'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-900/60',
   orange:
     'bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border-orange-200/80 dark:border-orange-900/60',
-  blue: 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-900/60',
+  blue: 'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   indigo:
-    'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-900/60',
-  sky: 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-900/60',
+    'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
+  sky: 'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   violet:
     'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200/80 dark:border-violet-900/60',
   teal: 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200/80 dark:border-teal-900/60',
@@ -1207,19 +1207,19 @@ const STEP_TONE_SEGMENT_STROKE: Record<StepTone, string> = {
   slate: 'stroke-slate-700 dark:stroke-slate-300',
   amber: 'stroke-amber-500 dark:stroke-amber-400',
   orange: 'stroke-orange-500 dark:stroke-orange-400',
-  blue: 'stroke-blue-600 dark:stroke-blue-400',
-  indigo: 'stroke-indigo-600 dark:stroke-indigo-400',
-  sky: 'stroke-sky-600 dark:stroke-sky-400',
+  blue: 'stroke-[#0A2A66] dark:stroke-[#5B80C4]',
+  indigo: 'stroke-[#0A2A66] dark:stroke-[#5B80C4]',
+  sky: 'stroke-[#0A2A66] dark:stroke-[#5B80C4]',
   violet: 'stroke-violet-600 dark:stroke-violet-400',
   teal: 'stroke-teal-600 dark:stroke-teal-400',
   emerald: 'stroke-emerald-600 dark:stroke-emerald-400',
 };
 
 function getOuterGradientStops(percent: number): [string, string] {
-  if (percent >= 100) return ['#10b981', '#059669'];
-  if (percent >= 70) return ['#2563eb', '#0ea5e9'];
-  if (percent >= 40) return ['#f59e0b', '#ea580c'];
-  return ['#dc2626', '#f97316'];
+  if (percent >= 100) return ['#059669', '#059669'];
+  if (percent >= 70) return ['#0A2A66', '#0A2A66'];
+  if (percent >= 40) return ['#d97706', '#d97706'];
+  return ['#dc2626', '#dc2626'];
 }
 
 function getOuterBadgeToneClass(percent: number): string {
@@ -1227,7 +1227,7 @@ function getOuterBadgeToneClass(percent: number): string {
     return 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/90 text-emerald-800 dark:text-emerald-300';
   }
   if (percent >= 70) {
-    return 'border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400';
+    return 'border-[#0A2A66]/25 dark:border-[#2C5299] bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-[#8FB0EC]';
   }
   if (percent >= 40) {
     return 'border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400';

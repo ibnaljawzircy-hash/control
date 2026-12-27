@@ -403,7 +403,7 @@ export function CommitteeStickersModal({
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -435,7 +435,7 @@ export function CommitteeStickersModal({
             disabled={exporting || printing}
             onClick={onClose}
             aria-label="إغلاق"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            className="p-2 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-40 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -482,7 +482,7 @@ export function CommitteeStickersModal({
                     <button
                       type="button"
                       onClick={() => logoInputRef.current?.click()}
-                      className="px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg cursor-pointer"
+                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg cursor-pointer"
                     >
                       تغيير
                     </button>
@@ -497,7 +497,7 @@ export function CommitteeStickersModal({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#1D4ED8]/20 dark:border-blue-900/50 bg-[#EEF4FF]/60 dark:bg-blue-950/20">
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#0A2A66]/20 dark:border-[#2C5299]/50 bg-[#EEF2F9]/70 dark:bg-[#0A2A66]/25">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-14 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
                       <img
@@ -507,7 +507,7 @@ export function CommitteeStickersModal({
                       />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0A2A66] dark:text-sky-200">
+                      <div className="text-xs font-bold text-[#0A2A66] dark:text-slate-100">
                         شعار الهيئة الملكية (الافتراضي)
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -518,7 +518,7 @@ export function CommitteeStickersModal({
                   <button
                     type="button"
                     onClick={() => logoInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#1D4ED8] dark:text-sky-300 hover:bg-white/80 dark:hover:bg-blue-950/50 rounded-lg cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg cursor-pointer shrink-0"
                   >
                     <ImagePlus className="w-3.5 h-3.5" />
                     تخصيص
@@ -541,7 +541,7 @@ export function CommitteeStickersModal({
                 value={headerTitle}
                 onChange={(e) => handleTitleChange(e.target.value)}
                 placeholder="اتركه فارغاً أو اكتب اسم المدرسة (اختياري)"
-                className="w-full h-9 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full h-9 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66]"
               />
             </div>
 
@@ -561,7 +561,7 @@ export function CommitteeStickersModal({
                   setCardIndex(0);
                   setSheetPageIndex(0);
                 }}
-                className="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66]"
               >
                 <option value="all">
                   كامل اللجان ({sortedCommittees.length} لجنة —{' '}
@@ -588,7 +588,7 @@ export function CommitteeStickersModal({
                     setShowInnerBorder(e.target.checked);
                     persistAllSettings(logoDataUrl, headerTitle, e.target.checked, showCutGuides, false);
                   }}
-                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                  className="w-4 h-4 accent-[#0A2A66] rounded cursor-pointer"
                 />
               </label>
 
@@ -603,7 +603,7 @@ export function CommitteeStickersModal({
                     setShowCutGuides(e.target.checked);
                     persistAllSettings(logoDataUrl, headerTitle, showInnerBorder, e.target.checked, false);
                   }}
-                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                  className="w-4 h-4 accent-[#0A2A66] rounded cursor-pointer"
                 />
               </label>
 
@@ -612,7 +612,7 @@ export function CommitteeStickersModal({
                 onClick={() =>
                   persistAllSettings(logoDataUrl, headerTitle, showInnerBorder, showCutGuides, true)
                 }
-                className="w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] rounded-lg transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] active:scale-[0.99] rounded-lg transition-colors cursor-pointer"
               >
                 {savedNotice ? (
                   <>
@@ -655,14 +655,14 @@ export function CommitteeStickersModal({
           <div className="lg:col-span-8 p-4 sm:p-5 bg-slate-100/90 dark:bg-slate-950/80 flex flex-col items-center justify-between gap-4">
             {/* Preview Mode Switcher + Navigator */}
             <div className="w-full flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 text-xs">
+              <div className="inline-flex rounded-lg border border-[#0A2A66]/15 dark:border-slate-800 bg-[#EEF2F9] dark:bg-slate-900 p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setPreviewMode('card')}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                     previewMode === 'card'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white'
+                      : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                   }`}
                 >
                   <RectangleHorizontal className="w-3.5 h-3.5" />
@@ -673,8 +673,8 @@ export function CommitteeStickersModal({
                   onClick={() => setPreviewMode('sheet')}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                     previewMode === 'sheet'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white'
+                      : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                   }`}
                 >
                   <Grid2x2 className="w-3.5 h-3.5" />
@@ -683,12 +683,12 @@ export function CommitteeStickersModal({
               </div>
 
               {stickerItems.length > 0 && previewMode === 'card' && (
-                <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs">
+                <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-[#0A2A66]/15 dark:border-slate-800 rounded-lg px-2 py-1 text-xs">
                   <button
                     type="button"
                     disabled={cardIndex <= 0}
                     onClick={() => setCardIndex((i) => Math.max(0, i - 1))}
-                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                    className="p-1 rounded text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-35 cursor-pointer"
                     title="الطالب السابق"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -700,7 +700,7 @@ export function CommitteeStickersModal({
                     type="button"
                     disabled={cardIndex >= stickerItems.length - 1}
                     onClick={() => setCardIndex((i) => Math.min(stickerItems.length - 1, i + 1))}
-                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                    className="p-1 rounded text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-35 cursor-pointer"
                     title="الطالب التالي"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -709,12 +709,12 @@ export function CommitteeStickersModal({
               )}
 
               {stickerItems.length > 0 && previewMode === 'sheet' && (
-                <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs">
+                <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-[#0A2A66]/15 dark:border-slate-800 rounded-lg px-2 py-1 text-xs">
                   <button
                     type="button"
                     disabled={sheetPageIndex <= 0}
                     onClick={() => setSheetPageIndex((p) => Math.max(0, p - 1))}
-                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                    className="p-1 rounded text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-35 cursor-pointer"
                     title="الصفحة السابقة"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -726,7 +726,7 @@ export function CommitteeStickersModal({
                     type="button"
                     disabled={sheetPageIndex >= totalPages - 1}
                     onClick={() => setSheetPageIndex((p) => Math.min(totalPages - 1, p + 1))}
-                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                    className="p-1 rounded text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-35 cursor-pointer"
                     title="الصفحة التالية"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -744,7 +744,7 @@ export function CommitteeStickersModal({
               ) : previewMode === 'card' ? (
                 <div className="flex flex-col items-center gap-2.5 w-full">
                   <div className="relative bg-white rounded-xl shadow-lg border border-slate-300/90 p-2 sm:p-3 max-w-[520px] w-full">
-                    <div className="relative border border-dashed border-blue-300 rounded-md overflow-hidden">
+                    <div className="relative border border-dashed border-[#0A2A66]/35 rounded-md overflow-hidden">
                       <canvas
                         ref={singleCardCanvasRef}
                         className="w-full h-auto block"
@@ -752,7 +752,7 @@ export function CommitteeStickersModal({
                     </div>
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                    مقاس الاستكر الفعلي: <strong className="font-mono text-slate-700 dark:text-slate-200">10.14 × 7.4 سم</strong> — الحد المتقطع الأزرق يوضح حدود القص الفعلية للاستكر فقط (لا يُطبع إلا عند تفعيل خطوط القص)
+                    مقاس الاستكر الفعلي: <strong className="font-mono text-slate-700 dark:text-slate-200">10.14 × 7.4 سم</strong> — الحد المتقطع الكحلي يوضح حدود القص الفعلية للاستكر فقط (لا يُطبع إلا عند تفعيل خطوط القص)
                   </div>
                 </div>
               ) : (
@@ -777,8 +777,8 @@ export function CommitteeStickersModal({
           <div className="text-xs text-slate-600 dark:text-slate-400 min-h-[20px] flex items-center gap-2">
             {progress ? (
               <>
-                <Loader2 className="w-4 h-4 text-blue-600 animate-spin shrink-0" />
-                <span className="font-semibold text-blue-700 dark:text-blue-300 tabular-nums">
+                <Loader2 className="w-4 h-4 text-[#0A2A66] dark:text-slate-200 animate-spin shrink-0" />
+                <span className="font-semibold text-[#0A2A66] dark:text-slate-200 tabular-nums">
                   جاري تجهيز صفحة {progress.current} من {progress.total}...
                 </span>
               </>
@@ -794,7 +794,7 @@ export function CommitteeStickersModal({
               type="button"
               disabled={stickerItems.length === 0 || exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
               طباعة مباشرة
@@ -804,7 +804,7 @@ export function CommitteeStickersModal({
               type="button"
               disabled={stickerItems.length === 0 || exporting || printing}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.99] disabled:opacity-45 rounded-lg shadow-xs cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] active:scale-[0.99] disabled:opacity-45 rounded-lg shadow-xs cursor-pointer whitespace-nowrap"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

@@ -104,7 +104,7 @@ function getStageShortLabel(stage: StageSchedule): string {
 
 function getProgressBarFillClass(percent: number): string {
   if (percent >= 100) return 'bg-emerald-600 dark:bg-emerald-500';
-  if (percent >= 70) return 'bg-blue-600 dark:bg-blue-500';
+  if (percent >= 70) return 'bg-[#0A2A66] dark:bg-[#3A60A8]';
   if (percent >= 35) return 'bg-amber-500 dark:bg-amber-400';
   if (percent > 0) return 'bg-red-600 dark:bg-red-500';
   return 'bg-slate-300 dark:bg-slate-700';
@@ -112,7 +112,7 @@ function getProgressBarFillClass(percent: number): string {
 
 function getRingStrokeClass(percent: number): string {
   if (percent >= 100) return 'stroke-emerald-600 dark:stroke-emerald-500';
-  if (percent >= 70) return 'stroke-blue-600 dark:stroke-blue-500';
+  if (percent >= 70) return 'stroke-[#0A2A66] dark:stroke-[#5B80C4]';
   if (percent >= 35) return 'stroke-amber-500 dark:stroke-amber-400';
   if (percent > 0) return 'stroke-red-600 dark:stroke-red-500';
   return 'stroke-slate-300 dark:stroke-slate-700';
@@ -120,7 +120,7 @@ function getRingStrokeClass(percent: number): string {
 
 function getPercentTextClass(percent: number): string {
   if (percent >= 100) return 'text-emerald-700 dark:text-emerald-400';
-  if (percent >= 70) return 'text-blue-700 dark:text-blue-400';
+  if (percent >= 70) return 'text-[#0A2A66] dark:text-[#8FB0EC]';
   if (percent >= 35) return 'text-amber-700 dark:text-amber-400';
   if (percent > 0) return 'text-red-700 dark:text-red-400';
   return 'text-slate-500 dark:text-slate-400';
@@ -524,17 +524,17 @@ export function PapersProgressChart({
               className="pointer-events-none absolute inset-y-0 left-3/4 w-px bg-slate-200/80 dark:bg-slate-700/70"
             />
 
-            {/* Smooth Graduated Fill */}
+            {/* Solid Progress Fill */}
             <div
               className={`relative z-10 h-full rounded-full transition-all duration-500 ease-out ${
                 overallPercent >= 100
-                  ? 'bg-gradient-to-l from-emerald-500 to-emerald-600'
+                  ? 'bg-emerald-600'
                   : overallPercent >= 70
-                    ? 'bg-gradient-to-l from-sky-500 to-blue-600'
+                    ? 'bg-[#0A2A66] dark:bg-[#3A60A8]'
                     : overallPercent >= 35
-                      ? 'bg-gradient-to-l from-amber-400 to-orange-500'
+                      ? 'bg-amber-500'
                       : overallPercent > 0
-                        ? 'bg-gradient-to-l from-orange-500 to-red-600'
+                        ? 'bg-red-600'
                         : 'bg-transparent'
               }`}
               style={{ width: `${Math.max(0, Math.min(100, overallPercent))}%` }}
@@ -634,8 +634,8 @@ export function PapersProgressChart({
                       <span
                         className={`w-7 shrink-0 text-[8.5px] font-bold truncate ${
                           st.stageId === 'stage-middle'
-                            ? 'text-indigo-700 dark:text-indigo-400'
-                            : 'text-sky-700 dark:text-sky-400'
+                            ? 'text-[#0A2A66] dark:text-[#9BB7EB]'
+                            : 'text-[#1E448A] dark:text-slate-300'
                         }`}
                       >
                         {st.stageShortLabel}
@@ -830,8 +830,8 @@ export function PapersProgressChart({
                       <span
                         className={`font-bold ${
                           st.stageId === 'stage-middle'
-                            ? 'text-indigo-700 dark:text-indigo-400'
-                            : 'text-sky-700 dark:text-sky-400'
+                            ? 'text-[#0A2A66] dark:text-[#9BB7EB]'
+                            : 'text-[#1E448A] dark:text-slate-300'
                         }`}
                       >
                         {st.stageShortLabel}

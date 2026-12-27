@@ -330,7 +330,7 @@ export function QuestionErrorReportModal({
         {/* Top Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <FileWarning className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -347,14 +347,14 @@ export function QuestionErrorReportModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EEF2F9] dark:bg-slate-800 border border-[#0A2A66]/15 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setViewMode('edit')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'edit'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -365,8 +365,8 @@ export function QuestionErrorReportModal({
                 onClick={() => setViewMode('preview')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'preview'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -379,7 +379,7 @@ export function QuestionErrorReportModal({
               disabled={exporting || printing}
               onClick={onClose}
               aria-label="إغلاق"
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+              className="p-2 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 transition-colors cursor-pointer disabled:opacity-40"
             >
               <X className="w-5 h-5" />
             </button>
@@ -420,7 +420,7 @@ export function QuestionErrorReportModal({
                         handleApplySchedulePreset(e.target.value);
                         e.target.value = '';
                       }}
-                      className="h-7 px-2.5 text-[11px] font-semibold rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 cursor-pointer"
+                      className="h-7 px-2.5 text-[11px] font-semibold rounded-lg border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 bg-[#E8EEF8] dark:bg-[#16346B]/60 text-[#0A2A66] dark:text-slate-100 cursor-pointer"
                     >
                       <option value="">تعبئة سريعة من جدول الاختبارات...</option>
                       {schedulePresets.map((p) => (
@@ -434,7 +434,7 @@ export function QuestionErrorReportModal({
                   <button
                     type="button"
                     onClick={handleResetBlank}
-                    className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
                     تفريغ الحقول (نسخة فارغة)
@@ -504,7 +504,7 @@ export function QuestionErrorReportModal({
                   type="button"
                   disabled={data.errorRows.length >= 6}
                   onClick={addErrorRow}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 hover:bg-amber-100 rounded-lg cursor-pointer disabled:opacity-40"
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer disabled:opacity-40"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   إضافة صف
@@ -607,7 +607,7 @@ export function QuestionErrorReportModal({
                     type="checkbox"
                     checked={data.decisionGiftGrade}
                     onChange={(e) => update({ decisionGiftGrade: e.target.checked })}
-                    className="w-4 h-4 rounded accent-amber-600 cursor-pointer shrink-0"
+                    className="w-4 h-4 rounded accent-[#0A2A66] cursor-pointer shrink-0"
                   />
                   <span>إهداء درجة السؤال لجميع الطلاب .</span>
                 </label>
@@ -617,7 +617,7 @@ export function QuestionErrorReportModal({
                     type="checkbox"
                     checked={data.decisionRedistribute}
                     onChange={(e) => update({ decisionRedistribute: e.target.checked })}
-                    className="w-4 h-4 rounded accent-amber-600 cursor-pointer shrink-0"
+                    className="w-4 h-4 rounded accent-[#0A2A66] cursor-pointer shrink-0"
                   />
                   <span>
                     الإبقاء على الفقرة الخاطئة ، وتوزيع درجتها على إحدى فقرات الأسئلة على النحو الآتي :
@@ -634,7 +634,7 @@ export function QuestionErrorReportModal({
                     type="button"
                     disabled={data.redistributionRows.length >= 6}
                     onClick={addRedistributionRow}
-                    className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 hover:bg-amber-100 rounded-lg cursor-pointer disabled:opacity-40"
+                    className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer disabled:opacity-40"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     إضافة صف
@@ -803,7 +803,7 @@ export function QuestionErrorReportModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {printing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -817,7 +817,7 @@ export function QuestionErrorReportModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

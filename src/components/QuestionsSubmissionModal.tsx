@@ -506,7 +506,7 @@ export function QuestionsSubmissionModal({
         {/* Top Modal Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <ClipboardCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -524,7 +524,7 @@ export function QuestionsSubmissionModal({
                   </strong>
                 </span>
                 <span>·</span>
-                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                <span className="text-[#0A2A66] dark:text-[#8FB0EC] font-semibold">
                   مكتمل بالكامل: {stats.fullyDone}
                 </span>
                 <span>·</span>
@@ -543,7 +543,7 @@ export function QuestionsSubmissionModal({
             disabled={exporting || printing}
             onClick={onClose}
             aria-label="إغلاق"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+            className="p-2 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 transition-colors cursor-pointer disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -594,7 +594,7 @@ export function QuestionsSubmissionModal({
                 <button
                   type="button"
                   onClick={handleApplyAssignedDateToAll}
-                  className="h-9 px-2.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                  className="h-9 px-2.5 text-[11px] font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   تطبيق للكل
                 </button>
@@ -605,14 +605,14 @@ export function QuestionsSubmissionModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Stage Filter + Search */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#EEF2F9] dark:bg-slate-800 border border-[#0A2A66]/15 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setStageFilter('all')}
                   className={`h-7 px-2.5 text-[11px] font-bold rounded-md transition-colors cursor-pointer ${
                     stageFilter === 'all'
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                      ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                      : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                   }`}
                 >
                   الكل ({rows.length})
@@ -626,8 +626,8 @@ export function QuestionsSubmissionModal({
                       onClick={() => setStageFilter(st.id)}
                       className={`h-7 px-2.5 text-[11px] font-bold rounded-md transition-colors cursor-pointer ${
                         stageFilter === st.id
-                          ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                          ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                          : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                       }`}
                     >
                       {st.name} ({cnt})
@@ -653,7 +653,7 @@ export function QuestionsSubmissionModal({
               <button
                 type="button"
                 onClick={handleResyncFromSchedule}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 مزامنة من الجدول والمعلمين
@@ -664,7 +664,7 @@ export function QuestionsSubmissionModal({
                   setNewAssignedDate(meta.defaultAssignedDate);
                   setShowAddRow((v) => !v);
                 }}
-                className="inline-flex items-center gap-1 h-8 px-3 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 h-8 px-3 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 إضافة مادة / معلم
@@ -676,7 +676,7 @@ export function QuestionsSubmissionModal({
           {showAddRow && (
             <form
               onSubmit={handleAddRow}
-              className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+              className="p-3 rounded-xl border border-[#0A2A66]/20 dark:border-[#3A60A8]/40 bg-[#EEF2F9]/80 dark:bg-[#16346B]/30 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
             >
               <input
                 type="text"
@@ -712,13 +712,13 @@ export function QuestionsSubmissionModal({
                 <button
                   type="button"
                   onClick={() => setShowAddRow(false)}
-                  className="h-8 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 rounded-lg cursor-pointer"
+                  className="h-8 px-2.5 text-xs font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1 h-8 px-3 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1 h-8 px-3 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-lg transition-colors cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   إضافة
@@ -728,7 +728,7 @@ export function QuestionsSubmissionModal({
           )}
 
           {inlineNotice && (
-            <div className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+            <div className="px-3 py-1.5 rounded-lg bg-[#EEF2F9] dark:bg-[#16346B]/40 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 text-xs font-semibold text-[#0A2A66] dark:text-slate-100">
               {inlineNotice}
             </div>
           )}
@@ -747,7 +747,7 @@ export function QuestionsSubmissionModal({
             </div>
           ) : (
             <table className="w-full text-right border-collapse min-w-[1040px]">
-              <thead className="sticky top-0 z-10 bg-slate-900 text-white text-[11px] font-bold">
+              <thead className="sticky top-0 z-10 bg-[#0A2A66] text-white text-[11px] font-bold">
                 <tr>
                   <th className="py-2.5 px-2.5 text-center w-10">م</th>
                   <th className="py-2.5 px-2.5 w-36">المادة</th>
@@ -771,7 +771,7 @@ export function QuestionsSubmissionModal({
                       key={row.id}
                       className={`transition-colors ${
                         fullyDone
-                          ? 'bg-emerald-50/45 dark:bg-emerald-950/15'
+                          ? 'bg-[#EEF2F9]/75 dark:bg-[#16346B]/25'
                           : idx % 2 === 1
                             ? 'bg-slate-50/60 dark:bg-slate-950/30'
                             : 'bg-white dark:bg-slate-900'
@@ -785,7 +785,7 @@ export function QuestionsSubmissionModal({
                           type="text"
                           value={row.subject}
                           onChange={(e) => updateRow(row.id, { subject: e.target.value })}
-                          className="w-full h-8 px-2 text-xs font-bold rounded-md border border-transparent hover:border-slate-200 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-900 dark:text-slate-100 focus:outline-none"
+                          className="w-full h-8 px-2 text-xs font-bold rounded-md border border-transparent hover:border-slate-200 focus:border-[#0A2A66] focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-900 dark:text-slate-100 focus:outline-none"
                         />
                       </td>
                       <td className="py-1.5 px-2">
@@ -794,7 +794,7 @@ export function QuestionsSubmissionModal({
                           list="submission-grades-list"
                           value={row.gradeLabel}
                           onChange={(e) => updateRow(row.id, { gradeLabel: e.target.value })}
-                          className="w-full h-8 px-2 text-xs rounded-md border border-transparent hover:border-slate-200 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none"
+                          className="w-full h-8 px-2 text-xs rounded-md border border-transparent hover:border-slate-200 focus:border-[#0A2A66] focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none"
                         />
                       </td>
                       <td className="py-1.5 px-2">
@@ -804,7 +804,7 @@ export function QuestionsSubmissionModal({
                           value={row.teacherName}
                           onChange={(e) => updateRow(row.id, { teacherName: e.target.value })}
                           placeholder="اختر أو اكتب اسم المعلم"
-                          className="w-full h-8 px-2 text-xs rounded-md border border-slate-200/70 dark:border-slate-800 hover:border-slate-300 focus:border-emerald-500 bg-white/80 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none"
+                          className="w-full h-8 px-2 text-xs rounded-md border border-slate-200/70 dark:border-slate-800 hover:border-slate-300 focus:border-[#0A2A66] bg-white/80 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none"
                         />
                       </td>
                       <td className="py-1.5 px-1.5">
@@ -813,7 +813,7 @@ export function QuestionsSubmissionModal({
                           value={row.assignedDate}
                           onChange={(e) => updateRow(row.id, { assignedDate: e.target.value })}
                           placeholder="19-11-1447هـ"
-                          className="w-full h-8 px-1.5 text-center text-[11px] font-mono rounded-md border border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 focus:outline-none focus:border-emerald-500"
+                          className="w-full h-8 px-1.5 text-center text-[11px] font-mono rounded-md border border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 focus:outline-none focus:border-[#0A2A66]"
                         />
                       </td>
                       <td className="py-1.5 px-1.5">
@@ -822,7 +822,7 @@ export function QuestionsSubmissionModal({
                           value={row.deliveryDate}
                           onChange={(e) => updateRow(row.id, { deliveryDate: e.target.value })}
                           placeholder="—"
-                          className="w-full h-8 px-1.5 text-center text-[11px] font-mono rounded-md border border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 text-emerald-700 dark:text-emerald-300 font-semibold focus:outline-none focus:border-emerald-500"
+                          className="w-full h-8 px-1.5 text-center text-[11px] font-mono rounded-md border border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 text-emerald-700 dark:text-emerald-300 font-semibold focus:outline-none focus:border-[#0A2A66]"
                         />
                       </td>
 
@@ -837,8 +837,8 @@ export function QuestionsSubmissionModal({
                               title={`${col.label}: ${checked ? 'تم التسليم' : 'لم يُسلّم بعد'}`}
                               className={`w-7 h-7 mx-auto rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                                 checked
-                                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
-                                  : 'bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-400 hover:border-emerald-500'
+                                  ? 'bg-[#0A2A66] dark:bg-[#1B428A] border-[#0A2A66] dark:border-[#1B428A] text-white shadow-2xs'
+                                  : 'bg-[#F5F8FD] dark:bg-slate-950 border-[#0A2A66]/20 dark:border-slate-700 text-[#0A2A66]/55 hover:border-[#0A2A66] hover:bg-[#E8EEF8]'
                               }`}
                             >
                               {checked ? (
@@ -859,8 +859,8 @@ export function QuestionsSubmissionModal({
                             title={fullyDone ? 'إلغاء تحديد الكل' : 'تأكيد تسليم الكل'}
                             className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
                               fullyDone
-                                ? 'bg-emerald-100 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-700 hover:border-emerald-400'
+                                ? 'bg-[#0A2A66] dark:bg-[#1B428A] border-[#0A2A66] dark:border-[#1B428A] text-white'
+                                : 'bg-[#E8EEF8] dark:bg-[#16346B]/60 border-[#0A2A66]/20 dark:border-[#3A60A8]/50 text-[#0A2A66] dark:text-slate-100 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80'
                             }`}
                           >
                             <CheckCheck className="w-3.5 h-3.5" />
@@ -891,7 +891,7 @@ export function QuestionsSubmissionModal({
 
           <div className="flex flex-wrap items-center gap-2">
             {progress && (
-              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+              <span className="text-xs font-semibold text-[#0A2A66] dark:text-[#8FB0EC] font-mono tabular-nums">
                 جاري التجهيز ({progress.current} / {progress.total})...
               </span>
             )}
@@ -900,9 +900,9 @@ export function QuestionsSubmissionModal({
               type="button"
               disabled={filteredRows.length === 0 || exporting || printing}
               onClick={handleExportExcel}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              <FileSpreadsheet className="w-4 h-4 text-[#0A2A66] dark:text-[#8FB0EC]" />
               تصدير إكسل
             </button>
 
@@ -910,7 +910,7 @@ export function QuestionsSubmissionModal({
               type="button"
               disabled={filteredRows.length === 0 || exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {printing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -924,7 +924,7 @@ export function QuestionsSubmissionModal({
               type="button"
               disabled={filteredRows.length === 0 || exporting || printing}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

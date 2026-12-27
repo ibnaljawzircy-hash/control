@@ -533,7 +533,7 @@ export function ProctorPortalView({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-semibold text-[#0A2A66] dark:text-sky-300">
+              <p className="text-sm font-semibold text-[#0A2A66] dark:text-[#8FB0EC]">
                 شاشة المعلم مشرف اللجنة
               </p>
               <div className="flex items-center gap-1">
@@ -695,8 +695,8 @@ export function ProctorPortalView({
                 }
                 className={`inline-flex items-center gap-1 flex-1 justify-center min-h-[48px] px-3 py-2 rounded-xl border text-sm font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                   committee.papersReceivedAt
-                    ? 'bg-[#0A2A66] text-white border-[#0A2A66] hover:bg-[#143D87]'
-                    : 'bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:text-blue-700 dark:hover:text-blue-400'
+                    ? 'bg-[#0A2A66] text-white border-[#0A2A66] hover:bg-[#08204E]'
+                    : 'bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#0A2A66] hover:text-[#0A2A66] dark:hover:text-[#8FB0EC]'
                 }`}
               >
                 {committee.papersReceivedAt ? (
@@ -775,7 +775,7 @@ export function ProctorPortalView({
                   aria-hidden="true"
                 />
               ) : (
-                <BellRing className="w-4 h-4 shrink-0 text-blue-100" aria-hidden="true" />
+                <BellRing className="w-4 h-4 shrink-0 text-slate-200" aria-hidden="true" />
               )}
               <span className="text-sm font-extrabold">
                 {hasDispatchedRequest
@@ -785,7 +785,7 @@ export function ProctorPortalView({
             </div>
             <span
               className={`text-xs font-semibold shrink-0 ${
-                hasDispatchedRequest ? 'text-amber-950/80 dark:text-amber-100' : 'text-blue-100'
+                hasDispatchedRequest ? 'text-amber-950/80 dark:text-amber-100' : 'text-slate-200'
               }`}
             >
               تحديث لحظي
@@ -818,7 +818,7 @@ export function ProctorPortalView({
                           ? isDispatched
                             ? 'text-slate-950 dark:text-white'
                             : 'text-amber-950/80 dark:text-amber-100'
-                          : 'text-blue-100 font-medium'
+                          : 'text-slate-200 font-medium'
                       }`}
                     >
                       {isDispatched && (
@@ -882,9 +882,9 @@ export function ProctorPortalView({
               type="button"
               disabled={sendingQuickSupply !== null}
               onClick={() => handleQuickSupplyRequest(id, label, item)}
-              className="flex flex-col items-center justify-center gap-1.5 min-h-[68px] px-2.5 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-[#1D4ED8]/40 hover:bg-[#F1F5FD] dark:hover:bg-slate-800 active:scale-[0.97] disabled:opacity-60 transition-all cursor-pointer"
+              className="flex flex-col items-center justify-center gap-1.5 min-h-[68px] px-2.5 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-[#0A2A66]/40 hover:bg-[#F0F4FA] dark:hover:bg-slate-800 active:scale-[0.97] disabled:opacity-60 transition-all cursor-pointer"
             >
-              <Icon className="w-5 h-5 text-[#0A2A66] dark:text-sky-300" aria-hidden="true" />
+              <Icon className="w-5 h-5 text-[#0A2A66] dark:text-[#8FB0EC]" aria-hidden="true" />
               <span className="text-sm font-bold leading-tight whitespace-nowrap">
                 {isSending ? 'جاري الإرسال...' : label}
               </span>
@@ -947,7 +947,7 @@ export function ProctorPortalView({
                 <button
                   type="submit"
                   disabled={addingStudent || !newStudentName.trim()}
-                  className="sm:col-span-2 min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-50 rounded-lg cursor-pointer"
+                  className="sm:col-span-2 min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-50 rounded-lg cursor-pointer"
                 >
                   {addingStudent ? 'جاري الحفظ...' : 'حفظ'}
                 </button>
@@ -1102,7 +1102,7 @@ export function ProctorPortalView({
               type="button"
               disabled={savingAttendance}
               onClick={handleSubmitAttendance}
-              className="w-full min-h-[50px] px-4 py-3 rounded-xl text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] active:scale-[0.99] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full min-h-[50px] px-4 py-3 rounded-xl text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] active:scale-[0.99] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Send className="w-4 h-4" />
               {savingAttendance
@@ -1196,7 +1196,7 @@ export function ProctorPortalView({
                       onClick={() => toggleItem(exitReasons, setExitReasons, reason)}
                       className={`min-h-[46px] px-3 py-2 rounded-xl text-sm font-semibold border text-center transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
+                          ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white border-[#0A2A66] dark:border-[#1B428A]'
                           : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                       }`}
                     >
@@ -1242,7 +1242,7 @@ export function ProctorPortalView({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[52px] px-5 py-3 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full min-h-[52px] px-5 py-3 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <DoorOpen className="w-5 h-5" />
               {submitting ? 'جاري الإرسال...' : 'إرسال طلب خروج طالب اضطراري'}
@@ -1409,10 +1409,10 @@ export function ProctorPortalView({
                   active
                     ? urgent
                       ? 'bg-red-700 text-white border-red-700'
-                      : 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
+                      : 'bg-[#0A2A66] dark:bg-[#1B428A] text-white border-[#0A2A66] dark:border-[#1B428A]'
                     : urgent
                       ? 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 border-red-300 dark:border-red-800'
-                      : 'bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-sky-200 border-slate-300 dark:border-slate-700'
+                      : 'bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-[#8FB0EC] border-slate-300 dark:border-slate-700'
                 }`}
               >
                 <Icon className="w-5 h-5" aria-hidden="true" />

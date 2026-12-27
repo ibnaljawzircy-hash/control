@@ -145,8 +145,8 @@ export type SettingsSubTab =
   | 'teachers';
 
 const STAGE_HEADER_STYLES = [
-  'bg-sky-50/90 dark:bg-sky-950/35 text-sky-950 dark:text-sky-100 border-sky-200 dark:border-sky-900/70',
-  'bg-indigo-50/90 dark:bg-indigo-950/35 text-indigo-950 dark:text-indigo-100 border-indigo-200 dark:border-indigo-900/70',
+  'bg-[#EEF2F9] dark:bg-[#0A2A66]/35 text-[#0A2A66] dark:text-slate-100 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
+  'bg-[#E6ECF7] dark:bg-[#0A2A66]/50 text-[#0A2A66] dark:text-slate-100 border-[#0A2A66]/25 dark:border-[#2C5299]/70',
   'bg-emerald-50/90 dark:bg-emerald-950/35 text-emerald-950 dark:text-emerald-100 border-emerald-200 dark:border-emerald-900/70',
   'bg-amber-50/90 dark:bg-amber-950/35 text-amber-950 dark:text-amber-100 border-amber-200 dark:border-amber-900/70',
 ];
@@ -842,7 +842,7 @@ export function SettingsView({
                 >
                   <Icon
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      active ? 'text-[#1D4ED8] dark:text-sky-400' : ''
+                      active ? 'text-[#0A2A66] dark:text-[#8FB0EC]' : ''
                     }`}
                     aria-hidden="true"
                   />
@@ -940,7 +940,7 @@ export function SettingsView({
                 type="button"
                 disabled={savingSchedule}
                 onClick={handleRestoreDefaultSchedule}
-                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#0A2A66] dark:text-sky-200 bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/25 dark:border-blue-800/70 hover:bg-[#E0ECFF] dark:hover:bg-blue-950/60 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#EEF2F9] dark:bg-[#0A2A66]/35 border border-[#0A2A66]/25 dark:border-[#2C5299]/60 hover:bg-[#E2E9F5] dark:hover:bg-[#0A2A66]/50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 استعادة التوقيت الافتراضي (07:30)
@@ -1678,7 +1678,7 @@ export function SettingsView({
                 type="button"
                 disabled={savingSchedule}
                 onClick={handleSaveSchedule}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 {savingSchedule ? 'جاري الحفظ...' : 'حفظ جداول جميع المراحل والتوقيت'}
@@ -1755,11 +1755,11 @@ export function SettingsView({
                   />
 
                   {preDistributedRows.length > 0 && (
-                    <div className="rounded-xl border border-blue-200 dark:border-blue-800/80 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-3.5">
+                    <div className="rounded-xl border border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-[#F0F4FA] dark:bg-[#0A2A66]/20 p-4 space-y-3.5">
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div className="space-y-1">
-                          <div className="flex items-center gap-2 text-sm font-bold text-blue-950 dark:text-blue-100">
-                            <FileSpreadsheet className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                          <div className="flex items-center gap-2 text-sm font-bold text-[#0A2A66] dark:text-slate-100">
+                            <FileSpreadsheet className="w-4 h-4 text-[#0A2A66] dark:text-[#8FB0EC] shrink-0" />
                             <span>
                               معاينة استيراد اللجان:{' '}
                               <span className="font-mono">{preDistributedRows.length}</span> طالب
@@ -1767,15 +1767,15 @@ export function SettingsView({
                               <span className="font-mono">{preDistributedSummary.length}</span> لجنة
                             </span>
                           </div>
-                          <p className="text-[11px] text-blue-800/80 dark:text-blue-300/80">
+                          <p className="text-[11px] text-[#0A2A66]/80 dark:text-slate-300">
                             التصنيف التلقائي:{' '}
-                            <strong className="font-semibold text-indigo-800 dark:text-indigo-300">
+                            <strong className="font-semibold text-[#0A2A66] dark:text-[#8FB0EC]">
                               المرحلة المتوسطة (
                               {preDistributedSummary.filter((c) => c.stageId === 'stage-middle').length}{' '}
                               لجنة — الأول، الثاني، الثالث)
                             </strong>
                             {' · '}
-                            <strong className="font-semibold text-sky-800 dark:text-sky-300">
+                            <strong className="font-semibold text-[#0A2A66] dark:text-slate-200">
                               المرحلة الابتدائية (
                               {preDistributedSummary.filter((c) => c.stageId !== 'stage-middle').length}{' '}
                               لجنة — الرابع، الخامس، السادس)
@@ -1784,13 +1784,13 @@ export function SettingsView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <div className="inline-flex rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 p-0.5 text-[11px]">
+                          <div className="inline-flex rounded-lg border border-[#0A2A66]/25 dark:border-[#2C5299]/60 bg-white dark:bg-slate-900 p-0.5 text-[11px]">
                             <button
                               type="button"
                               onClick={() => setPreDistImportMode('replace')}
                               className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                                 preDistImportMode === 'replace'
-                                  ? 'bg-blue-600 text-white'
+                                  ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white'
                                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                               }`}
                             >
@@ -1801,7 +1801,7 @@ export function SettingsView({
                               onClick={() => setPreDistImportMode('merge')}
                               className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                                 preDistImportMode === 'merge'
-                                  ? 'bg-blue-600 text-white'
+                                  ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white'
                                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                               }`}
                             >
@@ -1824,7 +1824,7 @@ export function SettingsView({
                             type="button"
                             disabled={importingPreDistributed}
                             onClick={handleConfirmPreDistributedImport}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer shadow-xs"
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-60 rounded-lg cursor-pointer shadow-xs"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             {importingPreDistributed
@@ -1843,15 +1843,15 @@ export function SettingsView({
                               key={item.number}
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-200 ${
                                 isMiddle
-                                  ? 'border-indigo-200 dark:border-indigo-800/80'
-                                  : 'border-sky-200 dark:border-sky-800/80'
+                                  ? 'border-[#0A2A66]/30 dark:border-[#2C5299]/70'
+                                  : 'border-[#0A2A66]/20 dark:border-[#2C5299]/50'
                               }`}
                             >
                               <span
                                 className={`font-bold ${
                                   isMiddle
-                                    ? 'text-indigo-700 dark:text-indigo-300'
-                                    : 'text-sky-700 dark:text-sky-300'
+                                    ? 'text-[#0A2A66] dark:text-[#8FB0EC]'
+                                    : 'text-[#0A2A66] dark:text-slate-200'
                                 }`}
                               >
                                 لجنة {item.number}
@@ -1859,8 +1859,8 @@ export function SettingsView({
                               <span
                                 className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                                   isMiddle
-                                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
-                                    : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                                    ? 'bg-[#E6ECF7] dark:bg-[#0A2A66]/50 text-[#0A2A66] dark:text-slate-100'
+                                    : 'bg-[#EEF2F9] dark:bg-[#0A2A66]/35 text-[#0A2A66] dark:text-slate-200'
                                 }`}
                               >
                                 {isMiddle ? 'متوسط' : 'ابتدائي'}
@@ -1887,7 +1887,7 @@ export function SettingsView({
                       </div>
 
                       {/* Sample rows preview table */}
-                      <div className="overflow-x-auto rounded-lg border border-blue-200/70 dark:border-blue-900/60 bg-white dark:bg-slate-900">
+                      <div className="overflow-x-auto rounded-lg border border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-white dark:bg-slate-900">
                         <table className="w-full text-right text-xs">
                           <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                             <tr>
@@ -1921,7 +1921,7 @@ export function SettingsView({
                                     {row.nationalId || '—'}
                                   </td>
                                   <td
-                                    className="py-1.5 px-3 font-mono font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap"
+                                    className="py-1.5 px-3 font-mono font-semibold text-[#0A2A66] dark:text-[#8FB0EC] whitespace-nowrap"
                                     dir="ltr"
                                   >
                                     {row.seatNumber || '—'}
@@ -1980,7 +1980,7 @@ export function SettingsView({
                             type="button"
                             disabled={importingCommittees}
                             onClick={handleConfirmCommitteesImport}
-                            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer"
+                            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-60 rounded-lg cursor-pointer"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             {importingCommittees ? 'جاري التنفيذ...' : 'اعتماد الاستيراد وحفظ اللجان'}

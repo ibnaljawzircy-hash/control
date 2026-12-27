@@ -68,7 +68,7 @@ export function ControlAccessLinkCard() {
           type="button"
           disabled={!token}
           onClick={() => void handleCopy()}
-          className="inline-flex items-center gap-1.5 min-h-[40px] px-4 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-50 rounded-lg cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[40px] px-4 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-50 rounded-lg cursor-pointer"
         >
           {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
           {copied ? 'تم النسخ' : 'نسخ الرابط'}

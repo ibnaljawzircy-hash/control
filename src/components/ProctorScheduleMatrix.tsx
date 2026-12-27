@@ -30,8 +30,8 @@ interface ProctorScheduleMatrixProps {
 }
 
 const STAGE_HEADER_STYLES = [
-  'bg-sky-50/90 dark:bg-sky-950/35 text-sky-950 dark:text-sky-100 border-sky-200 dark:border-sky-900/70',
-  'bg-indigo-50/90 dark:bg-indigo-950/35 text-indigo-950 dark:text-indigo-100 border-indigo-200 dark:border-indigo-900/70',
+  'bg-[#EEF2F9] dark:bg-[#0A2A66]/35 text-[#0A2A66] dark:text-slate-100 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
+  'bg-[#E6ECF7] dark:bg-[#0A2A66]/50 text-[#0A2A66] dark:text-slate-100 border-[#0A2A66]/25 dark:border-[#2C5299]/70',
   'bg-emerald-50/90 dark:bg-emerald-950/35 text-emerald-950 dark:text-emerald-100 border-emerald-200 dark:border-emerald-900/70',
   'bg-amber-50/90 dark:bg-amber-950/35 text-amber-950 dark:text-amber-100 border-amber-200 dark:border-amber-900/70',
 ];

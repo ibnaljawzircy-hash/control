@@ -130,7 +130,7 @@ export function CommitteeCard({
             onSelect(committee);
           }
         }}
-        className={`group flex flex-col justify-between rounded-2xl border border-s-[6px] bg-white dark:bg-slate-900 surface-card-interactive cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35 ${
+        className={`group flex flex-col justify-between rounded-2xl border border-s-[6px] bg-white dark:bg-slate-900 surface-card-interactive cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]/35 ${
           hasPending
             ? 'border-red-200 dark:border-red-900/70 border-s-red-600 dark:border-s-red-500'
             : 'border-amber-200 dark:border-amber-900/70 border-s-amber-500 dark:border-s-amber-400'
@@ -224,7 +224,7 @@ export function CommitteeCard({
               type="button"
               disabled={busyAction !== null}
               onClick={handleAckClick}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-sm font-bold text-[#0A2A66] dark:text-sky-200 bg-white dark:bg-slate-900 border border-[#0A2A66]/30 dark:border-slate-600 hover:bg-[#F1F5FD] dark:hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60 rounded-lg transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-sm font-bold text-[#0A2A66] dark:text-slate-200 bg-white dark:bg-slate-900 border border-[#0A2A66]/30 dark:border-slate-600 hover:bg-[#F0F4FA] dark:hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60 rounded-lg transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]/35"
             >
               <Clock className="w-4 h-4" aria-hidden="true" />
               {busyAction === 'ack' ? 'جاري التوجيه...' : 'تم التوجيه'}
@@ -238,7 +238,7 @@ export function CommitteeCard({
             type="button"
             disabled={busyAction !== null}
             onClick={handleResolveClick}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] active:scale-[0.98] disabled:opacity-60 rounded-lg transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] active:scale-[0.98] disabled:opacity-60 rounded-lg transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]/35"
           >
             <Check className="w-4 h-4" aria-hidden="true" />
             {busyAction === 'resolve' ? 'جاري الإنهاء...' : 'إنهاء الطلب'}
@@ -260,11 +260,11 @@ export function CommitteeCard({
           onSelect(committee);
         }
       }}
-      className={`group flex flex-col justify-between rounded-2xl border border-s-[6px] bg-white dark:bg-slate-900 surface-card-interactive cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35 dark:focus-visible:ring-sky-400 ${
+      className={`group flex flex-col justify-between rounded-2xl border border-s-[6px] bg-white dark:bg-slate-900 surface-card-interactive cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]/35 dark:focus-visible:ring-[#5B80C4] ${
         paperHighlight === 'returned'
           ? 'border-emerald-500 ring-2 ring-emerald-500/35'
           : paperHighlight === 'received'
-            ? 'border-blue-500 ring-2 ring-blue-500/35'
+            ? 'border-[#0A2A66] ring-2 ring-[#0A2A66]/30'
             : 'border-slate-200/85 dark:border-slate-800/85'
       } ${
         isLive ? 'border-s-emerald-500 dark:border-s-emerald-500' : 'border-s-slate-300 dark:border-s-slate-700'
@@ -286,13 +286,13 @@ export function CommitteeCard({
 
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
               {isUpcoming ? (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A2A66] dark:text-slate-300 whitespace-nowrap">
                   <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>مجدولة ليوم قادم</span>
                 </span>
               ) : isPast ? (
                 completedAt ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border border-[#0A2A66]/20 dark:border-[#2C5299]/60 whitespace-nowrap">
                     <Archive className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span>مكتملة ومحفوظة</span>
                   </span>
@@ -309,7 +309,7 @@ export function CommitteeCard({
                     <span>مستقرة</span>
                   </span>
                   {completedAt && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-sm font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-sm font-bold bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border border-[#0A2A66]/20 dark:border-[#2C5299]/60 whitespace-nowrap">
                       <Archive className="w-3 h-3 shrink-0" aria-hidden="true" />
                       <span>محفوظة</span>
                     </span>
@@ -326,7 +326,7 @@ export function CommitteeCard({
                   </span>
                 </span>
               ) : !isUpcoming && committee.papersReceivedAt ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 whitespace-nowrap tabular-nums">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border border-[#0A2A66]/20 dark:border-[#2C5299]/60 whitespace-nowrap tabular-nums">
                   <FileInput className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>تم استلام الأسئلة</span>
                   <span dir="ltr" className="font-mono text-sm">
@@ -357,18 +357,18 @@ export function CommitteeCard({
           {isLive ? (
             <CircularCountdown schedule={schedule} size="sm" onAlertCard={false} />
           ) : isPast ? (
-            <div className="flex flex-col items-center justify-center w-[62px] h-[62px] rounded-full border-2 border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/70 dark:bg-indigo-950/35 text-center shrink-0 px-1">
-              <span className="font-mono tabular-nums text-sm font-bold text-indigo-800 dark:text-indigo-200 leading-none">
+            <div className="flex flex-col items-center justify-center w-[62px] h-[62px] rounded-full border-2 border-[#0A2A66]/25 dark:border-[#2C5299]/70 bg-[#EEF2F9]/80 dark:bg-[#0A2A66]/35 text-center shrink-0 px-1">
+              <span className="font-mono tabular-nums text-sm font-bold text-[#0A2A66] dark:text-slate-100 leading-none">
                 {dayRequestsCount}
               </span>
-              <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mt-1 leading-tight">
+              <span className="text-sm font-semibold text-[#0A2A66]/80 dark:text-slate-300 mt-1 leading-tight">
                 {dayRequestsCount === 1 ? 'طلب' : 'طلبات'}
               </span>
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center w-[62px] h-[62px] rounded-full border-2 border-sky-200 dark:border-sky-900/70 bg-sky-50/70 dark:bg-sky-950/35 text-center shrink-0 px-1">
-              <CalendarDays className="w-4 h-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-              <span className="text-sm font-semibold text-sky-700 dark:text-sky-300 mt-0.5 leading-tight">
+            <div className="flex flex-col items-center justify-center w-[62px] h-[62px] rounded-full border-2 border-[#0A2A66]/25 dark:border-[#2C5299]/70 bg-[#EEF2F9]/80 dark:bg-[#0A2A66]/35 text-center shrink-0 px-1">
+              <CalendarDays className="w-4 h-4 text-[#0A2A66] dark:text-slate-200" aria-hidden="true" />
+              <span className="text-sm font-semibold text-[#0A2A66] dark:text-slate-200 mt-0.5 leading-tight">
                 قادم
               </span>
             </div>
@@ -410,7 +410,7 @@ export function CommitteeCard({
           <button
             type="button"
             onClick={() => onQuickRequest(committee)}
-            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 text-sm font-semibold text-[#0A2A66] dark:text-sky-200 bg-[#F1F5FD] dark:bg-slate-800/80 hover:text-white hover:bg-[#0A2A66] dark:hover:bg-[#1D4ED8] dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/35"
+            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 text-sm font-semibold text-[#0A2A66] dark:text-slate-200 bg-[#F0F4FA] dark:bg-slate-800/80 hover:text-white hover:bg-[#0A2A66] dark:hover:bg-[#1B428A] dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]/35"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             تسجيل طلب
@@ -419,7 +419,7 @@ export function CommitteeCard({
           <button
             type="button"
             onClick={() => onSelect(committee)}
-            className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 text-sm font-semibold text-[#0A2A66] dark:text-slate-200 bg-[#F0F4FA] dark:bg-[#0A2A66]/35 hover:bg-[#E4ECF7] dark:hover:bg-[#0A2A66]/55 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {isPast ? 'عرض الأحداث' : 'تفاصيل اليوم'}
           </button>

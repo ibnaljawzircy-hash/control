@@ -156,7 +156,7 @@ export function AutoDistributeCommitteesCard({
       {/* Header & Committees Import Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/20 dark:border-blue-900/60 text-[#0A2A66] dark:text-sky-300 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-[#EEF2F9] dark:bg-[#0A2A66]/40 border border-[#0A2A66]/15 dark:border-[#2C5299]/60 text-[#0A2A66] dark:text-slate-200 flex items-center justify-center shrink-0">
             <Shuffle className="w-4 h-4" />
           </div>
           <h2 className="font-display text-base font-bold text-[#0A2A66] dark:text-white leading-snug">
@@ -169,7 +169,7 @@ export function AutoDistributeCommitteesCard({
             <button
               type="button"
               onClick={onTriggerImportCommittees}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.99] rounded-xl transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] active:scale-[0.99] rounded-xl transition-colors cursor-pointer whitespace-nowrap shadow-xs"
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
               استيراد اللجان
@@ -180,7 +180,7 @@ export function AutoDistributeCommitteesCard({
             <button
               type="button"
               onClick={onDownloadCommitteesTemplate}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/35 border border-blue-200/90 dark:border-blue-800/80 hover:bg-blue-100/80 dark:hover:bg-blue-950/60 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#0A2A66] dark:text-slate-200 bg-[#F0F4FA] dark:bg-[#0A2A66]/35 border border-[#0A2A66]/20 dark:border-[#2C5299]/70 hover:bg-[#E4ECF7] dark:hover:bg-[#0A2A66]/55 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
               قالب اللجان
@@ -201,7 +201,7 @@ export function AutoDistributeCommitteesCard({
       </div>
 
       {usingUploadedFile && uploadedRows && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#F0F4FA] dark:bg-[#0A2A66]/35 border border-[#0A2A66]/20 dark:border-[#2C5299]/60 text-xs text-[#0A2A66] dark:text-slate-200">
           <div className="font-semibold leading-relaxed">
             تم استيراد <strong className="font-mono tabular-nums">{uploadedRows.length}</strong> طالب من ملف الإكسل — اضغط{' '}
             <strong>«توليد تلقائي وتوزيع اللجان»</strong> لتوزيعهم وإصدار رقم اللجنة ورقم الجلوس تلقائياً.
@@ -210,7 +210,7 @@ export function AutoDistributeCommitteesCard({
             <button
               type="button"
               onClick={onClearUploaded}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/50 rounded-md cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#0A2A66] dark:text-slate-200 hover:bg-[#E4ECF7] dark:hover:bg-[#0A2A66]/55 rounded-md cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               إلغاء الملف
@@ -239,7 +239,7 @@ export function AutoDistributeCommitteesCard({
               const v = Math.max(0, Math.min(60, parseLatinInt(e.target.value, 0)));
               setElementaryCount(v);
             }}
-            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8] transition-colors"
+            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66] transition-colors"
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
             {elemSummary && elemSummary.studentCount > 0 ? (
@@ -279,7 +279,7 @@ export function AutoDistributeCommitteesCard({
               const v = Math.max(0, Math.min(60, parseLatinInt(e.target.value, 0)));
               setMiddleCount(v);
             }}
-            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8] transition-colors"
+            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66] transition-colors"
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
             {midSummary && midSummary.studentCount > 0 ? (
@@ -306,7 +306,7 @@ export function AutoDistributeCommitteesCard({
             type="button"
             disabled={generating || (elementaryCount <= 0 && middleCount <= 0) || sourcePool.length === 0}
             onClick={handleGenerate}
-            className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 text-xs font-bold text-white bg-gradient-to-l from-[#0A2A66] to-[#1D4ED8] hover:from-[#08204E] hover:to-[#1E40AF] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed rounded-xl transition-all cursor-pointer whitespace-nowrap shadow-xs"
+            className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed rounded-xl transition-all cursor-pointer whitespace-nowrap shadow-xs"
           >
             <Shuffle className="w-4 h-4 shrink-0" />
             {generating ? 'جاري التوليد والتوزيع...' : 'توليد تلقائي وتوزيع اللجان'}
@@ -340,8 +340,8 @@ export function AutoDistributeCommitteesCard({
                   <span
                     className={`font-bold ${
                       isMiddle
-                        ? 'text-indigo-800 dark:text-indigo-300'
-                        : 'text-sky-800 dark:text-sky-300'
+                        ? 'text-[#0A2A66] dark:text-[#9BB7EB]'
+                        : 'text-[#1E448A] dark:text-slate-300'
                     }`}
                   >
                     {isMiddle ? midStageName : elemStageName} ({stBuckets.length} لجنة)

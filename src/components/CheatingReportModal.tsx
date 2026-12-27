@@ -334,7 +334,7 @@ export function CheatingReportModal({
         {/* Top Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-red-700 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -351,14 +351,14 @@ export function CheatingReportModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EEF2F9] dark:bg-slate-800 border border-[#0A2A66]/15 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setViewMode('edit')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'edit'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -369,8 +369,8 @@ export function CheatingReportModal({
                 onClick={() => setViewMode('preview')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'preview'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -383,7 +383,7 @@ export function CheatingReportModal({
               disabled={exporting || printing}
               onClick={onClose}
               aria-label="إغلاق"
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+              className="p-2 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 transition-colors cursor-pointer disabled:opacity-40"
             >
               <X className="w-5 h-5" />
             </button>
@@ -418,7 +418,7 @@ export function CheatingReportModal({
                 <button
                   type="button"
                   onClick={handleResetBlank}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   تفريغ الحقول (نسخة فارغة)
@@ -590,7 +590,7 @@ export function CheatingReportModal({
                     type="checkbox"
                     checked={data.violationHelpedOthers}
                     onChange={(e) => update({ violationHelpedOthers: e.target.checked })}
-                    className="w-4 h-4 rounded accent-red-700 cursor-pointer shrink-0"
+                    className="w-4 h-4 rounded accent-[#0A2A66] cursor-pointer shrink-0"
                   />
                   <span>يساعد غيره على الغش.</span>
                 </label>
@@ -600,7 +600,7 @@ export function CheatingReportModal({
                     type="checkbox"
                     checked={data.violationAttemptedCheating}
                     onChange={(e) => update({ violationAttemptedCheating: e.target.checked })}
-                    className="w-4 h-4 rounded accent-red-700 cursor-pointer shrink-0"
+                    className="w-4 h-4 rounded accent-[#0A2A66] cursor-pointer shrink-0"
                   />
                   <span>محاولة الغش.</span>
                 </label>
@@ -623,7 +623,7 @@ export function CheatingReportModal({
                     type="checkbox"
                     checked={data.violationInsultOrDefamation}
                     onChange={(e) => update({ violationInsultOrDefamation: e.target.checked })}
-                    className="w-4 h-4 mt-0.5 rounded accent-red-700 cursor-pointer shrink-0"
+                    className="w-4 h-4 mt-0.5 rounded accent-[#0A2A66] cursor-pointer shrink-0"
                   />
                   <span>
                     ضمّن ورقته تعريضاً أو إهانة أو شتماً أو قذفاً للأشخاص الرسميين أو المعلمين أو النظام أو الشريعة الإسلامية.
@@ -689,7 +689,7 @@ export function CheatingReportModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {printing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -703,7 +703,7 @@ export function CheatingReportModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

@@ -393,7 +393,7 @@ export function AnswerSheetHandoverModal({
         {/* Top Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-cyan-700 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <FileCheck2 className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -411,7 +411,7 @@ export function AnswerSheetHandoverModal({
 
           <div className="flex items-center gap-2">
             {/* Mode Switcher: Auto Committees vs Manual/Blank */}
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EEF2F9] dark:bg-slate-800 border border-[#0A2A66]/15 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => {
@@ -420,8 +420,8 @@ export function AnswerSheetHandoverModal({
                 }}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   mode === 'batch'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
@@ -435,8 +435,8 @@ export function AnswerSheetHandoverModal({
                 }}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   mode === 'manual'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -449,7 +449,7 @@ export function AnswerSheetHandoverModal({
               disabled={exporting || printing}
               onClick={onClose}
               aria-label="إغلاق"
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+              className="p-2 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 transition-colors cursor-pointer disabled:opacity-40"
             >
               <X className="w-5 h-5" />
             </button>
@@ -507,7 +507,7 @@ export function AnswerSheetHandoverModal({
               <button
                 type="button"
                 onClick={handleLoadCurrentIntoManual}
-                className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-300 dark:border-cyan-800 hover:bg-cyan-100 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg cursor-pointer"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 تعديل هذه الصفحة يدوياً
@@ -515,7 +515,7 @@ export function AnswerSheetHandoverModal({
               <button
                 type="button"
                 onClick={handleResetBlankManual}
-                className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 نسخة فارغة (1–26)
@@ -524,14 +524,14 @@ export function AnswerSheetHandoverModal({
           </div>
         ) : (
           <div className="px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EEF2F9] dark:bg-slate-800 border border-[#0A2A66]/15 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setViewMode('edit')}
                 className={`inline-flex items-center gap-1.5 h-7 px-3 text-xs font-bold rounded-md cursor-pointer ${
                   viewMode === 'edit'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -542,8 +542,8 @@ export function AnswerSheetHandoverModal({
                 onClick={() => setViewMode('preview')}
                 className={`inline-flex items-center gap-1.5 h-7 px-3 text-xs font-bold rounded-md cursor-pointer ${
                   viewMode === 'preview'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white shadow-2xs'
+                    : 'text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#16346B]/50'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -554,7 +554,7 @@ export function AnswerSheetHandoverModal({
             <button
               type="button"
               onClick={handleResetBlankManual}
-              className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               تفريغ (نسخة فارغة 1–26)
@@ -692,7 +692,7 @@ export function AnswerSheetHandoverModal({
                   type="button"
                   disabled={safePageIdx <= 0}
                   onClick={() => setPreviewPageIdx((p) => Math.max(0, p - 1))}
-                  className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                  className="p-1.5 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-30 cursor-pointer"
                   aria-label="الصفحة السابقة"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -707,7 +707,7 @@ export function AnswerSheetHandoverModal({
                   onClick={() =>
                     setPreviewPageIdx((p) => Math.min(activeSheets.length - 1, p + 1))
                   }
-                  className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                  className="p-1.5 rounded-lg text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-30 cursor-pointer"
                   aria-label="الصفحة التالية"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -741,7 +741,7 @@ export function AnswerSheetHandoverModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {printing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -755,7 +755,7 @@ export function AnswerSheetHandoverModal({
               type="button"
               disabled={exporting || printing}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-cyan-700 hover:bg-cyan-800 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

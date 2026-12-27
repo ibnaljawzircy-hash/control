@@ -342,7 +342,7 @@ export function QuestionEnvelopeModal({
             disabled={exporting || printing}
             onClick={onClose}
             aria-label="إغلاق نافذة المعاينة"
-            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 bg-[#EEF2F9] dark:bg-[#16346B]/50 text-[#0A2A66] dark:text-slate-200 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-45 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -362,7 +362,7 @@ export function QuestionEnvelopeModal({
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 dark:text-red-400 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
                     إظهار الكل
@@ -474,7 +474,7 @@ export function QuestionEnvelopeModal({
                     <button
                       type="button"
                       onClick={() => handleSubtitleChange('')}
-                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                      className="text-[11px] font-semibold text-[#0A2A66] dark:text-[#8FB0EC] hover:underline cursor-pointer"
                     >
                       استعادة الأصلي
                     </button>
@@ -524,8 +524,8 @@ export function QuestionEnvelopeModal({
                       onClick={() => setCurrentIndex(idx)}
                       className={`w-full text-right px-2.5 py-2 rounded-lg border text-xs transition-colors cursor-pointer ${
                         active
-                          ? 'bg-red-50 dark:bg-red-950/35 border-red-200 dark:border-red-900/70 text-slate-900 dark:text-white'
-                          : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
+                          ? 'bg-[#E8EEF8] dark:bg-[#0A2A66]/45 border-[#0A2A66]/35 dark:border-[#3A60A8]/70 text-[#0A2A66] dark:text-white'
+                          : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-[#F0F4FA] dark:hover:bg-slate-800/70'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -568,7 +568,7 @@ export function QuestionEnvelopeModal({
                       {currentItem.gradeLabel}
                     </strong>
                     <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-red-700 dark:text-red-400">
+                    <span className="font-semibold text-[#0A2A66] dark:text-[#8FB0EC]">
                       {currentItem.subject}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -586,7 +586,7 @@ export function QuestionEnvelopeModal({
                       disabled={currentIndex <= 0}
                       onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
                       aria-label="المظروف السابق"
-                      className="w-8 h-8 inline-flex items-center justify-center rounded-md text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                      className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-35 cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -600,7 +600,7 @@ export function QuestionEnvelopeModal({
                         setCurrentIndex((i) => Math.min(filteredItems.length - 1, i + 1))
                       }
                       aria-label="المظروف التالي"
-                      className="w-8 h-8 inline-flex items-center justify-center rounded-md text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                      className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#0A2A66] dark:text-slate-200 bg-[#EEF2F9] dark:bg-[#16346B]/50 hover:bg-[#DFE8F6] dark:hover:bg-[#1D4285]/70 disabled:opacity-35 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
@@ -639,7 +639,7 @@ export function QuestionEnvelopeModal({
                 </div>
                 <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                   <div
-                    className="h-full bg-red-700 transition-all duration-150"
+                    className="h-full bg-[#0A2A66] dark:bg-[#3A60A8] transition-all duration-150"
                     style={{
                       width: `${Math.min(
                         100,
@@ -660,7 +660,7 @@ export function QuestionEnvelopeModal({
               type="button"
               disabled={filteredItems.length === 0 || exporting || printing}
               onClick={() => handleExportPdf(false)}
-              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -675,7 +675,7 @@ export function QuestionEnvelopeModal({
                 type="button"
                 disabled={exporting || printing}
                 onClick={() => handleExportPdf(true)}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-45 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] disabled:opacity-45 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <FileText className="w-3.5 h-3.5" />
                 تصدير هذا المظروف فقط
@@ -686,7 +686,7 @@ export function QuestionEnvelopeModal({
               type="button"
               disabled={filteredItems.length === 0 || exporting || printing}
               onClick={handleDirectPrint}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-[#0A2A66] dark:text-slate-100 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 bg-[#E8EEF8] dark:bg-[#16346B]/70 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] disabled:opacity-45 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {printing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -701,7 +701,7 @@ export function QuestionEnvelopeModal({
             type="button"
             disabled={exporting || printing}
             onClick={onClose}
-            className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            className="min-h-[40px] px-4 py-2 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]/80 rounded-lg transition-colors cursor-pointer"
           >
             إغلاق
           </button>
