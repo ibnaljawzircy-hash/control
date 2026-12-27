@@ -33,6 +33,7 @@ import {
 } from '../types/control';
 import {
   downloadCommitteesExcelTemplate,
+  downloadPreDistributedCommitteesTemplate,
   ImportedStudentRow,
   ImportedTeacherRow,
   parseCommitteesExcelFile,
@@ -239,7 +240,12 @@ export function SettingsView({
   const committeeFileInputRef = useRef<HTMLInputElement | null>(null);
   const [parsedStudentRows, setParsedStudentRows] = useState<ImportedStudentRow[]>([]);
   const [parsedSummary, setParsedSummary] = useState<
-    Array<{ number: number; label: string; count: number }>
+    Array<{
+      number: number;
+      label: string;
+      count: number;
+      stageId: 'stage-elementary' | 'stage-middle';
+    }>
   >([]);
   const [parsedHasUnassigned, setParsedHasUnassigned] = useState<boolean>(false);
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
@@ -257,6 +263,7 @@ export function SettingsView({
       firstSeat: string;
       lastSeat: string;
       grades: string[];
+      stageId: 'stage-elementary' | 'stage-middle';
     }>
   >([]);
   const [preDistImportMode, setPreDistImportMode] = useState<'replace' | 'merge'>('replace');
@@ -758,6 +765,8 @@ export function SettingsView({
     setImportingPreDistributed(true);
     setErrorMsg(null);
     try {
+      const midCount = preDistributedSummary.filter((c) => c.stageId === 'stage-middle').length;
+      const elemCount = preDistributedSummary.length - midCount;
       const res = await onImportCommitteesStudents(
         preDistributedRows,
         preDistImportMode,
@@ -766,7 +775,7 @@ export function SettingsView({
       setPreDistributedRows([]);
       setPreDistributedSummary([]);
       showToast(
-        `تم استيراد ${res.committeesCount} لجنة و ${res.studentsCount} طالب بأرقام جلوسهم وجميع بياناتهم بنجاح.`
+        `تم استيراد ${res.committeesCount} لجنة (${elemCount} ابتدائي · ${midCount} متوسط) و ${res.studentsCount} طالب بأرقام جلوسهم وجميع بياناتهم بنجاح.`
       );
     } catch (err) {
       setErrorMsg(formatActionError(err, 'تعذر اعتماد استيراد اللجان'));
@@ -779,55 +788,17 @@ export function SettingsView({
     <section className="space-y-5">
       {/* Header (shown only in Settings mode; Halls mode opens directly at the top) */}
       {mode === 'settings' && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+        <div className="space-y-3.5 pb-4 border-b border-slate-200 dark:border-slate-800">
+          {/* Row 1: Single-line Title + Brand Identity Font Control (zero wrapping / zero clipping) */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white tracking-tight whitespace-nowrap">
               إعدادات منصة الكنترول والجدول
             </h1>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
-            {/* Sub-tab Switcher */}
-            <div
-              role="tablist"
-              aria-label="أقسام الإعدادات"
-              className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar flex-1 lg:flex-initial"
-            >
-              {(
-                [
-                  ['control_members', 'أعضاء الكنترول', ShieldCheck],
-                  ['forms', 'النماذج', FileText],
-                  ['committees_excel', 'القاعات والتوزيع', SlidersHorizontal],
-                  ['schedule', 'الجدول والتوقيت', CalendarClock],
-                  ['teachers', 'المعلمون والمراقبون', Users],
-                ] as const
-              ).map(([id, label, Icon]) => {
-                const active = effectiveSubTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSubTab(id)}
-                    className={`flex-1 lg:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Identity Font Upload Button */}
             <button
               type="button"
               onClick={() => setBrandFontModalOpen(true)}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-1.5 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 brandFontActive
                   ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -836,6 +807,42 @@ export function SettingsView({
               <Type className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               {brandFontActive ? 'خط الهوية (مُفعّل)' : 'خط الهوية'}
             </button>
+          </div>
+
+          {/* Row 2: Full-width Clean Segmented Sub-Tab Navigation */}
+          <div
+            role="tablist"
+            aria-label="أقسام الإعدادات"
+            className="inline-flex max-w-full items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 overflow-x-auto no-scrollbar"
+          >
+            {(
+              [
+                ['control_members', 'أعضاء الكنترول', ShieldCheck],
+                ['forms', 'النماذج', FileText],
+                ['committees_excel', 'القاعات والتوزيع', SlidersHorizontal],
+                ['schedule', 'الجدول والتوقيت', CalendarClock],
+                ['teachers', 'المعلمون والمراقبون', Users],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = effectiveSubTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSubTab(id)}
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -1696,6 +1703,7 @@ export function SettingsView({
                     uploadedRows={parsedStudentRows.length > 0 ? parsedStudentRows : undefined}
                     onAutoDistribute={onAutoDistributeCommittees}
                     onDownloadTemplate={downloadCommitteesExcelTemplate}
+                    onDownloadCommitteesTemplate={downloadPreDistributedCommitteesTemplate}
                     onTriggerImportCommittees={() => preDistributedFileInputRef.current?.click()}
                     onTriggerUpload={() => committeeFileInputRef.current?.click()}
                     onClearUploaded={() => {
@@ -1743,7 +1751,18 @@ export function SettingsView({
                             </span>
                           </div>
                           <p className="text-[11px] text-blue-800/80 dark:text-blue-300/80">
-                            تم حفظ توزيع اللجان وأرقام الجلوس والهويات والصفوف كما وردت في الملف دون تعديل.
+                            التصنيف التلقائي:{' '}
+                            <strong className="font-semibold text-indigo-800 dark:text-indigo-300">
+                              المرحلة المتوسطة (
+                              {preDistributedSummary.filter((c) => c.stageId === 'stage-middle').length}{' '}
+                              لجنة — الأول، الثاني، الثالث)
+                            </strong>
+                            {' · '}
+                            <strong className="font-semibold text-sky-800 dark:text-sky-300">
+                              المرحلة الابتدائية (
+                              {preDistributedSummary.filter((c) => c.stageId !== 'stage-middle').length}{' '}
+                              لجنة — الرابع، الخامس، السادس)
+                            </strong>
                           </p>
                         </div>
 
@@ -1800,29 +1819,54 @@ export function SettingsView({
 
                       {/* Committees summary chips */}
                       <div className="flex flex-wrap gap-1.5">
-                        {preDistributedSummary.map((item) => (
-                          <div
-                            key={item.number}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-blue-200/80 dark:border-blue-800/70 bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-200"
-                          >
-                            <span className="font-bold text-blue-700 dark:text-blue-300">
-                              لجنة {item.number}
-                            </span>
-                            <span className="text-slate-400">·</span>
-                            <span className="font-mono font-semibold">{item.count}</span>
-                            <span className="text-slate-500 dark:text-slate-400">طالب</span>
-                            {item.firstSeat && (
-                              <>
-                                <span className="text-slate-400">·</span>
-                                <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">
-                                  {item.lastSeat && item.lastSeat !== item.firstSeat
-                                    ? `${item.firstSeat}–${item.lastSeat}`
-                                    : item.firstSeat}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        ))}
+                        {preDistributedSummary.map((item) => {
+                          const isMiddle = item.stageId === 'stage-middle';
+                          return (
+                            <div
+                              key={item.number}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-200 ${
+                                isMiddle
+                                  ? 'border-indigo-200 dark:border-indigo-800/80'
+                                  : 'border-sky-200 dark:border-sky-800/80'
+                              }`}
+                            >
+                              <span
+                                className={`font-bold ${
+                                  isMiddle
+                                    ? 'text-indigo-700 dark:text-indigo-300'
+                                    : 'text-sky-700 dark:text-sky-300'
+                                }`}
+                              >
+                                لجنة {item.number}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                  isMiddle
+                                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                                    : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                                }`}
+                              >
+                                {isMiddle ? 'متوسط' : 'ابتدائي'}
+                              </span>
+                              <span className="text-slate-400">·</span>
+                              <span className="font-mono font-semibold">{item.count}</span>
+                              <span className="text-slate-500 dark:text-slate-400">طالب</span>
+                              {item.firstSeat && (
+                                <>
+                                  <span className="text-slate-400">·</span>
+                                  <span
+                                    className="font-mono text-[10px] text-slate-500 dark:text-slate-400"
+                                    dir="ltr"
+                                  >
+                                    {item.lastSeat && item.lastSeat !== item.firstSeat
+                                      ? `${item.firstSeat}–${item.lastSeat}`
+                                      : item.firstSeat}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
 
                       {/* Sample rows preview table */}

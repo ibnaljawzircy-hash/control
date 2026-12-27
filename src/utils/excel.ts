@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { getNoorGradeCode } from './distribution';
+import { getNoorGradeCode, inferCommitteeStageFromGrades } from './distribution';
 
 export interface ImportedStudentRow {
   guardianPhone?: string; // الجوال
@@ -55,7 +55,12 @@ export function extractCommitteeNumber(label: string, fallbackIndex: number): nu
 
 export async function parseCommitteesExcelFile(file: File): Promise<{
   rows: ImportedStudentRow[];
-  committeeSummary: Array<{ number: number; label: string; count: number }>;
+  committeeSummary: Array<{
+    number: number;
+    label: string;
+    count: number;
+    stageId: 'stage-elementary' | 'stage-middle';
+  }>;
   hasUnassignedCommittees: boolean;
   unassignedCount: number;
 }> {
@@ -170,7 +175,10 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
   }
 
   const rows: ImportedStudentRow[] = [];
-  const committeeCounts = new Map<number, { label: string; count: number }>();
+  const committeeCounts = new Map<
+    number,
+    { label: string; count: number; rowGrades: string[] }
+  >();
   let unassignedCount = 0;
 
   for (let r = headerRowIdx + 1; r < matrix.length; r++) {
@@ -198,8 +206,10 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
       const entry = committeeCounts.get(committeeNumber) ?? {
         label: normalizedLabel,
         count: 0,
+        rowGrades: [],
       };
       entry.count += 1;
+      if (grade) entry.rowGrades.push(grade);
       committeeCounts.set(committeeNumber, entry);
       committeeLabel = entry.label;
     } else {
@@ -225,7 +235,12 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
   }
 
   const committeeSummary = Array.from(committeeCounts.entries())
-    .map(([number, info]) => ({ number, label: info.label, count: info.count }))
+    .map(([number, info]) => ({
+      number,
+      label: info.label,
+      count: info.count,
+      stageId: inferCommitteeStageFromGrades(info.rowGrades, 'stage-elementary'),
+    }))
     .sort((a, b) => a.number - b.number);
 
   const hasUnassignedCommittees =
@@ -282,6 +297,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
     firstSeat: string;
     lastSeat: string;
     grades: string[];
+    stageId: 'stage-elementary' | 'stage-middle';
   }>;
 }> {
   const buffer = await file.arrayBuffer();
@@ -293,7 +309,14 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
   const rows: ImportedStudentRow[] = [];
   const committeeStats = new Map<
     number,
-    { label: string; count: number; firstSeat: string; lastSeat: string; grades: Set<string> }
+    {
+      label: string;
+      count: number;
+      firstSeat: string;
+      lastSeat: string;
+      grades: Set<string>;
+      rowGrades: string[];
+    }
   >();
 
   for (const sheetName of workbook.SheetNames) {
@@ -452,11 +475,15 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
         firstSeat: seatNumber,
         lastSeat: seatNumber,
         grades: new Set<string>(),
+        rowGrades: [],
       };
       stat.count += 1;
       if (!stat.firstSeat && seatNumber) stat.firstSeat = seatNumber;
       if (seatNumber) stat.lastSeat = seatNumber;
-      if (grade) stat.grades.add(grade);
+      if (grade) {
+        stat.grades.add(grade);
+        stat.rowGrades.push(grade);
+      }
       committeeStats.set(committeeNumber, stat);
 
       rows.push({
@@ -486,6 +513,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
       firstSeat: info.firstSeat,
       lastSeat: info.lastSeat,
       grades: Array.from(info.grades),
+      stageId: inferCommitteeStageFromGrades(info.rowGrades, 'stage-elementary'),
     }))
     .sort((a, b) => a.number - b.number);
 
@@ -569,20 +597,20 @@ export async function parseTeachersExcelFile(file: File): Promise<ImportedTeache
 
 export function downloadCommitteesExcelTemplate(): void {
   const data = [
-    ['الجوال', 'الفصل', 'رقم الصف', 'اسم الطالب', 'رقم الطالب', 'رقم اللجنة', 'رقم الجلوس'],
-    ['0501234567', '1', '0430', 'أحمد سعد العتيبي', '1123456789', '', ''],
-    ['0552345678', '1', '0530', 'محمد فهد القحطاني', '1123456790', '', ''],
-    ['0543456789', '2', '0630', 'عبدالله خالد الشمري', '1123456791', '', ''],
-    ['0564567890', '1', '0730', 'سلمان ناصر الحربي', '1123456792', '', ''],
-    ['0535678901', '1', '0830', 'خالد فيصل الدوسري', '1123456793', '', ''],
-    ['0596789012', '2', '0930', 'فهد عبدالعزيز الزهراني', '1123456794', '', ''],
+    ['الصف', 'الفصل', 'اسم الطالب', 'الهوية', 'الجوال', 'رقم اللجنة', 'رقم الجلوس'],
+    ['الرابع', '1', 'أحمد سعد العتيبي', '1123456789', '0501234567', '', ''],
+    ['الخامس', '1', 'محمد فهد القحطاني', '1123456790', '0552345678', '', ''],
+    ['السادس', '2', 'عبدالله خالد الشمري', '1123456791', '0543456789', '', ''],
+    ['الأول', '1', 'سلمان ناصر الحربي', '1123456792', '0564567890', '', ''],
+    ['الثاني', '1', 'خالد فيصل الدوسري', '1123456793', '0535678901', '', ''],
+    ['الثالث', '2', 'فهد عبدالعزيز الزهراني', '1123456794', '0596789012', '', ''],
   ];
   const ws = XLSX.utils.aoa_to_sheet(data);
   ws['!cols'] = [
-    { wch: 16 },
+    { wch: 14 },
     { wch: 10 },
-    { wch: 12 },
     { wch: 28 },
+    { wch: 16 },
     { wch: 16 },
     { wch: 13 },
     { wch: 13 },
@@ -592,6 +620,31 @@ export function downloadCommitteesExcelTemplate(): void {
   wb.Workbook.Views = [{ RTL: true }];
   XLSX.utils.book_append_sheet(wb, ws, 'أسماء الطلاب');
   XLSX.writeFile(wb, 'قالب-أسماء-الطلاب.xlsx');
+}
+
+export function downloadPreDistributedCommitteesTemplate(): void {
+  const data = [
+    ['الصف', 'الاسم', 'الهوية', 'رقم الجلوس', 'اللجنة'],
+    ['الرابع', 'أحمد سعد العتيبي', '1123456789', '401', 'لجنة 1'],
+    ['الخامس', 'محمد فهد القحطاني', '1123456790', '501', 'لجنة 1'],
+    ['السادس', 'عبدالله خالد الشمري', '1123456791', '601', 'لجنة 1'],
+    ['الأول', 'سلمان ناصر الحربي', '1123456792', '101', 'لجنة 2'],
+    ['الثاني', 'خالد فيصل الدوسري', '1123456793', '201', 'لجنة 2'],
+    ['الثالث', 'فهد عبدالعزيز الزهراني', '1123456794', '301', 'لجنة 2'],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  ws['!cols'] = [
+    { wch: 14 },
+    { wch: 28 },
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 14 },
+  ];
+  const wb = XLSX.utils.book_new();
+  if (!wb.Workbook) wb.Workbook = {};
+  wb.Workbook.Views = [{ RTL: true }];
+  XLSX.utils.book_append_sheet(wb, ws, 'اللجان');
+  XLSX.writeFile(wb, 'قالب-استيراد-اللجان.xlsx');
 }
 
 export function downloadTeachersExcelTemplate(): void {

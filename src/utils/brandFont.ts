@@ -184,12 +184,12 @@ async function registerFace(buffer: ArrayBuffer, weight: string): Promise<void> 
 function applyCssFontVariable(active: boolean) {
   if (typeof document === 'undefined') return;
   if (active) {
-    document.documentElement.style.setProperty(
-      '--font-sans',
-      `"${BRAND_FONT_FAMILY}", ${DEFAULT_CSS_SANS}`
-    );
+    const family = `"${BRAND_FONT_FAMILY}", ${DEFAULT_CSS_SANS}`;
+    document.documentElement.style.setProperty('--font-sans', family);
+    document.documentElement.style.setProperty('--font-display', family);
   } else {
     document.documentElement.style.removeProperty('--font-sans');
+    document.documentElement.style.removeProperty('--font-display');
   }
 }
 

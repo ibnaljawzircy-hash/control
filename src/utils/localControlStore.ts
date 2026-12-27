@@ -19,7 +19,7 @@ import {
   AutoDistributionResult,
   DistributableStudentInput,
   distributeStudentsAcrossStages,
-  inferStageBucketFromStudent,
+  inferCommitteeStageFromGrades,
 } from './distribution';
 import { ImportedStudentRow, ImportedTeacherRow } from './excel';
 import { getDefaultSundayISO } from './schedule';
@@ -627,35 +627,20 @@ export function localImportCommitteesStudents(
     grouped.set(num, entry);
   }
 
-  const inferCommitteeStage = (
-    committeeRows: ImportedStudentRow[],
-    fallbackStageId: string
-  ): string => {
-    let elemVotes = 0;
-    let midVotes = 0;
-    for (const row of committeeRows) {
-      const g = (row.grade || '').trim();
-      if (!g) continue;
-      // Check without sourceStageId bias first by testing against both defaults
-      const asElem = inferStageBucketFromStudent(g, 'stage-elementary');
-      const asMid = inferStageBucketFromStudent(g, 'stage-middle');
-      if (asElem === asMid) {
-        if (asElem === 'stage-middle') midVotes += 1;
-        else elemVotes += 1;
-      }
-    }
-    if (midVotes > elemVotes) return 'stage-middle';
-    if (elemVotes > midVotes) return 'stage-elementary';
-    return fallbackStageId;
-  };
-
   const imported: Committee[] = Array.from(grouped.entries())
     .sort((a, b) => a[0] - b[0])
     .map(([num, grp], idx) => {
       const existing = existingByNum.get(num);
-      const fallbackStage =
-        existing?.stageId || prev.session.activeStageId || 'stage-elementary';
-      const inferredStage = stageId || inferCommitteeStage(grp.rows, fallbackStage);
+      const fallbackStage: 'stage-elementary' | 'stage-middle' =
+        mode === 'merge' && existing?.stageId === 'stage-middle'
+          ? 'stage-middle'
+          : 'stage-elementary';
+      const inferredStage =
+        stageId ||
+        inferCommitteeStageFromGrades(
+          grp.rows.map((r) => r.grade),
+          fallbackStage
+        );
 
       const students: StudentRecord[] = grp.rows.slice(0, 200).map((r, sIdx) => {
         const cleanNatId = r.nationalId?.trim() || '';
@@ -684,7 +669,10 @@ export function localImportCommitteesStudents(
           existing?.proctorName ??
           prev.teachers[idx % Math.max(1, prev.teachers.length)]?.name ??
           'مشرف اللجنة',
-        subject: existing?.subject ?? resolveStageSubjectLocal(prev.session, inferredStage),
+        subject:
+          existing && existing.stageId === inferredStage && existing.subject
+            ? existing.subject
+            : resolveStageSubjectLocal(prev.session, inferredStage),
         stageId: inferredStage,
         studentCount: students.length,
         students,

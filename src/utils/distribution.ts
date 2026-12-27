@@ -53,45 +53,102 @@ function normalizeArabicText(value: string): string {
     .toLowerCase();
 }
 
+/**
+ * Explicitly classifies a grade label or code into its school stage:
+ * - Grades 4th, 5th, 6th (الرابع، الخامس، السادس / 4, 5, 6 / 0430..0630) -> 'stage-elementary'
+ * - Grades 1st, 2nd, 3rd (الأول، الثاني، الثالث / 1, 2, 3, 7, 8, 9 / 0730..0930) -> 'stage-middle'
+ * Returns `null` only when the grade string is empty or unrecognized.
+ *
+ * Order matters: Elementary grade names (رابع/خامس/سادس) are checked BEFORE
+ * middle grade names (أول/ثاني/ثالث) so labels like «رابع أول» or «سادس ثاني»
+ * (grade + section) always classify as Elementary, while «الأول» / «الثاني» / «الثالث»
+ * always classify as Middle.
+ */
+export function inferExplicitStageFromGrade(
+  grade?: string
+): 'stage-elementary' | 'stage-middle' | null {
+  const g = normalizeArabicText(grade || '');
+  if (!g) return null;
+
+  const stripped = g.replace(/^(?:الصف\s+|صف\s+)/, '').trim();
+
+  // 1. Exact Noor grade codes
+  if (/^0?[456]30$/.test(stripped)) return 'stage-elementary';
+  if (/^0?[789]30$/.test(stripped)) return 'stage-middle';
+
+  // 2. Explicit stage words
+  if (g.includes('متوسط')) return 'stage-middle';
+  if (g.includes('ابتدا')) return 'stage-elementary';
+
+  // 3. Elementary grades: 4th, 5th, 6th (checked before 1st/2nd/3rd to guard against «رابع أول» / «خامس ثاني»)
+  if (
+    g.includes('رابع') ||
+    g.includes('خامس') ||
+    g.includes('سادس') ||
+    g.includes('4ب') ||
+    g.includes('5ب') ||
+    g.includes('6ب') ||
+    g.includes('ب4') ||
+    g.includes('ب5') ||
+    g.includes('ب6')
+  ) {
+    return 'stage-elementary';
+  }
+
+  // 4. Middle grades: 1st, 2nd, 3rd (الأول، الثاني، الثالث)
+  if (
+    g.includes('اول') ||
+    (g.includes('ثان') && !g.includes('ثانوي')) ||
+    g.includes('ثالث') ||
+    g.includes('1م') ||
+    g.includes('2م') ||
+    g.includes('3م') ||
+    g.includes('م1') ||
+    g.includes('م2') ||
+    g.includes('م3')
+  ) {
+    return 'stage-middle';
+  }
+
+  // 5. Numeric grade prefix (e.g. 4, 5, 6, 4/1 -> Elementary; 1, 2, 3, 7, 8, 9, 1/2 -> Middle)
+  if (/^0?[456](?:$|[\s/\\-])/.test(stripped)) return 'stage-elementary';
+  if (/^0?[123789](?:$|[\s/\\-])/.test(stripped)) return 'stage-middle';
+
+  return null;
+}
+
 export function inferStageBucketFromStudent(
   grade?: string,
   sourceStageId?: string
 ): 'stage-elementary' | 'stage-middle' {
-  const g = normalizeArabicText(grade || '');
-  if (g) {
-    if (
-      /^0?[456]30$/.test(g) ||
-      g.includes('ابتدا') ||
-      g.includes('رابع') ||
-      g.includes('خامس') ||
-      g.includes('سادس') ||
-      g.includes('4ب') ||
-      g.includes('5ب') ||
-      g.includes('6ب') ||
-      /^0?[456]$/.test(g)
-    ) {
-      return 'stage-elementary';
-    }
-    if (
-      /^0?[789]30$/.test(g) ||
-      g.includes('متوسط') ||
-      g.includes('1م') ||
-      g.includes('2م') ||
-      g.includes('3م') ||
-      g.includes('م1') ||
-      g.includes('م2') ||
-      g.includes('م3') ||
-      /^0?[789]$/.test(g)
-    ) {
-      return 'stage-middle';
-    }
-    // Numeric 1/2/3 (or 01/02/03) without explicit elementary qualifier maps to Middle (1st/2nd/3rd middle)
-    if (/^0?[123]$/.test(g) && sourceStageId !== 'stage-elementary') {
-      return 'stage-middle';
-    }
-  }
+  const explicit = inferExplicitStageFromGrade(grade);
+  if (explicit) return explicit;
   if (sourceStageId === 'stage-middle') return 'stage-middle';
   return 'stage-elementary';
+}
+
+/**
+ * Infers a committee's stage from its students' grades:
+ * - Committees containing 1st/2nd/3rd grades belong to Middle ('stage-middle').
+ * - Committees containing 4th/5th/6th grades (and remaining committees) belong to Elementary ('stage-elementary').
+ */
+export function inferCommitteeStageFromGrades(
+  grades: Array<string | undefined>,
+  fallbackStageId: 'stage-elementary' | 'stage-middle' = 'stage-elementary'
+): 'stage-elementary' | 'stage-middle' {
+  let elemVotes = 0;
+  let midVotes = 0;
+
+  for (const grade of grades) {
+    const inferred = inferExplicitStageFromGrade(grade);
+    if (inferred === 'stage-middle') midVotes += 1;
+    else if (inferred === 'stage-elementary') elemVotes += 1;
+  }
+
+  if (midVotes === 0 && elemVotes === 0) return fallbackStageId;
+  if (midVotes > 0 && elemVotes === 0) return 'stage-middle';
+  if (elemVotes > 0 && midVotes === 0) return 'stage-elementary';
+  return midVotes >= elemVotes ? 'stage-middle' : 'stage-elementary';
 }
 
 export function canonicalGradeLabel(
@@ -100,32 +157,66 @@ export function canonicalGradeLabel(
 ): { label: string; rank: number } {
   const trimmed = rawGrade?.trim() || '';
   const g = normalizeArabicText(trimmed);
-  const isPureNumeric = /^\d+$/.test(g);
+  const stripped = g.replace(/^(?:الصف\s+|صف\s+)/, '').trim();
+  const isPureNumeric = /^\d+$/.test(stripped);
 
   if (stageId === 'stage-elementary') {
-    if (/^0?430$/.test(g) || g.includes('رابع') || /^0?4$/.test(g) || g.includes('4ب')) {
+    if (
+      /^0?430$/.test(stripped) ||
+      g.includes('رابع') ||
+      /^0?4(?:$|[\s/\\-])/.test(stripped) ||
+      g.includes('4ب') ||
+      g.includes('ب4')
+    ) {
       return { label: !trimmed || isPureNumeric ? 'الصف الرابع' : trimmed, rank: 1 };
     }
-    if (/^0?530$/.test(g) || g.includes('خامس') || /^0?5$/.test(g) || g.includes('5ب')) {
+    if (
+      /^0?530$/.test(stripped) ||
+      g.includes('خامس') ||
+      /^0?5(?:$|[\s/\\-])/.test(stripped) ||
+      g.includes('5ب') ||
+      g.includes('ب5')
+    ) {
       return { label: !trimmed || isPureNumeric ? 'الصف الخامس' : trimmed, rank: 2 };
     }
-    if (/^0?630$/.test(g) || g.includes('سادس') || /^0?6$/.test(g) || g.includes('6ب')) {
+    if (
+      /^0?630$/.test(stripped) ||
+      g.includes('سادس') ||
+      /^0?6(?:$|[\s/\\-])/.test(stripped) ||
+      g.includes('6ب') ||
+      g.includes('ب6')
+    ) {
       return { label: !trimmed || isPureNumeric ? 'الصف السادس' : trimmed, rank: 3 };
-    }
-    if (g.includes('ثالث') || /^0?3$/.test(g)) {
-      return { label: !trimmed || isPureNumeric ? 'الصف الثالث' : trimmed, rank: 0 };
     }
     return { label: trimmed || 'المرحلة الابتدائية', rank: 9 };
   }
 
-  // Middle school
-  if (/^0?730$/.test(g) || g.includes('اول') || /^0?[17]$/.test(g) || g.includes('1م') || g.includes('م1')) {
+  // Middle school (1st / 2nd / 3rd)
+  if (
+    /^0?730$/.test(stripped) ||
+    g.includes('اول') ||
+    /^0?[17](?:$|[\s/\\-])/.test(stripped) ||
+    g.includes('1م') ||
+    g.includes('م1')
+  ) {
     return { label: !trimmed || isPureNumeric ? 'الأول المتوسط' : trimmed, rank: 1 };
   }
-  if (/^0?830$/.test(g) || g.includes('ثان') || /^0?[28]$/.test(g) || g.includes('2م') || g.includes('م2')) {
+  if (
+    /^0?830$/.test(stripped) ||
+    (g.includes('ثان') && !g.includes('ثانوي')) ||
+    /^0?[28](?:$|[\s/\\-])/.test(stripped) ||
+    g.includes('2م') ||
+    g.includes('م2')
+  ) {
     return { label: !trimmed || isPureNumeric ? 'الثاني المتوسط' : trimmed, rank: 2 };
   }
-  if (/^0?930$/.test(g) || g.includes('ثالث') || /^0?[39]$/.test(g) || g.includes('3م') || g.includes('م3')) {
+  if (
+    /^0?930$/.test(stripped) ||
+    g.includes('ثالث') ||
+    /^0?[39](?:$|[\s/\\-])/.test(stripped) ||
+    g.includes('3م') ||
+    g.includes('م3')
+  ) {
     return { label: !trimmed || isPureNumeric ? 'الثالث المتوسط' : trimmed, rank: 3 };
   }
   return { label: trimmed || 'المرحلة المتوسطة', rank: 9 };
@@ -145,24 +236,24 @@ export function getSeatPrefixForGrade(
   stageId: 'stage-elementary' | 'stage-middle'
 ): string {
   const g = normalizeArabicText(rawGrade || '');
-  if (/^0?430$/.test(g)) return '4';
-  if (/^0?530$/.test(g)) return '5';
-  if (/^0?630$/.test(g)) return '6';
-  if (/^0?730$/.test(g)) return '1';
-  if (/^0?830$/.test(g)) return '2';
-  if (/^0?930$/.test(g)) return '3';
+  const stripped = g.replace(/^(?:الصف\s+|صف\s+)/, '').trim();
+  if (/^0?430$/.test(stripped)) return '4';
+  if (/^0?530$/.test(stripped)) return '5';
+  if (/^0?630$/.test(stripped)) return '6';
+  if (/^0?730$/.test(stripped)) return '1';
+  if (/^0?830$/.test(stripped)) return '2';
+  if (/^0?930$/.test(stripped)) return '3';
 
   if (stageId === 'stage-elementary') {
-    if (g.includes('رابع') || /^0?4$/.test(g) || g.includes('4ب')) return '4';
-    if (g.includes('خامس') || /^0?5$/.test(g) || g.includes('5ب')) return '5';
-    if (g.includes('سادس') || /^0?6$/.test(g) || g.includes('6ب')) return '6';
-    if (g.includes('ثالث') || /^0?3$/.test(g)) return '3';
+    if (g.includes('رابع') || /^0?4(?:$|[\s/\\-])/.test(stripped) || g.includes('4ب') || g.includes('ب4')) return '4';
+    if (g.includes('خامس') || /^0?5(?:$|[\s/\\-])/.test(stripped) || g.includes('5ب') || g.includes('ب5')) return '5';
+    if (g.includes('سادس') || /^0?6(?:$|[\s/\\-])/.test(stripped) || g.includes('6ب') || g.includes('ب6')) return '6';
     return '4';
   }
 
-  if (g.includes('اول') || /^0?[17]$/.test(g) || g.includes('1م') || g.includes('م1')) return '1';
-  if (g.includes('ثان') || /^0?[28]$/.test(g) || g.includes('2م') || g.includes('م2')) return '2';
-  if (g.includes('ثالث') || /^0?[39]$/.test(g) || g.includes('3م') || g.includes('م3')) return '3';
+  if (g.includes('اول') || /^0?[17](?:$|[\s/\\-])/.test(stripped) || g.includes('1م') || g.includes('م1')) return '1';
+  if ((g.includes('ثان') && !g.includes('ثانوي')) || /^0?[28](?:$|[\s/\\-])/.test(stripped) || g.includes('2م') || g.includes('م2')) return '2';
+  if (g.includes('ثالث') || /^0?[39](?:$|[\s/\\-])/.test(stripped) || g.includes('3م') || g.includes('م3')) return '3';
   return '1';
 }
 
