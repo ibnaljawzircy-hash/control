@@ -842,8 +842,14 @@ export default function App() {
         papersReceivedCount: 0,
         papersReturnedCount: 0,
         savedCount: 0,
+        absentCount: 0,
       };
     }
+    const absentCount = boardCommittees.reduce(
+      (sum, c) =>
+        sum + (c.students ?? []).filter((st) => st.status === AttendanceStatus.ABSENT).length,
+      0
+    );
     const alerted = boardCommittees.filter((c) => {
       const list =
         dayViewMode === 'past'
@@ -861,6 +867,7 @@ export default function App() {
     const papersReturnedCount = boardCommittees.filter((c) => Boolean(c.papersReturnedAt)).length;
 
     return {
+      absentCount,
       total: boardCommittees.length,
       alerted,
       normal: boardCommittees.length - alerted,
@@ -1098,14 +1105,14 @@ export default function App() {
                 ? 'يلزم تفعيل الدخول المجهول (Anonymous Sign-Ins) في Supabase'
                 : 'تعذر تحميل بيانات اللجنة'}
             </p>
-            {error && <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{error}</p>}
+            {error && <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{error}</p>}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {anonymousAuthDisabled && (
                 <a
                   href={SUPABASE_DASHBOARD_AUTH_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg"
                 >
                   فتح إعدادات Supabase للتفعيل
                 </a>
@@ -1217,7 +1224,7 @@ export default function App() {
                     className={`relative py-5 font-display text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
                         ? 'text-[#0A2A66] dark:text-sky-300 font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 font-medium hover:text-[#0A2A66] dark:hover:text-slate-100'
+                        : 'text-slate-600 dark:text-slate-300 font-medium hover:text-[#0A2A66] dark:hover:text-slate-100'
                     }`}
                   >
                     {label}
@@ -1289,7 +1296,7 @@ export default function App() {
                   href={SUPABASE_DASHBOARD_AUTH_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg"
                 >
                   فتح لوحة Supabase للتفعيل
                 </a>
@@ -1297,7 +1304,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={refetch}
-                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 rounded-lg cursor-pointer"
+                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg cursor-pointer"
               >
                 {anonymousAuthDisabled ? 'إعادة المحاولة بعد التفعيل' : 'إعادة المحاولة'}
               </button>
@@ -1381,23 +1388,23 @@ export default function App() {
 
                     {dayViewMode === 'live' ? (
                       <>
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/60 text-[11px] font-semibold">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/60 text-xs font-semibold">
                           اليوم الحالي
                         </span>
                         <button
                           type="button"
                           onClick={handleSaveAllDayArchive}
                           disabled={savingDayArchive || stats.total === 0}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-50 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-50 transition-colors cursor-pointer"
                         >
-                          <Archive className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                          <Archive className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                           {savingDayArchive ? 'جاري الحفظ...' : 'حفظ يوم الاختبار'}
                         </button>
                       </>
                     ) : (
                       <>
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border ${
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold border ${
                             dayViewMode === 'past'
                               ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/60'
                               : 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60'
@@ -1418,7 +1425,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setBoardDayId(null)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           العودة لليوم الحالي
@@ -1428,7 +1435,7 @@ export default function App() {
 
                     {dayArchiveToast && (
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-white text-[11px] font-bold ${
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-white text-xs font-bold ${
                           dayArchiveToast.tone === 'error' ? 'bg-red-700' : 'bg-emerald-600'
                         }`}
                       >
@@ -1470,7 +1477,7 @@ export default function App() {
                       {!activeSch.day.closed &&
                         (dayViewMode !== 'live' ? (
                           <span
-                            className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400"
+                            className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300"
                             dir="ltr"
                           >
                             {activeSch.day.period1.startTime} – {activeSch.day.period1.endTime}
@@ -1478,7 +1485,7 @@ export default function App() {
                         ) : (
                           activeSch.stage !== CountdownStage.IDLE && (
                             <span
-                              className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400"
+                              className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300"
                               dir="ltr"
                             >
                               {activeSch.startTime} – {activeSch.endTime}
@@ -1492,7 +1499,7 @@ export default function App() {
                         </span>
                       )}
                       {dayViewMode === 'live' && activeSch.stage === CountdownStage.FINISHED && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 dark:text-rose-400">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-300">
                           <BellRing className="w-3.5 h-3.5" />
                           انتهى الوقت
                         </span>
@@ -1501,96 +1508,24 @@ export default function App() {
                   );
                 })()}
 
-                {/* Unboxed tabular summary metrics separated by · */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
-                  <span>
-                    إجمالي اللجان:{' '}
-                    <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {stats.total}
-                    </strong>
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    لجان مستقرة:{' '}
-                    <strong className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                      {stats.normal}
-                    </strong>
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={
-                      stats.alerted > 0
-                        ? 'text-red-700 dark:text-red-400 font-bold'
-                        : 'text-slate-600 dark:text-slate-400'
-                    }
-                  >
-                    {stats.alerted > 0 && (
-                      <AlertTriangle
-                        className="w-3.5 h-3.5 inline ml-1 align-text-bottom"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {dayViewMode === 'past' ? 'طلبات اليوم:' : 'لجان بها طلبات:'}{' '}
-                    <strong className="font-mono tabular-nums">
-                      {dayViewMode === 'past' ? stats.totalRequestsCount : stats.alerted}
-                    </strong>
-                    {dayViewMode === 'live' && stats.activeRequestsCount > stats.alerted && (
-                      <span className="font-normal">
-                        {' '}
-                        ({stats.activeRequestsCount} طلب نشط)
-                      </span>
-                    )}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    تمت معالجتها:{' '}
-                    <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {stats.resolvedCount}
-                    </strong>
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    استلام الأسئلة:{' '}
-                    <strong
-                      className={`font-mono tabular-nums ${
-                        stats.papersReceivedCount > 0
-                          ? 'text-blue-700 dark:text-blue-400'
-                          : 'text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {stats.papersReceivedCount}/{stats.total}
-                    </strong>
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    تسليم للكنترول:{' '}
-                    <strong
-                      className={`font-mono tabular-nums ${
-                        stats.papersReturnedCount > 0
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {stats.papersReturnedCount}/{stats.total}
-                    </strong>
-                  </span>
-                  {dayViewMode !== 'upcoming' && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        محفوظة:{' '}
-                        <strong
-                          className={`font-mono tabular-nums ${
-                            stats.savedCount > 0
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-slate-700 dark:text-slate-300'
-                          }`}
-                        >
-                          {stats.savedCount}/{stats.total}
-                        </strong>
-                      </span>
-                    </>
-                  )}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+                  {(
+                    [
+                      ['إجمالي اللجان', stats.total],
+                      ['مستقرة', stats.normal],
+                      ['طلبات تمت معالجتها', stats.resolvedCount],
+                      ...(dayViewMode !== 'upcoming'
+                        ? [['محفوظة', `${stats.savedCount}/${stats.total}`]]
+                        : []),
+                    ] as [string, string | number][]
+                  ).map(([label, value]) => (
+                    <span key={label}>
+                      {label}:{' '}
+                      <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                        {value}
+                      </strong>
+                    </span>
+                  ))}
                 </div>
               </div>
 
@@ -1600,14 +1535,14 @@ export default function App() {
                   <div
                     className={`flex items-center gap-3.5 px-3.5 py-2 rounded-xl border ${
                       liveSchedule.stage === CountdownStage.FINISHED
-                        ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-200/90 dark:border-rose-900'
+                        ? 'bg-slate-100 dark:bg-slate-950/80 border-slate-300 dark:border-slate-700'
                         : liveSchedule.stage === CountdownStage.MIDPOINT
                           ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200/90 dark:border-amber-900'
                           : 'bg-slate-50/90 dark:bg-slate-950/80 border-slate-200/80 dark:border-slate-800'
                     }`}
                   >
                     <div className="text-right">
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
+                      <div className="text-xs text-slate-600 dark:text-slate-400 leading-none">
                         {liveSchedule.stage === CountdownStage.IDLE ||
                         liveSchedule.stage === CountdownStage.FINISHED
                           ? 'الحالة'
@@ -1622,9 +1557,9 @@ export default function App() {
                         }
                         className={`font-mono tabular-nums text-sm font-bold mt-0.5 ${
                           liveSchedule.stage === CountdownStage.IDLE
-                            ? 'font-sans text-slate-500 dark:text-slate-400 font-semibold'
+                            ? 'font-sans text-slate-600 dark:text-slate-300 font-semibold'
                             : liveSchedule.stage === CountdownStage.FINISHED
-                              ? 'font-sans text-rose-700 dark:text-rose-300'
+                              ? 'font-sans text-slate-700 dark:text-slate-200'
                               : liveSchedule.stage === CountdownStage.MIDPOINT
                                 ? 'text-amber-700 dark:text-amber-300'
                                 : 'text-slate-900 dark:text-slate-100'
@@ -1641,7 +1576,7 @@ export default function App() {
                     </div>
 
                     <div className="hidden sm:block border-r border-slate-200 dark:border-slate-800 pr-2.5">
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
+                      <div className="text-xs text-slate-600 dark:text-slate-400 leading-none">
                         {liveSchedule.isSimulated ? 'ساعة المعاينة' : 'الساعة الآن'}
                       </div>
                       <div
@@ -1657,7 +1592,7 @@ export default function App() {
                         type="button"
                         onClick={handleResetSimulationTime}
                         title="العودة للتوقيت التلقائي الحقيقي"
-                        className="inline-flex items-center gap-1 min-h-[30px] px-2 py-1 text-[11px] font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
+                        className="inline-flex items-center gap-1 min-h-[30px] px-2 py-1 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         تلقائي
@@ -1673,7 +1608,7 @@ export default function App() {
                     }`}
                   >
                     <div className="text-right">
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-none">
+                      <div className="text-xs text-slate-600 dark:text-slate-400 leading-none">
                         {dayViewMode === 'past' ? 'وضع الأرشيف' : 'جدول اليوم القادم'}
                       </div>
                       <div
@@ -1744,6 +1679,50 @@ export default function App() {
               </div>
             </section>
 
+            {/* Four headline numbers for the selected exam day */}
+            {dayViewMode !== 'upcoming' && stats.total > 0 && (
+              <section aria-label="الأرقام الرئيسية" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {(
+                  [
+                    dayViewMode === 'past'
+                      ? ['طلبات اليوم', stats.totalRequestsCount, 'text-[#0A2A66] dark:text-white']
+                      : ['لجان بها طلبات', stats.alerted, 'text-red-700 dark:text-red-400'],
+                    ['طلاب غائبون', stats.absentCount, 'text-amber-700 dark:text-amber-400'],
+                    [
+                      'لجان لم تستلم الأسئلة',
+                      stats.total - stats.papersReceivedCount,
+                      'text-[#0A2A66] dark:text-white',
+                    ],
+                    [
+                      'لجان لم تسلّم الأوراق',
+                      stats.total - stats.papersReturnedCount,
+                      'text-[#0A2A66] dark:text-white',
+                    ],
+                  ] as [string, number, string][]
+                ).map(([label, value, tone]) => (
+                  <div
+                    key={label}
+                    className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 surface-card px-4 py-3 sm:px-5 sm:py-4"
+                  >
+                    <p
+                      className={`font-display tabular-nums font-bold leading-none ${
+                        wallboardMode ? 'text-6xl' : 'text-4xl'
+                      } ${value === 0 ? 'text-emerald-700 dark:text-emerald-400' : tone}`}
+                    >
+                      {value}
+                    </p>
+                    <p
+                      className={`mt-2 font-semibold text-slate-700 dark:text-slate-200 ${
+                        wallboardMode ? 'text-xl' : 'text-sm sm:text-base'
+                      }`}
+                    >
+                      {label}
+                    </p>
+                  </div>
+                ))}
+              </section>
+            )}
+
             {/* Live Exam Papers Pickup / Return Notifications Banner */}
             {dayViewMode === 'live' && paperNotices.length > 0 && (
               <section
@@ -1760,7 +1739,7 @@ export default function App() {
                       className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-sm transition-all ${
                         isReturned
                           ? 'bg-emerald-600 text-white border-emerald-700'
-                          : 'bg-blue-600 text-white border-blue-700'
+                          : 'bg-[#0A2A66] text-white border-[#0A2A66]'
                       }`}
                     >
                       <button
@@ -1781,7 +1760,7 @@ export default function App() {
                               ? `تم تسليم أوراق الاختبار للكنترول — ${notice.committeeName}`
                               : `تم استلام أوراق الأسئلة — ${notice.committeeName}`}
                           </p>
-                          <p className="text-[11px] text-white/90 truncate">
+                          <p className="text-xs text-white/90 truncate">
                             {notice.proctorName} · الساعة{' '}
                             <span dir="ltr" className="font-mono tabular-nums">
                               {formatTimeShort(notice.timestamp)}
@@ -1846,7 +1825,7 @@ export default function App() {
                       className={`snap-center min-h-[36px] sm:min-h-[34px] px-3.5 py-1.5 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? val === 'alerts' && stats.alerted > 0
-                            ? 'bg-red-700 text-white shadow-xs font-semibold'
+                            ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white shadow-xs font-semibold'
                             : 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.08)] font-semibold'
                           : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
@@ -1878,7 +1857,7 @@ export default function App() {
                   onClick={() => setPrioritizeAlerts((p) => !p)}
                   className="snap-center inline-flex items-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 surface-card hover:bg-slate-50 hover:border-slate-300 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
                   {prioritizeAlerts ? 'الترتيب: اللجان الطارئة أولاً' : 'الترتيب: حسب رقم اللجنة'}
                 </button>
                 {wallboardMode && (
@@ -1911,7 +1890,7 @@ export default function App() {
                         }));
                         setActiveTab('settings');
                       }}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       إضافة اللجان من الإعدادات
@@ -2101,7 +2080,7 @@ export default function App() {
                   className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors cursor-pointer ${
                     active
                       ? 'text-[#0A2A66] dark:text-sky-300 font-bold'
-                      : 'text-slate-500 dark:text-slate-400 font-medium'
+                      : 'text-slate-600 dark:text-slate-300 font-medium'
                   }`}
                 >
                   {active && (
@@ -2118,7 +2097,7 @@ export default function App() {
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] leading-none whitespace-nowrap">{label}</span>
+                  <span className="text-xs leading-none whitespace-nowrap">{label}</span>
                 </button>
               );
             })}

@@ -164,6 +164,7 @@ export interface ExamSession {
   scheduleDays: ExamDaySchedule[];
   proctorSchedule?: ProctorScheduleTable;
   controlProfile?: ControlBasicProfile;
+  scheduleDefaultVersion?: number;
   simulationTime: string | null; // HH:MM:SS when previewing, null for live clock
   simulationStartedAt: string | null; // ISO timestamp when simulation started
 }
@@ -247,10 +248,7 @@ export type ServerEvent =
   | { event: 'session:updated'; payload: ExamSession };
 
 export const DEFAULT_MORNING_BLOCKS: MorningBlock[] = [
-  { id: 'assembly', label: 'الطابور الصباحي', startTime: '07:15', endTime: '07:30' },
-  { id: 'lesson-1', label: 'الحصة الأولى', startTime: '07:30', endTime: '08:15' },
-  { id: 'lesson-2', label: 'الحصة الثانية', startTime: '08:15', endTime: '09:00' },
-  { id: 'recess', label: 'الفسحة', startTime: '09:00', endTime: '09:20' },
+  { id: 'attendance', label: 'الحضور والتهيئة ودخول اللجان', startTime: '07:00', endTime: '07:30' },
 ];
 
 export const DEFAULT_EXAM_DAYS: ExamDaySchedule[] = [
@@ -260,10 +258,10 @@ export const DEFAULT_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الأحد',
     dateLabel: 'الأحد',
     closed: false,
-    period1: { subject: 'الرياضيات', startTime: '09:30', endTime: '11:30', enabled: true },
-    breakStart: '11:30',
-    breakEnd: '11:50',
-    period2: { subject: 'الدراسات الإسلامية', startTime: '11:50', endTime: '13:20', enabled: false },
+    period1: { subject: 'الرياضيات', startTime: '07:30', endTime: '10:00', enabled: true },
+    breakStart: '10:00',
+    breakEnd: '10:20',
+    period2: { subject: 'الدراسات الإسلامية', startTime: '10:20', endTime: '11:50', enabled: false },
   },
   {
     id: 'day-mon',
@@ -271,10 +269,10 @@ export const DEFAULT_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الاثنين',
     dateLabel: 'الاثنين',
     closed: false,
-    period1: { subject: 'العلوم', startTime: '09:30', endTime: '11:30', enabled: true },
-    breakStart: '11:30',
-    breakEnd: '11:50',
-    period2: { subject: 'الدراسات الاجتماعية', startTime: '11:50', endTime: '13:20', enabled: false },
+    period1: { subject: 'اللغة الإنجليزية', startTime: '07:30', endTime: '09:30', enabled: true },
+    breakStart: '09:30',
+    breakEnd: '09:50',
+    period2: { subject: 'الدراسات الاجتماعية', startTime: '09:50', endTime: '11:20', enabled: false },
   },
   {
     id: 'day-tue',
@@ -282,10 +280,10 @@ export const DEFAULT_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الثلاثاء',
     dateLabel: 'الثلاثاء',
     closed: false,
-    period1: { subject: 'اللغة الإنجليزية', startTime: '09:30', endTime: '11:30', enabled: true },
-    breakStart: '11:30',
-    breakEnd: '11:50',
-    period2: { subject: 'المهارات الرقمية', startTime: '11:50', endTime: '13:20', enabled: false },
+    period1: { subject: 'العلوم', startTime: '07:30', endTime: '09:30', enabled: true },
+    breakStart: '09:30',
+    breakEnd: '09:50',
+    period2: { subject: 'المهارات الرقمية', startTime: '09:50', endTime: '11:20', enabled: false },
   },
   {
     id: 'day-wed',
@@ -293,10 +291,10 @@ export const DEFAULT_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الأربعاء',
     dateLabel: 'الأربعاء',
     closed: false,
-    period1: { subject: 'اللغة العربية', startTime: '09:30', endTime: '11:30', enabled: true },
-    breakStart: '11:30',
-    breakEnd: '11:50',
-    period2: { subject: 'التربية الفنية / التقنية', startTime: '11:50', endTime: '13:20', enabled: false },
+    period1: { subject: 'اللغة العربية', startTime: '07:30', endTime: '10:00', enabled: true },
+    breakStart: '10:00',
+    breakEnd: '10:20',
+    period2: { subject: 'التربية الفنية / التقنية', startTime: '10:20', endTime: '11:50', enabled: false },
   },
   {
     id: 'day-thu',
@@ -304,10 +302,10 @@ export const DEFAULT_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الخميس',
     dateLabel: 'الخميس',
     closed: true,
-    period1: { subject: 'الدراسات الاجتماعية', startTime: '09:30', endTime: '11:30', enabled: true },
-    breakStart: '11:30',
-    breakEnd: '11:50',
-    period2: { subject: 'التفكير الناقد', startTime: '11:50', endTime: '13:20', enabled: false },
+    period1: { subject: 'الدراسات الاجتماعية', startTime: '07:30', endTime: '09:30', enabled: true },
+    breakStart: '09:30',
+    breakEnd: '09:50',
+    period2: { subject: 'التفكير الناقد', startTime: '09:50', endTime: '11:20', enabled: false },
   },
 ];
 
@@ -318,10 +316,10 @@ export const DEFAULT_MIDDLE_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الأحد',
     dateLabel: 'الأحد',
     closed: false,
-    period1: { subject: 'الرياضيات', startTime: '09:30', endTime: '12:00', enabled: true },
-    breakStart: '12:00',
-    breakEnd: '12:20',
-    period2: { subject: 'الدراسات الإسلامية', startTime: '12:20', endTime: '13:50', enabled: false },
+    period1: { subject: 'الرياضيات', startTime: '07:30', endTime: '10:00', enabled: true },
+    breakStart: '10:00',
+    breakEnd: '10:20',
+    period2: { subject: 'الدراسات الإسلامية', startTime: '10:20', endTime: '11:50', enabled: false },
   },
   {
     id: 'day-mon',
@@ -329,10 +327,10 @@ export const DEFAULT_MIDDLE_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الاثنين',
     dateLabel: 'الاثنين',
     closed: false,
-    period1: { subject: 'العلوم', startTime: '09:30', endTime: '11:30', enabled: true },
-    breakStart: '11:30',
-    breakEnd: '11:50',
-    period2: { subject: 'الدراسات الاجتماعية', startTime: '11:50', endTime: '13:20', enabled: false },
+    period1: { subject: 'اللغة الإنجليزية', startTime: '07:30', endTime: '09:30', enabled: true },
+    breakStart: '09:30',
+    breakEnd: '09:50',
+    period2: { subject: 'الدراسات الاجتماعية', startTime: '09:50', endTime: '11:20', enabled: false },
   },
   {
     id: 'day-tue',
@@ -340,10 +338,10 @@ export const DEFAULT_MIDDLE_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الثلاثاء',
     dateLabel: 'الثلاثاء',
     closed: false,
-    period1: { subject: 'اللغة الإنجليزية', startTime: '09:30', endTime: '11:30', enabled: true },
-    breakStart: '11:30',
-    breakEnd: '11:50',
-    period2: { subject: 'المهارات الرقمية', startTime: '11:50', endTime: '13:20', enabled: false },
+    period1: { subject: 'العلوم', startTime: '07:30', endTime: '09:30', enabled: true },
+    breakStart: '09:30',
+    breakEnd: '09:50',
+    period2: { subject: 'المهارات الرقمية', startTime: '09:50', endTime: '11:20', enabled: false },
   },
   {
     id: 'day-wed',
@@ -351,10 +349,10 @@ export const DEFAULT_MIDDLE_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الأربعاء',
     dateLabel: 'الأربعاء',
     closed: false,
-    period1: { subject: 'اللغة العربية', startTime: '09:30', endTime: '12:00', enabled: true },
-    breakStart: '12:00',
-    breakEnd: '12:20',
-    period2: { subject: 'التفكير الناقد', startTime: '12:20', endTime: '13:50', enabled: false },
+    period1: { subject: 'لغتي', startTime: '07:30', endTime: '10:00', enabled: true },
+    breakStart: '10:00',
+    breakEnd: '10:20',
+    period2: { subject: 'التفكير الناقد', startTime: '10:20', endTime: '11:50', enabled: false },
   },
   {
     id: 'day-thu',
@@ -362,10 +360,10 @@ export const DEFAULT_MIDDLE_EXAM_DAYS: ExamDaySchedule[] = [
     dayName: 'الخميس',
     dateLabel: 'الخميس',
     closed: true,
-    period1: { subject: 'المهارات الحياتية والأسرية', startTime: '09:30', endTime: '11:00', enabled: true },
-    breakStart: '11:00',
-    breakEnd: '11:20',
-    period2: { subject: 'التربية الفنية', startTime: '11:20', endTime: '12:50', enabled: false },
+    period1: { subject: 'المهارات الحياتية والأسرية', startTime: '07:30', endTime: '09:30', enabled: true },
+    breakStart: '09:30',
+    breakEnd: '09:50',
+    period2: { subject: 'التربية الفنية', startTime: '09:50', endTime: '11:20', enabled: false },
   },
 ];
 

@@ -363,7 +363,7 @@ export const LatinTimeInput: React.FC<LatinTimeInputProps> = ({
   ariaLabel,
   disabled = false,
 }) => {
-  const safeValue = toLatinDigits(value || '09:30');
+  const safeValue = toLatinDigits(value || '07:30');
   const [draft, setDraft] = useState(safeValue);
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState({ top: 0, left: 0 });
@@ -405,7 +405,7 @@ export const LatinTimeInput: React.FC<LatinTimeInputProps> = ({
   }, [open]);
 
   const [curHour, curMin] = useMemo(() => {
-    const norm = normalizeTimeString(safeValue) ?? '09:30';
+    const norm = normalizeTimeString(safeValue) ?? '07:30';
     const [h, m] = norm.split(':');
     return [h, m];
   }, [safeValue]);
@@ -448,7 +448,7 @@ export const LatinTimeInput: React.FC<LatinTimeInputProps> = ({
               setOpen(false);
             }
           }}
-          placeholder="09:30"
+          placeholder="07:30"
           className={`pr-6 text-center ${className}`}
         />
         <button

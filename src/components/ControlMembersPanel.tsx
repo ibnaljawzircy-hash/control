@@ -616,7 +616,7 @@ export function ControlMembersPanel({
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-4 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-50 rounded-lg transition-colors cursor-pointer shrink-0"
             >
               {saving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />

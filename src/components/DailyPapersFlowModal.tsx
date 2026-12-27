@@ -1,22 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CalendarDays,
   Download,
   Edit3,
   Eye,
   FileSpreadsheet,
   List,
   Loader2,
-  Plus,
   Printer,
+  RefreshCw,
   RotateCcw,
   Trash2,
   X,
 } from 'lucide-react';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
-  createBlankDailyPapersFlowData,
   createDefaultDailyPapersFlowData,
-  createEmptyFlowRows,
   DAILY_FLOW_A4_HEIGHT_MM,
   DAILY_FLOW_A4_WIDTH_MM,
   DailyPapersFlowData,
@@ -32,7 +31,7 @@ import { loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
 import { getSessionStages } from '../utils/schedule';
 import { resolveControlProfile } from '../utils/controlProfile';
 
-const STORAGE_KEY = 'control_room_daily_papers_flow_v1';
+const STORAGE_KEY = 'control_room_daily_papers_flow_v2';
 const CUSTOM_SENTINEL = '__CUSTOM_MANUAL_ENTRY__';
 
 interface DailyPapersFlowModalProps {
@@ -50,11 +49,12 @@ interface SelectOrCustomProps {
   placeholder: string;
   onChange: (next: string) => void;
   className?: string;
+  allowCustom?: boolean;
 }
 
 /**
- * Dropdown backed by live app options (subjects, grades, or teachers)
- * with a clean "كتابة يدوية..." option for custom entries when needed.
+ * Dropdown backed by live app options (subjects, grades, or teachers).
+ * When allowCustom is false, strictly restricts choices to the provided options.
  */
 function SelectOrCustom({
   value,
@@ -62,12 +62,13 @@ function SelectOrCustom({
   placeholder,
   onChange,
   className = '',
+  allowCustom = true,
 }: SelectOrCustomProps) {
   const [manualMode, setManualMode] = useState(false);
 
   const optionValues = useMemo(() => new Set(options.map((o) => o.value)), [options]);
-  const isUnknownCustom = Boolean(value.trim()) && !optionValues.has(value);
-  const showInput = manualMode || isUnknownCustom;
+  const isUnknownCustom = allowCustom && Boolean(value.trim()) && !optionValues.has(value);
+  const showInput = allowCustom && (manualMode || isUnknownCustom);
 
   if (showInput) {
     return (
@@ -97,9 +98,9 @@ function SelectOrCustom({
 
   return (
     <select
-      value={value}
+      value={optionValues.has(value) ? value : ''}
       onChange={(e) => {
-        if (e.target.value === CUSTOM_SENTINEL) {
+        if (allowCustom && e.target.value === CUSTOM_SENTINEL) {
           setManualMode(true);
           onChange('');
         } else {
@@ -114,9 +115,13 @@ function SelectOrCustom({
           {opt.label}
         </option>
       ))}
-      <option value={CUSTOM_SENTINEL}>+ كتابة يدوية...</option>
+      {allowCustom && <option value={CUSTOM_SENTINEL}>+ كتابة يدوية...</option>}
     </select>
   );
+}
+
+function makeRowLookupKey(subject: string, grade: string): string {
+  return `${subject.trim()}::${grade.trim()}`;
 }
 
 export function DailyPapersFlowModal({
@@ -127,23 +132,150 @@ export function DailyPapersFlowModal({
   onClose,
   onSuccess,
 }: DailyPapersFlowModalProps) {
+  const stages = useMemo(() => getSessionStages(session), [session]);
+
+  // Strictly active & enabled scheduled items on open exam days ONLY
+  const envelopeItems = useMemo(
+    () => buildQuestionEnvelopeItems(session, committees),
+    [session, committees]
+  );
+
+  // Unified grades with live student counts computed directly from committees
+  const gradeOptionsList = useMemo(
+    () => computeStudentCountsByUnifiedGrade(session, committees),
+    [session, committees]
+  );
+
+  const studentCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of gradeOptionsList) {
+      map.set(item.label, item.count);
+    }
+    return map;
+  }, [gradeOptionsList]);
+
+  // Group strictly scheduled items by exam day (open days + enabled periods only)
+  const dayGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      { dayId: string; dayName: string; dateText: string; items: typeof envelopeItems }
+    >();
+    for (const item of envelopeItems) {
+      const existing = map.get(item.dayId);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        map.set(item.dayId, {
+          dayId: item.dayId,
+          dayName: item.dayName,
+          dateText: item.dateText,
+          items: [item],
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [envelopeItems]);
+
+  const defaultDayId = useMemo(() => {
+    if (dayGroups.length === 0) return '';
+    if (session.activeDayId && session.activeDayId !== 'auto') {
+      const matched = dayGroups.find((g) => g.dayId === session.activeDayId);
+      if (matched) return matched.dayId;
+    }
+    return dayGroups[0].dayId;
+  }, [dayGroups, session.activeDayId]);
+
+  const [selectedDayId, setSelectedDayId] = useState<string>(defaultDayId);
+  const [selectedStageId, setSelectedStageId] = useState<string>('all');
+
+  const getDefaultPapersCountForGrade = useCallback(
+    (gradeLabel: string): string => {
+      const cnt = studentCountMap.get(gradeLabel.trim());
+      return typeof cnt === 'number' && cnt > 0 ? String(cnt) : '';
+    },
+    [studentCountMap]
+  );
+
+  const buildScheduledRows = useCallback(
+    (
+      dayId: string,
+      stageId: string,
+      existingRows: DailyPapersFlowRow[] = []
+    ): { dayName: string; dateText: string; headerGrade: string; rows: DailyPapersFlowRow[] } => {
+      const grp = dayGroups.find((g) => g.dayId === dayId) ?? dayGroups[0];
+      if (!grp) {
+        return { dayName: '', dateText: '', headerGrade: '', rows: [] };
+      }
+
+      const filteredItems =
+        stageId === 'all'
+          ? grp.items
+          : grp.items.filter((it) => it.stageId === stageId);
+
+      const prevByKey = new Map<string, DailyPapersFlowRow>();
+      for (const r of existingRows) {
+        const key = makeRowLookupKey(r.subject, r.grade);
+        if (r.subject.trim() && !prevByKey.has(key)) {
+          prevByKey.set(key, r);
+        }
+      }
+
+      const rows: DailyPapersFlowRow[] = filteredItems.map((it, idx) => {
+        const prev = prevByKey.get(makeRowLookupKey(it.subject, it.gradeLabel));
+        const countVal =
+          prev?.papersCount?.trim() || getDefaultPapersCountForGrade(it.gradeLabel);
+        const subj = it.subject.trim();
+        const matchedTeacher = teachers.find((t) => {
+          const spec = (t.specialty || '').trim();
+          return spec && (spec.includes(subj) || subj.includes(spec));
+        });
+
+        return {
+          id: `flow-sched-${it.id}-${idx}`,
+          subject: it.subject,
+          grade: it.gradeLabel,
+          papersCount: countVal,
+          afterCommitteeName: prev?.afterCommitteeName || '',
+          gradingName: prev?.gradingName || matchedTeacher?.name || '',
+          auditingName: prev?.auditingName || '',
+          recordingName: prev?.recordingName || '',
+          archivingName: prev?.archivingName || '',
+          notes: prev?.notes || '',
+        };
+      });
+
+      const stageObj = stageId !== 'all' ? stages.find((s) => s.id === stageId) : null;
+      return {
+        dayName: grp.dayName,
+        dateText: grp.dateText,
+        headerGrade: stageObj ? stageObj.name : '',
+        rows,
+      };
+    },
+    [dayGroups, getDefaultPapersCountForGrade, stages, teachers]
+  );
+
   const [data, setData] = useState<DailyPapersFlowData>(() => {
+    const profile = resolveControlProfile(session);
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<DailyPapersFlowData>;
         return createDefaultDailyPapersFlowData({
           ...parsed,
-          rows:
-            Array.isArray(parsed.rows) && parsed.rows.length > 0
-              ? (parsed.rows as DailyPapersFlowRow[])
-              : createEmptyFlowRows(6),
+          controlHeadName: profile.controlHead || parsed.controlHeadName,
+          principalName: profile.schoolPrincipal || parsed.principalName,
+          rows: Array.isArray(parsed.rows) ? (parsed.rows as DailyPapersFlowRow[]) : [],
         });
       }
     } catch {
       // ignore storage errors
     }
-    return createDefaultDailyPapersFlowData();
+    return createDefaultDailyPapersFlowData({
+      controlHeadName: profile.controlHead,
+      principalName: profile.schoolPrincipal,
+      rows: [],
+    });
   });
 
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
@@ -151,6 +283,37 @@ export function DailyPapersFlowModal({
   const [printing, setPrinting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Keep selectedDayId valid whenever dayGroups change
+  useEffect(() => {
+    if (dayGroups.length === 0) {
+      if (selectedDayId !== '') setSelectedDayId('');
+      return;
+    }
+    if (!selectedDayId || !dayGroups.some((g) => g.dayId === selectedDayId)) {
+      setSelectedDayId(defaultDayId);
+    }
+  }, [dayGroups, defaultDayId, selectedDayId]);
+
+  // Automatically keep rows strictly synchronized with the scheduled subjects of the selected day & stage
+  useEffect(() => {
+    if (!open) return;
+    const effectiveDayId =
+      selectedDayId && dayGroups.some((g) => g.dayId === selectedDayId)
+        ? selectedDayId
+        : defaultDayId;
+
+    setData((prev) => {
+      const built = buildScheduledRows(effectiveDayId, selectedStageId, prev.rows);
+      return {
+        ...prev,
+        dayName: built.dayName,
+        dateText: built.dateText,
+        headerGrade: selectedStageId !== 'all' ? built.headerGrade : prev.headerGrade,
+        rows: built.rows,
+      };
+    });
+  }, [open, selectedDayId, selectedStageId, dayGroups, defaultDayId, buildScheduledRows]);
 
   useEffect(() => {
     try {
@@ -181,27 +344,6 @@ export function DailyPapersFlowModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, exporting, printing, onClose]);
 
-  const stages = useMemo(() => getSessionStages(session), [session]);
-
-  const envelopeItems = useMemo(
-    () => buildQuestionEnvelopeItems(session, committees),
-    [session, committees]
-  );
-
-  // Unified grades with live student counts computed directly from committees
-  const gradeOptionsList = useMemo(
-    () => computeStudentCountsByUnifiedGrade(session, committees),
-    [session, committees]
-  );
-
-  const studentCountMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of gradeOptionsList) {
-      map.set(item.label, item.count);
-    }
-    return map;
-  }, [gradeOptionsList]);
-
   const gradeSelectOptions = useMemo(
     () =>
       gradeOptionsList.map((g) => ({
@@ -219,55 +361,39 @@ export function DailyPapersFlowModal({
     return [...stageItems, ...gradeSelectOptions];
   }, [stages, gradeSelectOptions]);
 
-  // All scheduled subjects across stages
+  // Strictly ONLY enabled subjects present in the active exam schedule for the selected day (or all open days)
   const subjectSelectOptions = useMemo(() => {
+    const activeGroup = dayGroups.find((g) => g.dayId === selectedDayId);
+    const sourceItems = activeGroup
+      ? selectedStageId === 'all'
+        ? activeGroup.items
+        : activeGroup.items.filter((it) => it.stageId === selectedStageId)
+      : envelopeItems;
+
     const set = new Set<string>();
-    for (const st of stages) {
-      for (const d of st.scheduleDays) {
-        if (d.period1?.subject?.trim()) set.add(d.period1.subject.trim());
-        if (d.period2?.subject?.trim()) set.add(d.period2.subject.trim());
-      }
-    }
-    for (const item of envelopeItems) {
+    for (const item of sourceItems) {
       if (item.subject?.trim()) set.add(item.subject.trim());
     }
     return Array.from(set)
       .sort((a, b) => a.localeCompare(b, 'ar'))
       .map((s) => ({ value: s, label: s }));
-  }, [stages, envelopeItems]);
+  }, [dayGroups, selectedDayId, selectedStageId, envelopeItems]);
 
-  // All teachers sorted alphabetically in Arabic
+  // All teachers + control members sorted alphabetically in Arabic
   const teacherSelectOptions = useMemo(() => {
     const set = new Set<string>();
     for (const t of teachers) {
       if (t.name?.trim()) set.add(t.name.trim());
     }
+    const profile = resolveControlProfile(session);
+    if (profile.controlHead?.trim()) set.add(profile.controlHead.trim());
+    for (const m of profile.controlMembers) {
+      if (m.name?.trim()) set.add(m.name.trim());
+    }
     return Array.from(set)
       .sort((a, b) => a.localeCompare(b, 'ar'))
       .map((name) => ({ value: name, label: name }));
-  }, [teachers]);
-
-  // Group schedule items by day for 1-click daily autofill
-  const dayGroups = useMemo(() => {
-    const map = new Map<
-      string,
-      { dayId: string; dayName: string; dateText: string; items: typeof envelopeItems }
-    >();
-    for (const item of envelopeItems) {
-      const existing = map.get(item.dayId);
-      if (existing) {
-        existing.items.push(item);
-      } else {
-        map.set(item.dayId, {
-          dayId: item.dayId,
-          dayName: item.dayName,
-          dateText: item.dateText,
-          items: [item],
-        });
-      }
-    }
-    return Array.from(map.values());
-  }, [envelopeItems]);
+  }, [teachers, session]);
 
   // Live A4 Landscape preview
   useEffect(() => {
@@ -288,58 +414,49 @@ export function DailyPapersFlowModal({
     setData((prev) => ({ ...prev, ...patch }));
   };
 
-  const getDefaultPapersCountForGrade = (gradeLabel: string): string => {
-    const cnt = studentCountMap.get(gradeLabel.trim());
-    return typeof cnt === 'number' && cnt > 0 ? String(cnt) : '';
+  const handleSelectDay = (dayId: string) => {
+    setSelectedDayId(dayId);
+    const built = buildScheduledRows(dayId, selectedStageId, data.rows);
+    update({
+      dayName: built.dayName,
+      dateText: built.dateText,
+      rows: built.rows,
+    });
   };
 
-  const handleApplyDayPreset = (dayId: string) => {
-    if (!dayId) return;
-    const grp = dayGroups.find((g) => g.dayId === dayId);
-    if (!grp) return;
-
-    const generatedRows: DailyPapersFlowRow[] = grp.items.map((it, idx) => {
-      const countVal = getDefaultPapersCountForGrade(it.gradeLabel);
-      const subj = it.subject.trim();
-      const matchedTeacher = teachers.find((t) => {
-        const spec = (t.specialty || '').trim();
-        return spec && (spec.includes(subj) || subj.includes(spec));
-      });
-
-      return {
-        id: `flow-auto-${it.id}-${idx}`,
-        subject: it.subject,
-        grade: it.gradeLabel,
-        papersCount: countVal,
-        afterCommitteeName: '',
-        gradingName: matchedTeacher?.name || '',
-        auditingName: '',
-        recordingName: '',
-        archivingName: '',
-        notes: '',
-      };
+  const handleSelectStage = (stageId: string) => {
+    setSelectedStageId(stageId);
+    const built = buildScheduledRows(selectedDayId || defaultDayId, stageId, data.rows);
+    update({
+      dayName: built.dayName,
+      dateText: built.dateText,
+      headerGrade: stageId !== 'all' ? built.headerGrade : '',
+      rows: built.rows,
     });
+  };
 
-    while (generatedRows.length < 6) {
-      generatedRows.push({
-        id: `flow-pad-${generatedRows.length + 1}`,
-        subject: '',
-        grade: '',
-        papersCount: '',
+  const handleSyncFromSchedule = () => {
+    const built = buildScheduledRows(selectedDayId || defaultDayId, selectedStageId, data.rows);
+    update({
+      dayName: built.dayName,
+      dateText: built.dateText,
+      rows: built.rows,
+    });
+  };
+
+  const handleClearReceivers = () => {
+    setData((prev) => ({
+      ...prev,
+      rows: prev.rows.map((r) => ({
+        ...r,
         afterCommitteeName: '',
         gradingName: '',
         auditingName: '',
         recordingName: '',
         archivingName: '',
         notes: '',
-      });
-    }
-
-    update({
-      dayName: grp.dayName,
-      dateText: grp.dateText,
-      rows: generatedRows.slice(0, 14),
-    });
+      })),
+    }));
   };
 
   const updateRow = (idx: number, patch: Partial<DailyPapersFlowRow>) => {
@@ -358,28 +475,6 @@ export function DailyPapersFlowModal({
     });
   };
 
-  const addRow = () => {
-    if (data.rows.length >= 14) return;
-    setData((prev) => ({
-      ...prev,
-      rows: [
-        ...prev.rows,
-        {
-          id: `flow-row-${Date.now()}`,
-          subject: '',
-          grade: '',
-          papersCount: '',
-          afterCommitteeName: '',
-          gradingName: '',
-          auditingName: '',
-          recordingName: '',
-          archivingName: '',
-          notes: '',
-        },
-      ],
-    }));
-  };
-
   const removeRow = (idx: number) => {
     if (data.rows.length <= 1) return;
     setData((prev) => ({
@@ -388,19 +483,12 @@ export function DailyPapersFlowModal({
     }));
   };
 
-  const handleResetBlank = () => {
-    setData((prev) =>
-      createBlankDailyPapersFlowData(
-        prev.formCode,
-        prev.departmentName,
-        prev.controlHeadName,
-        prev.principalName
-      )
-    );
-  };
-
   const handleExportPdf = async () => {
     if (exporting || printing) return;
+    if (data.rows.length === 0) {
+      setLocalError('لا توجد مواد مجدولة لهذا اليوم في جدول الاختبارات.');
+      return;
+    }
     setExporting(true);
     setLocalError(null);
     try {
@@ -418,6 +506,10 @@ export function DailyPapersFlowModal({
 
   const handleDirectPrint = async () => {
     if (exporting || printing) return;
+    if (data.rows.length === 0) {
+      setLocalError('لا توجد مواد مجدولة لهذا اليوم في جدول الاختبارات.');
+      return;
+    }
     setPrinting(true);
     setLocalError(null);
     try {
@@ -488,18 +580,18 @@ export function DailyPapersFlowModal({
         {/* Top Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-sky-700 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0A2A66] text-white flex items-center justify-center shrink-0">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h2
                 id="daily-papers-flow-title"
-                className="text-base font-bold text-slate-900 dark:text-slate-100 truncate"
+                className="text-base font-bold text-[#0A2A66] dark:text-slate-100 truncate"
               >
                 حركة سير أوراق إجابات الطلاب اليومية أثناء الاختبارات
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                اختر المادة والصف ليُحتسب عدد أوراق الإجابة تلقائياً حسب عدد طلاب الصف (قابل للتعديل)، مع قوائم اختيار لأسماء المعلمين.
+                يُعرض في النموذج المواد المفعّلة في جدول الاختبارات فقط لهذا اليوم، مع احتساب عدد أوراق كل صف تلقائياً.
               </p>
             </div>
           </div>
@@ -511,7 +603,7 @@ export function DailyPapersFlowModal({
                 onClick={() => setViewMode('edit')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'edit'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    ? 'bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
               >
@@ -523,7 +615,7 @@ export function DailyPapersFlowModal({
                 onClick={() => setViewMode('preview')}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-md transition-colors cursor-pointer ${
                   viewMode === 'preview'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    ? 'bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
               >
@@ -563,27 +655,41 @@ export function DailyPapersFlowModal({
               </div>
             )}
 
-            {/* Section 1: Header Metadata & Day Autofill */}
+            {/* Section 1: Schedule Day & Stage Filter + Official Header Metadata */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  ترويسة النموذج الرسمية (الهيئة الملكية بينبع — إدارة التعليم العام)
+                <h3 className="text-xs font-bold text-[#0A2A66] dark:text-slate-100 inline-flex items-center gap-1.5">
+                  <CalendarDays className="w-4 h-4 text-[#1D4ED8]" />
+                  اختيار اليوم من جدول الاختبارات وترويسة النموذج
                 </h3>
 
                 <div className="flex flex-wrap items-center gap-2">
                   {dayGroups.length > 0 && (
                     <select
-                      defaultValue=""
-                      onChange={(e) => {
-                        handleApplyDayPreset(e.target.value);
-                        e.target.value = '';
-                      }}
-                      className="h-7 px-2.5 text-[11px] font-semibold rounded-lg border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 cursor-pointer"
+                      aria-label="اختر يوم الاختبار من الجدول"
+                      value={selectedDayId}
+                      onChange={(e) => handleSelectDay(e.target.value)}
+                      className="h-8 px-2.5 text-xs font-bold rounded-lg border border-[#1D4ED8]/30 dark:border-blue-800 bg-[#EEF4FF] dark:bg-blue-950/40 text-[#0A2A66] dark:text-sky-200 cursor-pointer"
                     >
-                      <option value="">تعبئة تلقائية لمواد يوم من الجدول...</option>
                       {dayGroups.map((dg) => (
                         <option key={dg.dayId} value={dg.dayId}>
-                          يوم {dg.dayName} ({dg.dateText}) — {dg.items.length} صفوف
+                          يوم {dg.dayName} ({dg.dateText}) — {dg.items.length} مواد/صفوف
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {stages.length > 1 && (
+                    <select
+                      aria-label="تصفية حسب المرحلة"
+                      value={selectedStageId}
+                      onChange={(e) => handleSelectStage(e.target.value)}
+                      className="h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <option value="all">جميع المراحل</option>
+                      {stages.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name}
                         </option>
                       ))}
                     </select>
@@ -591,11 +697,11 @@ export function DailyPapersFlowModal({
 
                   <button
                     type="button"
-                    onClick={handleResetBlank}
-                    className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    onClick={handleClearReceivers}
+                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
-                    تفريغ (نسخة فارغة)
+                    مسح أسماء المستلمين
                   </button>
                 </div>
               </div>
@@ -680,141 +786,147 @@ export function DailyPapersFlowModal({
               </div>
             </div>
 
-            {/* Section 2: 8-Column Selectable Flow Table */}
+            {/* Section 2: Scheduled Subjects Flow Table */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  جدول حركة سير أوراق الإجابة ({data.rows.length} صفوف — يُطبع الاسم وتحته خانة التوقيع في كل عمود لمساحة كتابة أوسع)
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[#0A2A66] dark:text-slate-100">
+                  جدول حركة سير أوراق الإجابة — المواد المجدولة فقط ({data.rows.length} صفوف)
                 </h3>
                 <button
                   type="button"
-                  disabled={data.rows.length >= 14}
-                  onClick={addRow}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-bold text-sky-800 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 hover:bg-sky-100 rounded-lg cursor-pointer disabled:opacity-40"
+                  onClick={handleSyncFromSchedule}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-bold text-[#0A2A66] dark:text-sky-200 bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/25 dark:border-blue-800 hover:bg-[#E1ECFF] rounded-lg cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  إضافة صف
+                  <RefreshCw className="w-3 h-3" />
+                  مزامنة مع جدول اليوم
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse text-xs min-w-[1060px]">
-                  <thead>
-                    <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[130px]">
-                        المادة
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[155px]">
-                        الصف
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-24 text-center">
-                        عدد الأوراق
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
-                        المستلم بعد اللجنة
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
-                        المستلم للتصحيح
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
-                        المستلم للتدقيق
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
-                        المستلم للرصد
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
-                        المستلم للحفظ
-                      </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-10" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row, idx) => (
-                      <tr key={row.id}>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <SelectOrCustom
-                            value={row.subject}
-                            options={subjectSelectOptions}
-                            placeholder="اختر المادة"
-                            onChange={(next) => updateRow(idx, { subject: next })}
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <SelectOrCustom
-                            value={row.grade}
-                            options={gradeSelectOptions}
-                            placeholder="اختر الصف"
-                            onChange={(next) => handleRowGradeChange(idx, next)}
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={row.papersCount}
-                            onChange={(e) => updateRow(idx, { papersCount: e.target.value })}
-                            placeholder="العدد"
-                            className="w-full h-8 px-1.5 text-xs text-center font-mono font-bold rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <SelectOrCustom
-                            value={row.afterCommitteeName}
-                            options={teacherSelectOptions}
-                            placeholder="اختر المعلم"
-                            onChange={(next) =>
-                              updateRow(idx, { afterCommitteeName: next })
-                            }
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <SelectOrCustom
-                            value={row.gradingName}
-                            options={teacherSelectOptions}
-                            placeholder="اختر المعلم"
-                            onChange={(next) => updateRow(idx, { gradingName: next })}
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <SelectOrCustom
-                            value={row.auditingName}
-                            options={teacherSelectOptions}
-                            placeholder="اختر المعلم"
-                            onChange={(next) => updateRow(idx, { auditingName: next })}
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <SelectOrCustom
-                            value={row.recordingName}
-                            options={teacherSelectOptions}
-                            placeholder="اختر المعلم"
-                            onChange={(next) => updateRow(idx, { recordingName: next })}
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <SelectOrCustom
-                            value={row.archivingName}
-                            options={teacherSelectOptions}
-                            placeholder="اختر المعلم"
-                            onChange={(next) => updateRow(idx, { archivingName: next })}
-                          />
-                        </td>
-                        <td className="p-1 border border-slate-200 dark:border-slate-700 text-center">
-                          <button
-                            type="button"
-                            disabled={data.rows.length <= 1}
-                            onClick={() => removeRow(idx)}
-                            aria-label="حذف الصف"
-                            className="p-1.5 text-slate-400 hover:text-red-600 disabled:opacity-30 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
+              {data.rows.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  لا توجد مواد مفعّلة في جدول الاختبارات لهذا اليوم/المرحلة. تأكد من تفعيل المواد في تبويب «الجدول والتوقيت».
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right border-collapse text-xs min-w-[1060px]">
+                    <thead>
+                      <tr className="bg-[#F4F7FC] dark:bg-slate-800 text-[#0A2A66] dark:text-slate-200">
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[130px]">
+                          المادة (من الجدول)
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[155px]">
+                          الصف
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-24 text-center">
+                          عدد الأوراق
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                          المستلم بعد اللجنة
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                          المستلم للتصحيح
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                          المستلم للتدقيق
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                          المستلم للرصد
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                          المستلم للحفظ
+                        </th>
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-10" />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {data.rows.map((row, idx) => (
+                        <tr key={row.id}>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <SelectOrCustom
+                              value={row.subject}
+                              options={subjectSelectOptions}
+                              placeholder="اختر المادة"
+                              allowCustom={false}
+                              onChange={(next) => updateRow(idx, { subject: next })}
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <SelectOrCustom
+                              value={row.grade}
+                              options={gradeSelectOptions}
+                              placeholder="اختر الصف"
+                              onChange={(next) => handleRowGradeChange(idx, next)}
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={row.papersCount}
+                              onChange={(e) => updateRow(idx, { papersCount: e.target.value })}
+                              placeholder="العدد"
+                              className="w-full h-8 px-1.5 text-xs text-center font-mono font-bold rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <SelectOrCustom
+                              value={row.afterCommitteeName}
+                              options={teacherSelectOptions}
+                              placeholder="اختر المعلم"
+                              onChange={(next) =>
+                                updateRow(idx, { afterCommitteeName: next })
+                              }
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <SelectOrCustom
+                              value={row.gradingName}
+                              options={teacherSelectOptions}
+                              placeholder="اختر المعلم"
+                              onChange={(next) => updateRow(idx, { gradingName: next })}
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <SelectOrCustom
+                              value={row.auditingName}
+                              options={teacherSelectOptions}
+                              placeholder="اختر المعلم"
+                              onChange={(next) => updateRow(idx, { auditingName: next })}
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <SelectOrCustom
+                              value={row.recordingName}
+                              options={teacherSelectOptions}
+                              placeholder="اختر المعلم"
+                              onChange={(next) => updateRow(idx, { recordingName: next })}
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700">
+                            <SelectOrCustom
+                              value={row.archivingName}
+                              options={teacherSelectOptions}
+                              placeholder="اختر المعلم"
+                              onChange={(next) => updateRow(idx, { archivingName: next })}
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200 dark:border-slate-700 text-center">
+                            <button
+                              type="button"
+                              disabled={data.rows.length <= 1}
+                              onClick={() => removeRow(idx)}
+                              aria-label="حذف الصف"
+                              className="p-1.5 text-slate-400 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
             {/* Section 3: Approvals */}
@@ -850,13 +962,13 @@ export function DailyPapersFlowModal({
         {/* Footer Actions */}
         <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            مقاس الصفحة: <strong>A4 أفقي (297 × 210 مم)</strong> — ترويسة الهيئة الملكية بينبع (RC.S.0.P00.F00) مع جدول المراحل الخمس (الاسم وتحته التوقيع).
+            مقاس الصفحة: <strong>A4 أفقي (297 × 210 مم)</strong> — ترويسة الهيئة الملكية بينبع (RC.S.0.P00.F00) للمواد المجدولة فقط.
           </p>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={exporting || printing}
+              disabled={exporting || printing || data.rows.length === 0}
               onClick={handleDirectPrint}
               className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
@@ -870,9 +982,9 @@ export function DailyPapersFlowModal({
 
             <button
               type="button"
-              disabled={exporting || printing}
+              disabled={exporting || printing || data.rows.length === 0}
               onClick={handleExportPdf}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

@@ -186,7 +186,7 @@ export function QrCodeModal({
               type="button"
               disabled={isBusy}
               onClick={() => void handleExportPdf()}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
             >
               {exporting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -203,7 +203,7 @@ export function QrCodeModal({
               type="button"
               disabled={isBusy}
               onClick={() => void handlePrint()}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
             >
               {printing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -352,7 +352,7 @@ export function QrCodeModal({
                           onClose();
                           onOpenTeacherScreen(committee.id);
                         }}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg cursor-pointer"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         فتح الشاشة

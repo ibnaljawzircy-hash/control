@@ -28,8 +28,8 @@ export function CircularCountdown({
     size === 'lg'
       ? { box: 'w-[78px] h-[78px]', stroke: 5, timeText: 'text-xs', labelText: 'text-xs' }
       : size === 'md'
-        ? { box: 'w-[68px] h-[68px]', stroke: 4.5, timeText: 'text-[11px]', labelText: 'text-[11px]' }
-        : { box: 'w-[58px] h-[58px]', stroke: 4.5, timeText: 'text-[10px]', labelText: 'text-[10px]' };
+        ? { box: 'w-[74px] h-[74px]', stroke: 4.5, timeText: 'text-xs', labelText: 'text-xs' }
+        : { box: 'w-[64px] h-[64px]', stroke: 4.5, timeText: 'text-xs', labelText: 'text-xs' };
 
   const radius = 26;
   const circumference = 2 * Math.PI * radius;
@@ -72,11 +72,11 @@ export function CircularCountdown({
       centerTextClass = 'text-slate-400 dark:text-slate-500';
       periodTextClass = 'text-slate-400 dark:text-slate-500';
     } else if (isFinished) {
-      ringStroke = 'stroke-rose-600 dark:stroke-rose-400';
-      trackStroke = 'stroke-rose-100 dark:stroke-rose-950/70';
-      centerTextClass = 'text-rose-700 dark:text-rose-300';
-      periodTextClass = 'text-rose-700 dark:text-rose-300';
-      subTextClass = 'text-rose-600 dark:text-rose-400 font-bold';
+      ringStroke = 'stroke-slate-400 dark:stroke-slate-500';
+      trackStroke = 'stroke-slate-200 dark:stroke-slate-800';
+      centerTextClass = 'text-slate-600 dark:text-slate-300';
+      periodTextClass = 'text-slate-600 dark:text-slate-300';
+      subTextClass = 'text-slate-600 dark:text-slate-300 font-bold';
     } else if (isMidpoint) {
       ringStroke = 'stroke-amber-500 dark:stroke-amber-400';
       trackStroke = 'stroke-amber-100 dark:stroke-amber-950/60';
@@ -98,15 +98,6 @@ export function CircularCountdown({
       title={`${periodLabel} — ${statusLabel}`}
     >
       <div className={`relative ${dimensions.box} flex items-center justify-center`}>
-        {isFinished && (
-          <span
-            aria-hidden="true"
-            className={`absolute inset-0 rounded-full animate-ping opacity-25 ${
-              onAlertCard ? 'bg-amber-200' : 'bg-rose-500'
-            }`}
-          />
-        )}
-
         <svg
           viewBox="0 0 64 64"
           className="w-full h-full -rotate-90"
@@ -141,12 +132,12 @@ export function CircularCountdown({
               {isClosedDay ? (
                 <>
                   <Lock className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
-                  <span className="text-[9px] font-semibold">مغلق</span>
+                  <span className="text-[11px] font-semibold">مغلق</span>
                 </>
               ) : (
                 <>
                   <Clock className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
-                  <span className="text-[9px] font-medium">خاملة</span>
+                  <span className="text-[11px] font-medium">خاملة</span>
                 </>
               )}
             </div>
@@ -157,7 +148,7 @@ export function CircularCountdown({
               ) : (
                 <CheckCircle2 className="w-3.5 h-3.5" />
               )}
-              <span className="text-[10px] font-bold">انتهى</span>
+              <span className="text-xs font-bold">انتهى</span>
             </div>
           ) : (
             <span
@@ -172,7 +163,7 @@ export function CircularCountdown({
 
       {/* Period Label directly underneath the circular countdown */}
       <span
-        className={`mt-1 leading-tight text-center whitespace-nowrap max-w-[82px] truncate ${
+        className={`mt-1 leading-tight text-center whitespace-nowrap max-w-[92px] truncate ${
           isIdle ? 'font-medium' : 'font-bold'
         } ${dimensions.labelText} ${periodTextClass}`}
       >
@@ -181,7 +172,7 @@ export function CircularCountdown({
 
       {(isMidpoint || isFinished) && (
         <span
-          className={`text-[9px] leading-tight text-center whitespace-nowrap ${subTextClass}`}
+          className={`text-[11px] leading-tight text-center whitespace-nowrap ${subTextClass}`}
         >
           {isFinished ? 'انتهى الوقت' : 'منتصف الوقت'}
         </span>

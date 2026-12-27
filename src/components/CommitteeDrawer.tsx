@@ -225,7 +225,7 @@ export function CommitteeDrawer({
                 <button
                   type="button"
                   onClick={() => onQuickRequest(committee)}
-                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   تسجيل طلب
@@ -233,7 +233,7 @@ export function CommitteeDrawer({
                 <button
                   type="button"
                   onClick={() => onShowQr(committee)}
-                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <QrCode className="w-4 h-4" />
                   باركود القاعة
@@ -475,7 +475,7 @@ export function CommitteeDrawer({
                           type="button"
                           disabled={busyReqId === req.id}
                           onClick={() => handleRequestAction(req.id, onResolve)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           {busyReqId === req.id ? 'جاري التنفيذ...' : 'إنهاء ومعالجة'}

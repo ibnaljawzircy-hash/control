@@ -527,13 +527,13 @@ export function ProctorPortalView({
   };
 
   return (
-    <div className="max-w-lg mx-auto space-y-3.5 pb-8">
+    <div className="max-w-lg mx-auto space-y-3.5 pb-28">
       {/* Mobile-First Teacher Hall Header Card */}
       <header className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+              <p className="text-sm font-semibold text-[#0A2A66] dark:text-sky-300">
                 شاشة المعلم مشرف اللجنة
               </p>
               <div className="flex items-center gap-1">
@@ -567,7 +567,7 @@ export function ProctorPortalView({
               const resolvedPeriod = resolveScheduledPeriodForDisplay(schedule);
               return (
                 <>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
                     {proctorDuty?.proctorName || committee.proctorName}{' '}
                     <span aria-hidden="true">·</span> {resolvedPeriod.subject}
                     {(committee.floor ?? '').trim() && (
@@ -578,7 +578,7 @@ export function ProctorPortalView({
                     )}
                   </p>
                   {(proctorDuty?.reserve1 || proctorDuty?.reserve2) && (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                       {[
                         proctorDuty.reserve1 ? `منتظر أول: ${proctorDuty.reserve1}` : '',
                         proctorDuty.reserve2 ? `منتظر ثاني: ${proctorDuty.reserve2}` : '',
@@ -587,7 +587,7 @@ export function ProctorPortalView({
                         .join(' · ')}
                     </p>
                   )}
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 tabular-nums">
                     {schedule.stageName} · {schedule.day.dayName}
                     {schedule.dateText ? ` ${schedule.dateText}` : ''} ·{' '}
                     {resolvedPeriod.periodLabel}
@@ -612,7 +612,7 @@ export function ProctorPortalView({
         </div>
 
         {schedule.stage === CountdownStage.MIDPOINT && (
-          <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-sm font-bold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
             <span>تنبيه: تم الوصول إلى منتصف وقت {schedule.periodLabel}</span>
             <span className="font-mono tabular-nums" dir="ltr">
               {schedule.midpointTime}
@@ -621,7 +621,7 @@ export function ProctorPortalView({
         )}
 
         {schedule.stage === CountdownStage.FINISHED && (
-          <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-xs font-bold text-rose-800 dark:text-rose-200 flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5">
               <BellRing className="w-4 h-4 shrink-0" />
               إشارة انتهاء: انتهى وقت {schedule.periodLabel}
@@ -637,7 +637,7 @@ export function ProctorPortalView({
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <label
               htmlFor="teacher-hall-select"
-              className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0"
+              className="text-sm font-medium text-slate-600 dark:text-slate-300 shrink-0"
             >
               تبديل القاعة:
             </label>
@@ -645,7 +645,7 @@ export function ProctorPortalView({
               id="teacher-hall-select"
               value={committee.id}
               onChange={(e) => onSelectCommittee(e.target.value)}
-              className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+              className="flex-1 min-h-[40px] px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
             >
               {committees.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -658,7 +658,7 @@ export function ProctorPortalView({
         )}
 
         {/* Quiet unboxed attendance summary + Exam Papers Pickup / Return Actions */}
-        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-sm">
           <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
             <span>
               حاضر:{' '}
@@ -683,7 +683,7 @@ export function ProctorPortalView({
           </div>
 
           {onUpdatePapers && (
-            <div className="flex items-center gap-1.5">
+            <div className="w-full flex items-center gap-2">
               <button
                 type="button"
                 disabled={updatingPapers !== null}
@@ -693,9 +693,9 @@ export function ProctorPortalView({
                     ? `تم استلام أوراق الاختبار الساعة ${formatTimeShort(committee.papersReceivedAt)} (اضغط للإلغاء)`
                     : 'تأكيد استلام أوراق الاختبار من الكنترول'
                 }
-                className={`inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                className={`inline-flex items-center gap-1 flex-1 justify-center min-h-[48px] px-3 py-2 rounded-xl border text-sm font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                   committee.papersReceivedAt
-                    ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                    ? 'bg-[#0A2A66] text-white border-[#0A2A66] hover:bg-[#143D87]'
                     : 'bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:text-blue-700 dark:hover:text-blue-400'
                 }`}
               >
@@ -703,7 +703,7 @@ export function ProctorPortalView({
                   <>
                     <Check className="w-3.5 h-3.5 shrink-0" />
                     <span>استلام</span>
-                    <span dir="ltr" className="font-mono tabular-nums text-[10px]">
+                    <span dir="ltr" className="font-mono tabular-nums text-xs">
                       {formatTimeShort(committee.papersReceivedAt)}
                     </span>
                   </>
@@ -724,7 +724,7 @@ export function ProctorPortalView({
                     ? `تم تسليم الأوراق للكنترول الساعة ${formatTimeShort(committee.papersReturnedAt)} (اضغط للإلغاء)`
                     : 'تأكيد تسليم أوراق الاختبار للكنترول بعد الانتهاء وجمع الأوراق'
                 }
-                className={`inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                className={`inline-flex items-center gap-1 flex-1 justify-center min-h-[48px] px-3 py-2 rounded-xl border text-sm font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                   committee.papersReturnedAt
                     ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
                     : 'bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400'
@@ -734,7 +734,7 @@ export function ProctorPortalView({
                   <>
                     <Check className="w-3.5 h-3.5 shrink-0" />
                     <span>تسليم للكنترول</span>
-                    <span dir="ltr" className="font-mono tabular-nums text-[10px]">
+                    <span dir="ltr" className="font-mono tabular-nums text-xs">
                       {formatTimeShort(committee.papersReturnedAt)}
                     </span>
                   </>
@@ -764,7 +764,7 @@ export function ProctorPortalView({
           className={`rounded-2xl border p-4 space-y-2.5 transition-colors duration-300 ${
             hasDispatchedRequest
               ? 'border-amber-400 dark:border-amber-600 bg-amber-400 dark:bg-amber-600 text-slate-950 dark:text-white shadow-sm'
-              : 'border-red-800 bg-red-700 text-white'
+              : 'border-[#0A2A66] bg-[#0A2A66] text-white'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -775,17 +775,17 @@ export function ProctorPortalView({
                   aria-hidden="true"
                 />
               ) : (
-                <BellRing className="w-4 h-4 shrink-0 text-red-100" aria-hidden="true" />
+                <BellRing className="w-4 h-4 shrink-0 text-blue-100" aria-hidden="true" />
               )}
-              <span className="text-xs font-extrabold">
+              <span className="text-sm font-extrabold">
                 {hasDispatchedRequest
                   ? 'تم استلام طلبك، يتم التوجيه الآن'
                   : `طلبات نشطة الآن على شاشة الكنترول (${activeRequests.length})`}
               </span>
             </div>
             <span
-              className={`text-[11px] font-semibold shrink-0 ${
-                hasDispatchedRequest ? 'text-amber-950/80 dark:text-amber-100' : 'text-red-100'
+              className={`text-xs font-semibold shrink-0 ${
+                hasDispatchedRequest ? 'text-amber-950/80 dark:text-amber-100' : 'text-blue-100'
               }`}
             >
               تحديث لحظي
@@ -799,7 +799,7 @@ export function ProctorPortalView({
             {activeRequests.map((req) => {
               const isDispatched = req.status === RequestStatus.IN_PROGRESS;
               return (
-                <div key={req.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                <div key={req.id} className="py-2 flex items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2 min-w-0 font-semibold">
                     <RequestIcon type={req.type} className="w-4 h-4 shrink-0" />
                     <span className="truncate">
@@ -811,14 +811,14 @@ export function ProctorPortalView({
                           : ''}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0 text-[11px]">
+                  <div className="flex items-center gap-2 shrink-0 text-xs">
                     <span
                       className={`inline-flex items-center gap-1 font-bold ${
                         hasDispatchedRequest
                           ? isDispatched
                             ? 'text-slate-950 dark:text-white'
                             : 'text-amber-950/80 dark:text-amber-100'
-                          : 'text-red-100 font-medium'
+                          : 'text-blue-100 font-medium'
                       }`}
                     >
                       {isDispatched && (
@@ -852,7 +852,7 @@ export function ProctorPortalView({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-600 text-white border border-emerald-700 shadow-sm text-xs font-bold"
+          className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-600 text-white border border-emerald-700 shadow-sm text-sm font-bold"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{resolvedToast}</span>
@@ -861,58 +861,16 @@ export function ProctorPortalView({
 
       {/* Feedback / Error Notice */}
       {feedback && (
-        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
       {error && (
-        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300">
+        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-sm font-semibold text-red-800 dark:text-red-300">
           {error}
         </div>
       )}
-
-      {/* Row 1: 3 Primary Mobile Action Mode Switcher */}
-      <nav aria-label="خدمات مشرف اللجنة" className="grid grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={() => handleSelectSection('attendance')}
-          className={`flex flex-col items-center justify-center gap-1.5 min-h-[76px] p-3 rounded-2xl border text-center transition-all active:scale-[0.98] cursor-pointer ${
-            section === 'attendance'
-              ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 font-bold'
-              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 font-semibold'
-          }`}
-        >
-          <ClipboardCheck className="w-5 h-5" aria-hidden="true" />
-          <span className="text-xs leading-tight">تحضير الطلاب</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectSection('emergency_exit')}
-          className={`flex flex-col items-center justify-center gap-1.5 min-h-[76px] p-3 rounded-2xl border text-center transition-all active:scale-[0.98] cursor-pointer ${
-            section === 'emergency_exit'
-              ? 'bg-red-700 text-white border-red-800 font-bold'
-              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 font-semibold'
-          }`}
-        >
-          <DoorOpen className="w-5 h-5" aria-hidden="true" />
-          <span className="text-xs leading-tight">خروج طالب اضطراري</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectSection('urgent_call')}
-          className={`flex flex-col items-center justify-center gap-1.5 min-h-[76px] p-3 rounded-2xl border text-center transition-all active:scale-[0.98] cursor-pointer ${
-            section === 'urgent_call'
-              ? 'bg-red-700 text-white border-red-800 font-bold'
-              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 font-semibold'
-          }`}
-        >
-          <BellRing className="w-5 h-5" aria-hidden="true" />
-          <span className="text-xs leading-tight">حضور عاجل للقاعة</span>
-        </button>
-      </nav>
 
       {/* Row 2: 3 Direct 1-Tap Quick Supply Buttons (طلب أوراق · أقلام · مرسام) */}
       <section aria-label="طلبات سريعة للأدوات والأوراق" className="grid grid-cols-3 gap-2">
@@ -924,10 +882,10 @@ export function ProctorPortalView({
               type="button"
               disabled={sendingQuickSupply !== null}
               onClick={() => handleQuickSupplyRequest(id, label, item)}
-              className="flex flex-col items-center justify-center gap-1.5 min-h-[68px] px-2.5 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-red-300 dark:hover:border-red-800 hover:bg-red-50/50 dark:hover:bg-red-950/30 active:scale-[0.97] disabled:opacity-60 transition-all cursor-pointer"
+              className="flex flex-col items-center justify-center gap-1.5 min-h-[68px] px-2.5 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-[#1D4ED8]/40 hover:bg-[#F1F5FD] dark:hover:bg-slate-800 active:scale-[0.97] disabled:opacity-60 transition-all cursor-pointer"
             >
-              <Icon className="w-4 h-4 text-red-700 dark:text-red-400" aria-hidden="true" />
-              <span className="text-xs font-bold leading-tight whitespace-nowrap">
+              <Icon className="w-5 h-5 text-[#0A2A66] dark:text-sky-300" aria-hidden="true" />
+              <span className="text-sm font-bold leading-tight whitespace-nowrap">
                 {isSending ? 'جاري الإرسال...' : label}
               </span>
             </button>
@@ -944,14 +902,14 @@ export function ProctorPortalView({
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   كشف تحضير طلاب القاعة ({attendanceStats.total})
                 </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                   يمكن تعديل الحضور والغياب في أي وقت — اضغط على الحالة مرة أخرى للتراجع عنها.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddStudent((v) => !v)}
-                className="inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 إضافة طالب
@@ -969,14 +927,14 @@ export function ProctorPortalView({
                   value={newStudentName}
                   onChange={(e) => setNewStudentName(e.target.value)}
                   placeholder="اسم الطالب الثلاثي"
-                  className="sm:col-span-5 min-h-[42px] px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  className="sm:col-span-5 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 />
                 <input
                   type="text"
                   value={newStudentSeat}
                   onChange={(e) => setNewStudentSeat(e.target.value)}
                   placeholder="المقعد"
-                  className="sm:col-span-2 min-h-[42px] px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  className="sm:col-span-2 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 />
                 <input
                   type="tel"
@@ -984,12 +942,12 @@ export function ProctorPortalView({
                   value={newStudentPhone}
                   onChange={(e) => setNewStudentPhone(e.target.value)}
                   placeholder="05XXXXXXXX"
-                  className="sm:col-span-3 min-h-[42px] px-3 py-2 text-xs font-mono text-right rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  className="sm:col-span-3 min-h-[42px] px-3 py-2 text-sm font-mono text-right rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="submit"
                   disabled={addingStudent || !newStudentName.trim()}
-                  className="sm:col-span-2 min-h-[42px] px-4 py-2 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 disabled:opacity-50 rounded-lg cursor-pointer"
+                  className="sm:col-span-2 min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-50 rounded-lg cursor-pointer"
                 >
                   {addingStudent ? 'جاري الحفظ...' : 'حفظ'}
                 </button>
@@ -1007,7 +965,7 @@ export function ProctorPortalView({
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
                   placeholder="ابحث بالاسم أو رقم الجلوس..."
-                  className="w-full h-11 pr-9 pl-3 text-xs leading-normal rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                  className="w-full h-11 pr-9 pl-3 text-sm leading-normal rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -1016,7 +974,7 @@ export function ProctorPortalView({
                   type="button"
                   disabled={savingAttendance}
                   onClick={handleMarkAllPresent}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-11 px-3 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-xl whitespace-nowrap cursor-pointer"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-11 px-3 text-sm font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-xl whitespace-nowrap cursor-pointer"
                 >
                   <CheckCheck className="w-4 h-4" />
                   الكل حاضر
@@ -1027,7 +985,7 @@ export function ProctorPortalView({
                     type="button"
                     disabled={savingAttendance}
                     onClick={handleResetAllAttendance}
-                    className="inline-flex items-center justify-center gap-1 h-11 px-3 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-xl whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 h-11 px-3 text-sm font-bold text-white bg-red-700 hover:bg-red-800 rounded-xl whitespace-nowrap cursor-pointer"
                   >
                     تأكيد المسح
                   </button>
@@ -1037,7 +995,7 @@ export function ProctorPortalView({
                     disabled={savingAttendance}
                     onClick={() => setConfirmResetAttendance(true)}
                     title="إعادة ضبط التحضير"
-                    className="inline-flex items-center justify-center gap-1 h-11 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 h-11 px-3 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     إعادة ضبط
@@ -1048,9 +1006,9 @@ export function ProctorPortalView({
           </div>
 
           {/* Touch-Friendly Student Roster Rows */}
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 sm:max-h-[520px] sm:overflow-y-auto">
             {filteredStudents.length === 0 ? (
-              <p className="py-10 text-center text-xs text-slate-500">
+              <p className="py-10 text-center text-sm text-slate-500">
                 لا يوجد طالب مطابق للبحث
               </p>
             ) : (
@@ -1069,15 +1027,15 @@ export function ProctorPortalView({
                     }`}
                   >
                     <div className="min-w-0 flex items-center gap-3">
-                      <span className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono tabular-nums text-xs font-bold inline-flex items-center justify-center shrink-0">
+                      <span className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono tabular-nums text-sm font-bold inline-flex items-center justify-center shrink-0">
                         {stu.seatNumber}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <p className="text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100">
                           {stu.name}
                         </p>
                         {(stu.grade || stu.section || stu.nationalId || stu.guardianPhone) && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                          <p className="text-xs text-slate-600 dark:text-slate-300 truncate tabular-nums">
                             {[
                               stu.grade,
                               stu.section ? `شعبة ${stu.section}` : '',
@@ -1087,17 +1045,6 @@ export function ProctorPortalView({
                               .join(' · ')}
                           </p>
                         )}
-                        <p
-                          className={`text-[11px] ${
-                            isPresent
-                              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-                              : isAbsent
-                                ? 'text-red-700 dark:text-red-400 font-semibold'
-                                : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          {isPresent ? 'حاضر (اضغط للتعديل)' : isAbsent ? 'غائب (اضغط للتعديل)' : 'لم يُحضّر بعد'}
-                        </p>
                       </div>
                     </div>
 
@@ -1113,13 +1060,13 @@ export function ProctorPortalView({
                             stu.name
                           )
                         }
-                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1 transition-all active:scale-[0.97] cursor-pointer ${
+                        className={`w-[64px] h-[58px] sm:w-[84px] rounded-xl text-sm font-bold inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.97] cursor-pointer ${
                           isPresent
                             ? 'bg-emerald-600 text-white'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
                         }`}
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-5 h-5" />
                         حاضر
                       </button>
                       <button
@@ -1133,13 +1080,13 @@ export function ProctorPortalView({
                             stu.name
                           )
                         }
-                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1 transition-all active:scale-[0.97] cursor-pointer ${
+                        className={`w-[64px] h-[58px] sm:w-[84px] rounded-xl text-sm font-bold inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.97] cursor-pointer ${
                           isAbsent
                             ? 'bg-red-700 text-white'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-950/50'
                         }`}
                       >
-                        <UserX className="w-3.5 h-3.5" />
+                        <UserX className="w-5 h-5" />
                         غائب
                       </button>
                     </div>
@@ -1155,7 +1102,7 @@ export function ProctorPortalView({
               type="button"
               disabled={savingAttendance}
               onClick={handleSubmitAttendance}
-              className="w-full min-h-[50px] px-4 py-3 rounded-xl text-sm font-bold text-white bg-slate-900 dark:bg-red-700 hover:bg-slate-800 dark:hover:bg-red-800 active:scale-[0.99] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full min-h-[50px] px-4 py-3 rounded-xl text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] active:scale-[0.99] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Send className="w-4 h-4" />
               {savingAttendance
@@ -1179,7 +1126,7 @@ export function ProctorPortalView({
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 طلب خروج طالب اضطراري
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
                 يظهر فوراً باللون الأحمر في الكنترول لتوجيه مرافقة مشرف الدور.
               </p>
             </div>
@@ -1187,7 +1134,7 @@ export function ProctorPortalView({
             <div>
               <label
                 htmlFor="exit-student-select"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
               >
                 اختر الطالب من كشف القاعة
               </label>
@@ -1209,7 +1156,7 @@ export function ProctorPortalView({
             {!selectedStudentId && (
               <div className="grid grid-cols-3 gap-2.5">
                 <div className="col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     اسم الطالب (اختياري)
                   </label>
                   <input
@@ -1221,7 +1168,7 @@ export function ProctorPortalView({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     المقعد
                   </label>
                   <input
@@ -1236,7 +1183,7 @@ export function ProctorPortalView({
             )}
 
             <div>
-              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              <span className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
                 سبب الخروج الاضطراري
               </span>
               <div className="grid grid-cols-2 gap-2">
@@ -1247,9 +1194,9 @@ export function ProctorPortalView({
                       key={reason}
                       type="button"
                       onClick={() => toggleItem(exitReasons, setExitReasons, reason)}
-                      className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-semibold border text-center transition-colors cursor-pointer ${
+                      className={`min-h-[46px] px-3 py-2 rounded-xl text-sm font-semibold border text-center transition-colors cursor-pointer ${
                         active
-                          ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                          ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
                           : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                       }`}
                     >
@@ -1261,7 +1208,7 @@ export function ProctorPortalView({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 ملاحظات إضافية (اختياري)
               </label>
               <textarea
@@ -1277,7 +1224,7 @@ export function ProctorPortalView({
               <div
                 role="status"
                 aria-live="polite"
-                className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+                className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-sm font-semibold text-emerald-800 dark:text-emerald-300"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{feedback}</span>
@@ -1286,7 +1233,7 @@ export function ProctorPortalView({
             {error && (
               <div
                 role="alert"
-                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300"
+                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-sm font-semibold text-red-800 dark:text-red-300"
               >
                 {error}
               </div>
@@ -1295,7 +1242,7 @@ export function ProctorPortalView({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[52px] px-5 py-3 text-sm font-bold text-white bg-red-700 hover:bg-red-800 active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full min-h-[52px] px-5 py-3 text-sm font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <DoorOpen className="w-5 h-5" />
               {submitting ? 'جاري الإرسال...' : 'إرسال طلب خروج طالب اضطراري'}
@@ -1315,14 +1262,14 @@ export function ProctorPortalView({
               <h2 className="text-base font-bold text-red-700 dark:text-red-400">
                 طلب عاجل للحضور للقاعة
               </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
                 يُطلق تنبيهاً صوتياً فورياً وتتحول {committee.name}
                 {(committee.room ?? '').trim() ? ` (${(committee.room ?? '').trim()})` : ''} للأحمر على شاشة الكنترول لحضور المشرف فوراً.
               </p>
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              <span className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
                 حدد سبب الطلب العاجل (اختياري)
               </span>
               <div className="grid grid-cols-2 gap-2">
@@ -1333,7 +1280,7 @@ export function ProctorPortalView({
                       key={reason}
                       type="button"
                       onClick={() => toggleItem(urgentReasons, setUrgentReasons, reason)}
-                      className={`min-h-[48px] px-3 py-2 rounded-xl text-xs font-semibold border text-center transition-colors cursor-pointer ${
+                      className={`min-h-[48px] px-3 py-2 rounded-xl text-sm font-semibold border text-center transition-colors cursor-pointer ${
                         active
                           ? 'bg-red-700 text-white border-red-800'
                           : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
@@ -1347,7 +1294,7 @@ export function ProctorPortalView({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 تفاصيل إضافية للكنترول (اختياري)
               </label>
               <textarea
@@ -1363,7 +1310,7 @@ export function ProctorPortalView({
               <div
                 role="status"
                 aria-live="polite"
-                className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+                className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-sm font-semibold text-emerald-800 dark:text-emerald-300"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{feedback}</span>
@@ -1372,7 +1319,7 @@ export function ProctorPortalView({
             {error && (
               <div
                 role="alert"
-                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300"
+                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-sm font-semibold text-red-800 dark:text-red-300"
               >
                 {error}
               </div>
@@ -1393,10 +1340,10 @@ export function ProctorPortalView({
       {/* Recent Committee Log */}
       {committeeRequests.length > 0 && (
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2.5">
+          <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-2.5">
             آخر الطلبات المرسلة من {committee.name}
           </h3>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
             {committeeRequests.slice(0, 5).map((req) => (
               <div key={req.id} className="py-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-slate-800 dark:text-slate-200 font-medium min-w-0">
@@ -1434,6 +1381,47 @@ export function ProctorPortalView({
           </div>
         </section>
       )}
+
+      {/* Thumb-zone action bar: always reachable while scrolling the roster */}
+      <nav
+        aria-label="خدمات مشرف اللجنة"
+        className={`fixed inset-x-0 z-30 ${
+          lockedCommittee ? 'bottom-0 pb-safe' : 'bottom-[62px] md:bottom-0'
+        } bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 print:hidden`}
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-3 gap-2 p-2">
+          {(
+            [
+              ['attendance', 'التحضير', ClipboardCheck],
+              ['emergency_exit', 'خروج طالب', DoorOpen],
+              ['urgent_call', 'حضور عاجل', BellRing],
+            ] as const
+          ).map(([id, label, Icon]) => {
+            const active = section === id;
+            const urgent = id === 'urgent_call';
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSelectSection(id)}
+                className={`flex flex-col items-center justify-center gap-1 h-[60px] rounded-xl border text-sm font-bold active:scale-[0.98] transition-all cursor-pointer ${
+                  active
+                    ? urgent
+                      ? 'bg-red-700 text-white border-red-700'
+                      : 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
+                    : urgent
+                      ? 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 border-red-300 dark:border-red-800'
+                      : 'bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-sky-200 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                <Icon className="w-5 h-5" aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

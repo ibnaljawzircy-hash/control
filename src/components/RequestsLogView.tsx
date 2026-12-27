@@ -381,7 +381,7 @@ export function RequestsLogView({
                           type="button"
                           disabled={busyReqId === req.id}
                           onClick={() => handleRequestAction(req.id, onResolve)}
-                          className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                          className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           {busyReqId === req.id ? 'جاري...' : 'إنهاء'}
@@ -523,7 +523,7 @@ export function RequestsLogView({
                               type="button"
                               disabled={busyReqId === req.id}
                               onClick={() => handleRequestAction(req.id, onResolve)}
-                              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-md cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-md cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               {busyReqId === req.id ? 'جاري...' : 'إنهاء'}

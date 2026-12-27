@@ -25,6 +25,7 @@ import {
   Committee,
   DEFAULT_EXAM_DAYS,
   DEFAULT_MIDDLE_EXAM_DAYS,
+  DEFAULT_MORNING_BLOCKS,
   ExamDaySchedule,
   ExamSession,
   PaperClassSection,
@@ -433,16 +434,16 @@ export function SettingsView({
         closed: false,
         period1: {
           subject: '',
-          startTime: prevDay?.period1.startTime || '09:30',
-          endTime: prevDay?.period1.endTime || '11:30',
+          startTime: prevDay?.period1.startTime || '07:30',
+          endTime: prevDay?.period1.endTime || '09:30',
           enabled: true,
         },
-        breakStart: prevDay?.breakStart || prevDay?.period1.endTime || '11:30',
-        breakEnd: prevDay?.breakEnd || prevDay?.period2.startTime || '11:50',
+        breakStart: prevDay?.breakStart || prevDay?.period1.endTime || '09:30',
+        breakEnd: prevDay?.breakEnd || prevDay?.period2.startTime || '09:50',
         period2: {
           subject: '',
-          startTime: prevDay?.period2.startTime || '11:50',
-          endTime: prevDay?.period2.endTime || '13:20',
+          startTime: prevDay?.period2.startTime || '09:50',
+          endTime: prevDay?.period2.endTime || '11:20',
           enabled: false,
         },
       };
@@ -549,6 +550,7 @@ export function SettingsView({
           : DEFAULT_EXAM_DAYS;
       return {
         ...st,
+        morningBlocks: DEFAULT_MORNING_BLOCKS.map((b) => ({ ...b })),
         scheduleDays: baseDays.map((d) => ({
           ...d,
           period1: { ...d.period1 },
@@ -562,7 +564,7 @@ export function SettingsView({
     try {
       await persistStages(nextStages, activeStageId);
       showToast(
-        'تمت استعادة الجدول الافتراضي (فترة واحدة: الأحد رياضيات، الاثنين علوم، الثلاثاء لغة إنجليزية، الأربعاء لغة عربية، مع إغلاق الخميس والفترة الثانية).'
+        'تمت استعادة الجدول والتوقيت الافتراضي (الحضور 07:00، بداية الاختبار 07:30: الأحد رياضيات، الاثنين لغة إنجليزية، الثلاثاء علوم، الأربعاء لغة عربية/لغتي، مع إغلاق الخميس والفترة الثانية).'
       );
     } catch (err) {
       setErrorMsg(formatActionError(err, 'تعذر استعادة الجدول الافتراضي'));
@@ -933,6 +935,16 @@ export function SettingsView({
                   </button>
                 )}
               </div>
+
+              <button
+                type="button"
+                disabled={savingSchedule}
+                onClick={handleRestoreDefaultSchedule}
+                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#0A2A66] dark:text-sky-200 bg-[#EEF4FF] dark:bg-blue-950/40 border border-[#1D4ED8]/25 dark:border-blue-800/70 hover:bg-[#E0ECFF] dark:hover:bg-blue-950/60 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                استعادة التوقيت الافتراضي (07:30)
+              </button>
             </div>
 
             {/* Desktop & Tablet Side-by-Side Table */}
@@ -1666,7 +1678,7 @@ export function SettingsView({
                 type="button"
                 disabled={savingSchedule}
                 onClick={handleSaveSchedule}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 {savingSchedule ? 'جاري الحفظ...' : 'حفظ جداول جميع المراحل والتوقيت'}
@@ -1812,7 +1824,7 @@ export function SettingsView({
                             type="button"
                             disabled={importingPreDistributed}
                             onClick={handleConfirmPreDistributedImport}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg cursor-pointer shadow-xs"
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer shadow-xs"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             {importingPreDistributed
@@ -1968,7 +1980,7 @@ export function SettingsView({
                             type="button"
                             disabled={importingCommittees}
                             onClick={handleConfirmCommitteesImport}
-                            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             {importingCommittees ? 'جاري التنفيذ...' : 'اعتماد الاستيراد وحفظ اللجان'}

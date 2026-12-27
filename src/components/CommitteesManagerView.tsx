@@ -672,7 +672,7 @@ export function CommitteesManagerView({
               <button
                 type="button"
                 onClick={onShowAllQr}
-                className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <QrCode className="w-3.5 h-3.5" />
                 باركود جميع القاعات
@@ -687,7 +687,7 @@ export function CommitteesManagerView({
                     openAddCommitteeForm();
                   }
                 }}
-                className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 إضافة لجنة
@@ -945,7 +945,7 @@ export function CommitteesManagerView({
               <button
                 type="submit"
                 disabled={savingStage}
-                className="flex-1 h-9 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                className="flex-1 h-9 px-4 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer"
               >
                 {savingStage ? 'جاري الإضافة...' : 'إضافة المرحلة'}
               </button>
@@ -1119,7 +1119,7 @@ export function CommitteesManagerView({
               <button
                 type="submit"
                 disabled={creatingCommittee}
-                className="h-9 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                className="h-9 px-4 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer"
               >
                 {creatingCommittee ? 'جاري الإضافة...' : 'حفظ وإضافة لشاشة اللجان'}
               </button>
@@ -1675,7 +1675,7 @@ export function CommitteesManagerView({
                                   <button
                                     type="button"
                                     onClick={() => onShowQr(c)}
-                                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-md cursor-pointer"
+                                    className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-md cursor-pointer"
                                   >
                                     <QrCode className="w-3.5 h-3.5" />
                                     <span>الباركود</span>
@@ -2002,7 +2002,7 @@ export function CommitteesManagerView({
                 type="button"
                 disabled={clearingData}
                 onClick={handleClearOperationalData}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-60 rounded-lg cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 {clearingData ? 'جاري المسح...' : 'تأكيد مسح البيانات السابقة'}

@@ -24,6 +24,7 @@ import {
 import {
   computeLiveScheduleState,
   inferRequestExamDayId,
+  migrateLegacyScheduleDefaults,
   resolveCommitteeProctorDuty,
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
@@ -559,8 +560,10 @@ export function useControlRoom(soundEnabled: boolean) {
     const cleanups: Array<() => void> = [];
 
     const startLocalFallback = async () => {
-      const seed = await loadBestSeedState();
+      const rawSeed = await loadBestSeedState();
       if (cancelled) return;
+      const { session: migratedSession } = migrateLegacyScheduleDefaults(rawSeed.session);
+      const seed: ControlRoomState = { ...rawSeed, session: migratedSession };
       uidRef.current = 'local-operator';
       setAccess({ kind: 'control' });
       knownRequestIdsRef.current = new Set((seed.requests ?? []).map((r) => r.id));
@@ -686,7 +689,9 @@ export function useControlRoom(soundEnabled: boolean) {
         if (cancelled) return;
 
         if (!wsRes.data?.session) throw new Error('تعذر تحميل جدول الاختبارات');
-        const initialSession = wsRes.data.session as ExamSession;
+        const rawInitialSession = wsRes.data.session as ExamSession;
+        const { session: initialSession, migrated: didMigrateSchedule } =
+          migrateLegacyScheduleDefaults(rawInitialSession);
         const initialPaperClasses = (wsRes.data.paper_classes ?? {}) as Record<
           string,
           PaperClassSection[]
@@ -729,7 +734,18 @@ export function useControlRoom(soundEnabled: boolean) {
         setState(initialState);
         setConnected(true);
         setLoading(false);
-        if (!isTeacher) saveLocalState(initialState, false);
+        if (!isTeacher) {
+          saveLocalState(initialState, false);
+          if (didMigrateSchedule) {
+            void client
+              .from('workspaces')
+              .update({
+                session: stripUndefinedDeep(initialSession),
+                updated_at: new Date().toISOString(),
+              })
+              .eq('workspace_id', SHARED_WORKSPACE_ID);
+          }
+        }
 
         // 4. Shared brand identity font sync across all devices
         cleanups.push(subscribeCloudBrandFonts(SHARED_WORKSPACE_ID));

@@ -4,6 +4,7 @@ import {
   CommitteeRequest,
   CountdownStage,
   DEFAULT_EXAM_DAYS,
+  DEFAULT_MIDDLE_EXAM_DAYS,
   DEFAULT_MORNING_BLOCKS,
   DEFAULT_STAGE_SCHEDULES,
   ExamDaySchedule,
@@ -1092,4 +1093,122 @@ export function buildAutoProctorSchedule(
 
   return result;
 }
+
+export const CURRENT_SCHEDULE_DEFAULT_VERSION = 2;
+
+/**
+ * One-time idempotent migration for existing workspaces still storing the legacy
+ * 09:30 exam timetable. Upgrades timings to the official 07:00 attendance / 07:30 exam
+ * defaults (Sunday & Wednesday 07:30–10:00, Monday & Tuesday 07:30–09:30) and stamps
+ * `scheduleDefaultVersion = 2` so subsequent manual edits by the user are never overwritten.
+ */
+export function migrateLegacyScheduleDefaults(
+  session: ExamSession
+): { session: ExamSession; migrated: boolean } {
+  if ((session.scheduleDefaultVersion ?? 0) >= CURRENT_SCHEDULE_DEFAULT_VERSION) {
+    return { session, migrated: false };
+  }
+
+  const currentStages = getSessionStages(session);
+  const hasLegacy0930 = currentStages.some((st) =>
+    st.scheduleDays.some(
+      (d) => !d.closed && d.period1?.enabled && d.period1?.startTime === '09:30'
+    )
+  );
+
+  if (!hasLegacy0930) {
+    return {
+      session: { ...session, scheduleDefaultVersion: CURRENT_SCHEDULE_DEFAULT_VERSION },
+      migrated: false,
+    };
+  }
+
+  const migratedStages: StageSchedule[] = currentStages.map((st) => {
+    const isMiddle = st.id === 'stage-middle' || st.name.includes('متوسط');
+    const defaultsById = new Map(
+      (isMiddle ? DEFAULT_MIDDLE_EXAM_DAYS : DEFAULT_EXAM_DAYS).map((d) => [d.id, d])
+    );
+
+    const monDay = st.scheduleDays.find((d) => d.id === 'day-mon');
+    const tueDay = st.scheduleDays.find((d) => d.id === 'day-tue');
+    const hasLegacyMonTueSwap =
+      monDay?.period1?.subject?.trim() === 'العلوم' &&
+      tueDay?.period1?.subject?.trim() === 'اللغة الإنجليزية';
+
+    const nextDays = st.scheduleDays.map((day) => {
+      const def = defaultsById.get(day.id);
+      if (!def) {
+        return {
+          ...day,
+          period1: {
+            ...day.period1,
+            startTime: day.period1.startTime === '09:30' ? '07:30' : day.period1.startTime,
+            endTime: day.period1.startTime === '09:30' ? '09:30' : day.period1.endTime,
+          },
+        };
+      }
+
+      let nextSubject = day.period1.subject;
+      if (hasLegacyMonTueSwap && (day.id === 'day-mon' || day.id === 'day-tue')) {
+        nextSubject = def.period1.subject;
+      } else if (
+        isMiddle &&
+        day.id === 'day-wed' &&
+        day.period1.subject?.trim() === 'اللغة العربية'
+      ) {
+        nextSubject = 'لغتي';
+      }
+
+      return {
+        ...day,
+        period1: {
+          ...day.period1,
+          subject: nextSubject,
+          startTime: def.period1.startTime,
+          endTime: def.period1.endTime,
+        },
+        breakStart: def.breakStart,
+        breakEnd: def.breakEnd,
+        period2: {
+          ...day.period2,
+          startTime: def.period2.startTime,
+          endTime: def.period2.endTime,
+        },
+      };
+    });
+
+    return {
+      ...st,
+      morningBlocks: DEFAULT_MORNING_BLOCKS.map((b) => ({ ...b })),
+      scheduleDays: nextDays,
+    };
+  });
+
+  const activeStage =
+    migratedStages.find((s) => s.id === session.activeStageId) ?? migratedStages[0];
+
+  return {
+    migrated: true,
+    session: {
+      ...session,
+      scheduleDefaultVersion: CURRENT_SCHEDULE_DEFAULT_VERSION,
+      stages: migratedStages,
+      morningBlocks: activeStage
+        ? activeStage.morningBlocks.map((b) => ({ ...b }))
+        : DEFAULT_MORNING_BLOCKS.map((b) => ({ ...b })),
+      scheduleDays: activeStage
+        ? activeStage.scheduleDays.map((d) => ({
+            ...d,
+            period1: { ...d.period1 },
+            period2: { ...d.period2 },
+          }))
+        : DEFAULT_EXAM_DAYS.map((d) => ({
+            ...d,
+            period1: { ...d.period1 },
+            period2: { ...d.period2 },
+          })),
+    },
+  };
+}
+
 

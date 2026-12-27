@@ -488,7 +488,7 @@ export async function renderDailyPapersFlowCanvas(
       const rightX = col.x + col.w - padR;
 
       // Subtle micro-labels on the right edge of each sub-half
-      const microLabelSize = Math.round(height * 0.0125);
+      const microLabelSize = Math.min(Math.round(height * 0.0125), Math.max(9, Math.round(rowH * 0.22)));
       ctx.textAlign = 'right';
       ctx.fillStyle = TEXT_MUTED;
       ctx.font = `600 ${microLabelSize}px ${fontFamily}`;

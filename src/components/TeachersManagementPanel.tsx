@@ -515,7 +515,7 @@ export function TeachersManagementPanel({
                     onClick={() => setSelected((prev) => toggleClassInList(prev, cls))}
                     className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                        ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500'
                     }`}
                   >
@@ -551,7 +551,7 @@ export function TeachersManagementPanel({
                     onClick={() => setSelected((prev) => toggleClassInList(prev, cls))}
                     className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                        ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500'
                     }`}
                   >
@@ -575,7 +575,7 @@ export function TeachersManagementPanel({
                 onClick={() => setSelected((prev) => toggleClassInList(prev, cls))}
                 className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
                   active
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                    ? 'bg-[#0A2A66] dark:bg-[#1D4ED8] text-white border-[#0A2A66] dark:border-[#1D4ED8]'
                     : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
                 }`}
               >
@@ -647,7 +647,7 @@ export function TeachersManagementPanel({
           <button
             type="button"
             onClick={() => teacherFileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             استيراد إكسل
@@ -658,7 +658,7 @@ export function TeachersManagementPanel({
             className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
               showAddForm
                 ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
-                : 'bg-red-700 hover:bg-red-800 text-white'
+                : 'bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] text-white'
             }`}
           >
             {showAddForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -697,7 +697,7 @@ export function TeachersManagementPanel({
                 type="button"
                 disabled={importingTeachers}
                 onClick={handleConfirmTeachersImport}
-                className="min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                className="min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] rounded-lg cursor-pointer"
               >
                 {importingTeachers ? 'جاري الحفظ...' : 'اعتماد استيراد المعلمين'}
               </button>
@@ -789,7 +789,7 @@ export function TeachersManagementPanel({
             <button
               type="submit"
               disabled={savingNew || !newName.trim()}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               {savingNew ? 'جاري الإضافة...' : 'حفظ المعلم'}
@@ -990,7 +990,7 @@ export function TeachersManagementPanel({
                               type="button"
                               disabled={savingEdit || !editName.trim()}
                               onClick={handleSaveEditTeacher}
-                              className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#143D87] dark:bg-[#1D4ED8] dark:hover:bg-[#2563EB] disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               {savingEdit ? 'جاري الحفظ...' : 'حفظ التعديلات'}
