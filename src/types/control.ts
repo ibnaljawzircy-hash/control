@@ -134,6 +134,20 @@ export interface StageDayProctorSchedule {
 // dayId ('day-sun' .. 'day-thu') -> stageId -> StageDayProctorSchedule
 export type ProctorScheduleTable = Record<string, Record<string, StageDayProctorSchedule>>;
 
+export interface ControlMemberEntry {
+  id: string;
+  name: string;
+  role?: string;
+  phone?: string;
+}
+
+export interface ControlBasicProfile {
+  schoolPrincipal: string; // مدير المدرسة
+  examCommitteeChair: string; // رئيس لجنة الاختبارات
+  controlHead: string; // رئيس الكنترول (رئيس لجنة النظام والمراقبة)
+  controlMembers: ControlMemberEntry[]; // أعضاء الكنترول
+}
+
 export interface ExamSession {
   title: string;
   period: string;
@@ -149,6 +163,7 @@ export interface ExamSession {
   morningBlocks: MorningBlock[];
   scheduleDays: ExamDaySchedule[];
   proctorSchedule?: ProctorScheduleTable;
+  controlProfile?: ControlBasicProfile;
   simulationTime: string | null; // HH:MM:SS when previewing, null for live clock
   simulationStartedAt: string | null; // ISO timestamp when simulation started
 }

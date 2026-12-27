@@ -16,6 +16,7 @@ import {
   saveBrandFontFilesAuto,
   subscribeBrandFontChange,
 } from '../utils/brandFont';
+import { formatActionError } from '../utils/errorFormat';
 
 interface BrandFontModalProps {
   open: boolean;
@@ -77,12 +78,12 @@ export function BrandFontModal({ open, onClose, onSuccess }: BrandFontModalProps
       setStatus(next);
       const msg =
         slot === 'regular'
-          ? `تم اعتماد خط الهوية العادي (${file.name}) على الموقع والنماذج.`
-          : `تم اعتماد خط الهوية العريض (${file.name}) على الموقع والنماذج.`;
+          ? `تم حفظ واعتماد خط الهوية العادي (${file.name}) على جميع الأجهزة والنماذج.`
+          : `تم حفظ واعتماد خط الهوية العريض (${file.name}) على جميع الأجهزة والنماذج.`;
       setLocalSuccess(msg);
       onSuccess?.(msg);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل ملف الخط.');
+      setErrorMsg(formatActionError(err, 'تعذر تحميل وحفظ ملف الخط.'));
     } finally {
       setBusy(false);
     }
@@ -101,12 +102,12 @@ export function BrandFontModal({ open, onClose, onSuccess }: BrandFontModalProps
       setStatus(next);
       const msg =
         picked.length > 1
-          ? 'تم اعتماد خط الهوية (العادي والعريض) على كامل الموقع والنماذج المصدّرة.'
-          : `تم اعتماد خط الهوية (${picked[0].name}) على كامل الموقع والنماذج المصدّرة.`;
+          ? 'تم حفظ واعتماد خط الهوية (العادي والعريض) على جميع الأجهزة والنماذج المصدّرة.'
+          : `تم حفظ واعتماد خط الهوية (${picked[0].name}) على جميع الأجهزة والنماذج المصدّرة.`;
       setLocalSuccess(msg);
       onSuccess?.(msg);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل ملف الخط.');
+      setErrorMsg(formatActionError(err, 'تعذر تحميل وحفظ ملف الخط.'));
     } finally {
       setBusy(false);
     }
@@ -121,14 +122,14 @@ export function BrandFontModal({ open, onClose, onSuccess }: BrandFontModalProps
       setStatus(next);
       const msg =
         slot === 'all'
-          ? 'تمت استعادة الخط الافتراضي للمنصة.'
+          ? 'تمت استعادة الخط الافتراضي للمنصة على جميع الأجهزة.'
           : slot === 'regular'
-            ? 'تمت إزالة ملف الخط العادي.'
-            : 'تمت إزالة ملف الخط العريض.';
+            ? 'تمت إزالة ملف الخط العادي من جميع الأجهزة.'
+            : 'تمت إزالة ملف الخط العريض من جميع الأجهزة.';
       setLocalSuccess(msg);
       onSuccess?.(msg);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر إزالة الخط.');
+      setErrorMsg(formatActionError(err, 'تعذر إزالة الخط.'));
     } finally {
       setBusy(false);
     }
@@ -158,7 +159,7 @@ export function BrandFontModal({ open, onClose, onSuccess }: BrandFontModalProps
               خط الهوية الرسمية للموقع والنماذج
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              يدعم ملفات OpenType (.otf) وTrueType (.ttf) وWOFF2 — يُطبّق فوراً على الموقع ومظاريف الأسئلة واستكرات اللجان.
+              يدعم ملفات OpenType (.otf) وTrueType (.ttf) وWOFF2 — يُحفظ سحابياً ويُطبّق تلقائياً على جميع الأجهزة والنماذج المصدّرة.
             </p>
           </div>
 
@@ -349,7 +350,7 @@ export function BrandFontModal({ open, onClose, onSuccess }: BrandFontModalProps
         {/* Footer */}
         <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            يُحفظ الخط تلقائياً في هذا المتصفح ويُطبّق عند كل زيارة.
+            يُحفظ الخط في السحابة تلقائياً ويُطبّق على جميع الأجهزة (الكمبيوتر والجوال وشاشات اللجان).
           </span>
           <button
             type="button"

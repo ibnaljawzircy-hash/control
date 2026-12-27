@@ -15,6 +15,7 @@ import {
   ImportedTeacherRow,
   parseTeachersExcelFile,
 } from '../utils/excel';
+import { formatActionError } from '../utils/errorFormat';
 
 interface TeachersManagementPanelProps {
   teachers: TeacherRecord[];
@@ -185,6 +186,8 @@ export function TeachersManagementPanel({
   const [editCustomClass, setEditCustomClass] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [busyQuickId, setBusyQuickId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Available classes grouped by Elementary & Middle (merges defaults + paperClasses + existing teachers)
   const { elementaryClasses, middleClasses, extraClasses, allKnownClasses } = useMemo(() => {
@@ -280,14 +283,14 @@ export function TeachersManagementPanel({
       onNotify(`تمت قراءة ${rows.length} معلم من الملف. اضغط اعتماد الاستيراد للحفظ.`);
     } catch (err) {
       setParsedTeachers([]);
-      onError(err instanceof Error ? err.message : 'تعذر قراءة ملف المعلمين');
+      onError(formatActionError(err, 'تعذر قراءة ملف المعلمين'));
     } finally {
       e.target.value = '';
     }
   };
 
   const handleConfirmTeachersImport = async () => {
-    if (parsedTeachers.length === 0) return;
+    if (parsedTeachers.length === 0 || importingTeachers) return;
     setImportingTeachers(true);
     try {
       const res = await onImportTeachers(parsedTeachers, autoAssignOnImport);
@@ -298,7 +301,7 @@ export function TeachersManagementPanel({
         }`
       );
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'تعذر استيراد المعلمين');
+      onError(formatActionError(err, 'تعذر استيراد المعلمين'));
     } finally {
       setImportingTeachers(false);
     }
@@ -350,7 +353,7 @@ export function TeachersManagementPanel({
       setShowAddForm(false);
       onNotify('تمت إضافة المعلم بنجاح.');
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'تعذر إضافة المعلم');
+      onError(formatActionError(err, 'تعذر إضافة المعلم'));
     } finally {
       setSavingNew(false);
     }
@@ -358,6 +361,7 @@ export function TeachersManagementPanel({
 
   // Start editing a teacher row
   const startEditTeacher = (teacher: TeacherRecord) => {
+    setConfirmDeleteId(null);
     setEditingTeacherId(teacher.id);
     setEditName(teacher.name);
     setEditPhone(teacher.phone || '');
@@ -372,7 +376,7 @@ export function TeachersManagementPanel({
   };
 
   const handleSaveEditTeacher = async () => {
-    if (!editingTeacherId || !editName.trim()) return;
+    if (!editingTeacherId || !editName.trim() || savingEdit) return;
     setSavingEdit(true);
     try {
       const combined = [
@@ -390,7 +394,7 @@ export function TeachersManagementPanel({
       setEditCustomClass('');
       onNotify(`تم حفظ تعديلات المعلم ${editName.trim()} وتحديث فصوله.`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'تعذر حفظ تعديلات المعلم');
+      onError(formatActionError(err, 'تعذر حفظ تعديلات المعلم'));
     } finally {
       setSavingEdit(false);
     }
@@ -408,9 +412,23 @@ export function TeachersManagementPanel({
       });
       onNotify(`تم حذف الفصل (${classToRemove}) من المعلم ${teacher.name}.`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'تعذر حذف الفصل');
+      onError(formatActionError(err, 'تعذر حذف الفصل'));
     } finally {
       setBusyQuickId(null);
+    }
+  };
+
+  const handleConfirmDeleteTeacher = async (teacher: TeacherRecord) => {
+    if (deletingId) return;
+    setDeletingId(teacher.id);
+    try {
+      await onDeleteTeacher(teacher.id);
+      setConfirmDeleteId(null);
+      onNotify(`تم حذف المعلم «${teacher.name}» بنجاح.`);
+    } catch (err) {
+      onError(formatActionError(err, 'تعذر حذف المعلم'));
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -1055,15 +1073,37 @@ export function TeachersManagementPanel({
                           <Pencil className="w-3 h-3" />
                           تعديل
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteTeacher(teacher.id)}
-                          aria-label={`حذف المعلم ${teacher.name}`}
-                          title="حذف المعلم"
-                          className="inline-flex items-center justify-center w-[30px] h-[30px] text-slate-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmDeleteId === teacher.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={deletingId === teacher.id}
+                              onClick={() => handleConfirmDeleteTeacher(teacher)}
+                              className="min-h-[30px] px-2 py-1 text-[11px] font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-md transition-colors cursor-pointer"
+                            >
+                              {deletingId === teacher.id ? 'جاري...' : 'تأكيد'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === teacher.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="min-h-[30px] px-2 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={deletingId === teacher.id}
+                            onClick={() => setConfirmDeleteId(teacher.id)}
+                            aria-label={`حذف المعلم ${teacher.name}`}
+                            title="حذف المعلم"
+                            className="inline-flex items-center justify-center w-[30px] h-[30px] text-slate-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/50 disabled:opacity-50 rounded-md transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

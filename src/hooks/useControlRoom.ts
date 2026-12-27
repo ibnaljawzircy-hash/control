@@ -45,6 +45,7 @@ import {
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
 import { playAlertTone } from '../utils/sound';
+import { subscribeCloudBrandFonts } from '../utils/brandFont';
 import {
   createDefaultLocalState,
   loadLocalState,
@@ -374,12 +375,12 @@ function mapDayArchiveSnapshot(
   };
 }
 
-function buildDayArchiveWriteOp(
+function buildDayArchiveDocs(
   uid: string,
   state: ControlRoomState,
   committee: Committee,
   options?: { dayId?: string; markCompleted?: boolean }
-): (batch: WriteBatch) => void {
+) {
   const stageId = sanitizeDocId(
     committee.stageId || state.session.activeStageId || 'stage-elementary',
     'stage',
@@ -409,6 +410,7 @@ function buildDayArchiveWriteOp(
       : existingArchive?.completedAt ?? null;
 
   const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'dayArchives', archiveId);
+  const path = `workspaces/${SHARED_WORKSPACE_ID}/dayArchives/${archiveId}`;
 
   const mutableFields = stripUndefinedDeep({
     dayName: clampOptionalString(sch.day.dayName, 64),
@@ -433,23 +435,76 @@ function buildDayArchiveWriteOp(
     updatedAt: serverTimestamp(),
   });
 
-  if (existingArchive) {
-    return (batch) => batch.update(ref, mutableFields);
+  const createPayload = stripUndefinedDeep({
+    id: archiveId,
+    ownerId: uid,
+    workspaceId: SHARED_WORKSPACE_ID,
+    dayId: resolvedDayId,
+    committeeId: committee.id,
+    ...mutableFields,
+    createdAt: serverTimestamp(),
+  });
+
+  return { ref, path, mutableFields, createPayload };
+}
+
+async function upsertDayArchiveSafe(
+  uid: string,
+  state: ControlRoomState,
+  committee: Committee,
+  options?: { dayId?: string; markCompleted?: boolean }
+): Promise<void> {
+  const { ref, path, mutableFields, createPayload } = buildDayArchiveDocs(
+    uid,
+    state,
+    committee,
+    options
+  );
+
+  let existsInDb = false;
+  try {
+    const snap = await getDoc(ref);
+    existsInDb = snap.exists();
+  } catch {
+    // Fall back to local cache hint if getDoc fails transiently
+    const archiveId = String(createPayload.id ?? '');
+    existsInDb = Boolean(state.dayArchives?.[archiveId]);
   }
 
-  return (batch) =>
-    batch.set(
-      ref,
-      stripUndefinedDeep({
-        id: archiveId,
-        ownerId: uid,
-        workspaceId: SHARED_WORKSPACE_ID,
-        dayId: resolvedDayId,
-        committeeId: committee.id,
-        ...mutableFields,
-        createdAt: serverTimestamp(),
-      })
-    );
+  if (existsInDb) {
+    try {
+      await updateDoc(ref, mutableFields);
+      return;
+    } catch (err) {
+      const code = String((err as { code?: string })?.code ?? '').toLowerCase();
+      if (code.includes('not-found')) {
+        try {
+          await setDoc(ref, createPayload);
+          return;
+        } catch (setErr) {
+          handleFirestoreError(setErr, OperationType.CREATE, path);
+        }
+      }
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  } else {
+    try {
+      await setDoc(ref, createPayload);
+      return;
+    } catch (err) {
+      const code = String((err as { code?: string })?.code ?? '').toLowerCase();
+      // If another device created the doc concurrently, retry as an update
+      if (code.includes('permission-denied') || code.includes('already-exists')) {
+        try {
+          await updateDoc(ref, mutableFields);
+          return;
+        } catch (updateErr) {
+          handleFirestoreError(updateErr, OperationType.UPDATE, path);
+        }
+      }
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  }
 }
 
 function mapTeacherSnapshot(docId: string, raw: Record<string, unknown>): TeacherRecord {
@@ -843,6 +898,9 @@ export function useControlRoom(soundEnabled: boolean) {
 
         const wsPath = `workspaces/${SHARED_WORKSPACE_ID}`;
 
+        // 0. Shared brand identity font sync across all devices
+        unsubs.push(subscribeCloudBrandFonts(SHARED_WORKSPACE_ID));
+
         // 1. Workspace document listener (session + paperClasses)
         unsubs.push(
           onSnapshot(
@@ -1108,40 +1166,46 @@ export function useControlRoom(soundEnabled: boolean) {
     knownRequestIdsRef.current?.add(id);
 
     const path = `workspaces/${SHARED_WORKSPACE_ID}/requests/${id}`;
-    const ops: Array<(b: WriteBatch) => void> = [
-      (b) =>
-        b.set(
-          doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', id),
-          stripUndefinedDeep({
-            id,
-            ownerId: uid,
-            workspaceId: SHARED_WORKSPACE_ID,
-            committeeId: committee.id,
-            type: created.type,
-            status: created.status,
-            studentName: created.studentName,
-            seatNumber: created.seatNumber,
-            guardianPhone: created.guardianPhone,
-            items: created.items,
-            notes: created.notes,
-            examDayId: created.examDayId,
-            createdAtIso,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-        ),
-    ];
+    const reqRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'requests', id);
+    const reqPayload = stripUndefinedDeep({
+      id,
+      ownerId: uid,
+      workspaceId: SHARED_WORKSPACE_ID,
+      committeeId: committee.id,
+      type: created.type,
+      status: created.status,
+      studentName: created.studentName,
+      seatNumber: created.seatNumber,
+      guardianPhone: created.guardianPhone,
+      items: created.items,
+      notes: created.notes,
+      examDayId: created.examDayId,
+      createdAtIso,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
 
+    try {
+      await setDoc(reqRef, reqPayload);
+    } catch (err) {
+      knownRequestIdsRef.current?.delete(id);
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+
+    // Sync day archive non-blockingly so a transient archive conflict never blocks live requests
     if (curr && activeDayId) {
       const dayScopedCommittee = projectCommitteeForDay(
         committee,
         activeDayId,
         curr.dayArchives
       );
-      ops.push(buildDayArchiveWriteOp(uid, curr, dayScopedCommittee, { dayId: activeDayId }));
+      void upsertDayArchiveSafe(uid, curr, dayScopedCommittee, { dayId: activeDayId }).catch(
+        (archiveErr) => {
+          console.warn('Non-fatal dayArchive sync after request:', archiveErr);
+        }
+      );
     }
 
-    await commitBatchedOps(ops, path);
     return created;
   }, []);
 
@@ -1463,8 +1527,6 @@ export function useControlRoom(soundEnabled: boolean) {
         }
       }
 
-      ops.push(buildDayArchiveWriteOp(uid, curr, updatedCommittee, { dayId: activeDayId }));
-
       // Create new absence alerts for the current exam day only
       if (payload.notifyAbsence) {
         for (const s of nextStudents) {
@@ -1522,6 +1584,11 @@ export function useControlRoom(soundEnabled: boolean) {
       }
 
       await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`);
+      await upsertDayArchiveSafe(uid, curr, updatedCommittee, { dayId: activeDayId }).catch(
+        (archiveErr) => {
+          console.warn('Non-fatal dayArchive sync after attendance:', archiveErr);
+        }
+      );
       return {
         committee: updatedCommittee,
         createdAbsenceRequests,
@@ -1611,15 +1678,20 @@ export function useControlRoom(soundEnabled: boolean) {
         updatedAt: serverTimestamp(),
       };
 
-      const ops: Array<(b: WriteBatch) => void> = [
-        (b) => b.update(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId), patch),
-        buildDayArchiveWriteOp(uid, curr, updatedCommittee, {
-          dayId: activeDayId,
-          markCompleted: Boolean(updatedCommittee.papersReturnedAt),
-        }),
-      ];
+      const path = `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`;
+      try {
+        await updateDoc(doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'committees', committeeId), patch);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
 
-      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/committees/${committeeId}`);
+      await upsertDayArchiveSafe(uid, curr, updatedCommittee, {
+        dayId: activeDayId,
+        markCompleted: Boolean(updatedCommittee.papersReturnedAt),
+      }).catch((archiveErr) => {
+        console.warn('Non-fatal dayArchive sync after papers update:', archiveErr);
+      });
+
       return updatedCommittee;
     },
     []
@@ -1643,11 +1715,10 @@ export function useControlRoom(soundEnabled: boolean) {
       );
       const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
 
-      const op = buildDayArchiveWriteOp(uid, curr, dayScoped, {
+      await upsertDayArchiveSafe(uid, curr, dayScoped, {
         dayId: resolvedDayId,
         markCompleted: options?.markCompleted ?? true,
       });
-      await commitBatchedOps([op], `workspaces/${SHARED_WORKSPACE_ID}/dayArchives`);
     },
     []
   );
@@ -1658,20 +1729,21 @@ export function useControlRoom(soundEnabled: boolean) {
       const curr = stateRef.current;
       if (!curr || curr.committees.length === 0) return 0;
 
-      const ops = curr.committees.map((committee) => {
-        const resolvedDayId = sanitizeDocId(
-          options?.dayId ||
-            computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
-          'day',
-          64
-        );
-        const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
-        return buildDayArchiveWriteOp(uid, curr, dayScoped, {
-          dayId: resolvedDayId,
-          markCompleted: options?.markCompleted ?? Boolean(dayScoped.papersReturnedAt),
-        });
-      });
-      await commitBatchedOps(ops, `workspaces/${SHARED_WORKSPACE_ID}/dayArchives`);
+      await Promise.all(
+        curr.committees.map((committee) => {
+          const resolvedDayId = sanitizeDocId(
+            options?.dayId ||
+              computeLiveScheduleState(curr.session, Date.now(), committee.stageId).day.id,
+            'day',
+            64
+          );
+          const dayScoped = projectCommitteeForDay(committee, resolvedDayId, curr.dayArchives);
+          return upsertDayArchiveSafe(uid, curr, dayScoped, {
+            dayId: resolvedDayId,
+            markCompleted: options?.markCompleted ?? Boolean(dayScoped.papersReturnedAt),
+          });
+        })
+      );
       return curr.committees.length;
     },
     []
@@ -2084,10 +2156,23 @@ export function useControlRoom(soundEnabled: boolean) {
     const nextMap: PaperTrackingMap = { ...(curr.paperTracking ?? {}) };
     const ops: Array<(b: WriteBatch) => void> = [];
 
-    for (const patch of records) {
-      const key = `${patch.dayId}::p${patch.periodNumber}::${patch.stageId}::${patch.classId}`;
-      const docId = toTrackingDocId(key);
-      const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking', docId);
+    const prepared = await Promise.all(
+      records.map(async (patch) => {
+        const key = `${patch.dayId}::p${patch.periodNumber}::${patch.stageId}::${patch.classId}`;
+        const docId = toTrackingDocId(key);
+        const ref = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'paperTracking', docId);
+        let existsInDb = Boolean(curr.paperTracking?.[key]);
+        try {
+          const snap = await getDoc(ref);
+          existsInDb = snap.exists();
+        } catch {
+          // keep local cache hint if transient read error
+        }
+        return { patch, key, ref, existsInDb };
+      })
+    );
+
+    for (const { patch, key, ref, existsInDb } of prepared) {
       const existing = curr.paperTracking?.[key];
 
       const fieldPatch: Record<string, unknown> = {
@@ -2131,7 +2216,7 @@ export function useControlRoom(soundEnabled: boolean) {
         fieldPatch.notes = clampNullableString(patch.notes, 500);
       }
 
-      if (existing) {
+      if (existsInDb) {
         ops.push((b) => b.update(ref, fieldPatch));
       } else {
         ops.push((b) =>

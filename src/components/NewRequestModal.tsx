@@ -9,6 +9,7 @@ import {
   URGENT_ATTENDANCE_REASONS,
 } from '../types/control';
 import { CreateRequestInput } from '../hooks/useControlRoom';
+import { formatActionError } from '../utils/errorFormat';
 import { RequestIcon } from './RequestIcon';
 
 interface NewRequestModalProps {
@@ -104,25 +105,32 @@ export function NewRequestModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!committeeId) {
       setError('يرجى اختيار اللجنة');
       return;
     }
     setSubmitting(true);
     setError(null);
+    const isStudentRequest = type === RequestType.ABSENCE || type === RequestType.EMERGENCY_EXIT;
     try {
       await onSubmit({
         committeeId,
         type,
-        studentName: studentName.trim() || undefined,
-        seatNumber: seatNumber.trim() || undefined,
-        guardianPhone: guardianPhone.trim() || undefined,
-        items: selectedItems.length > 0 ? selectedItems : undefined,
+        studentName: isStudentRequest ? studentName.trim() || undefined : undefined,
+        seatNumber: isStudentRequest ? seatNumber.trim() || undefined : undefined,
+        guardianPhone: isStudentRequest ? guardianPhone.trim() || undefined : undefined,
+        items:
+          selectedItems.length > 0
+            ? selectedItems
+            : type === RequestType.EMERGENCY_EXIT
+              ? ['خروج طالب اضطراري للضرورة']
+              : undefined,
         notes: notes.trim() || undefined,
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب');
+      setError(formatActionError(err, 'تعذر إرسال الطلب'));
     } finally {
       setSubmitting(false);
     }
@@ -181,6 +189,9 @@ export function NewRequestModal({
               onChange={(e) => {
                 setCommitteeId(e.target.value);
                 setSelectedStudentId('');
+                setStudentName('');
+                setSeatNumber('');
+                setGuardianPhone('');
               }}
               className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-600"
             >

@@ -45,6 +45,7 @@ import {
   triggerShortVibration,
   unlockAudioContext,
 } from '../utils/sound';
+import { formatActionError } from '../utils/errorFormat';
 import { CircularCountdown } from './CircularCountdown';
 import { RequestIcon } from './RequestIcon';
 
@@ -140,6 +141,7 @@ export function ProctorPortalView({
   const [urgentReasons, setUrgentReasons] = useState<string[]>([]);
   const [urgentNotes, setUrgentNotes] = useState('');
 
+  const [addingStudent, setAddingStudent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [resolvedToast, setResolvedToast] = useState<string | null>(null);
@@ -147,6 +149,7 @@ export function ProctorPortalView({
   const prevStatusesRef = useRef<Map<string, RequestStatus> | null>(null);
   const prevCommitteeIdRef = useRef<string | undefined>(undefined);
   const resolvedTimerRef = useRef<number | null>(null);
+  const sectionPanelRef = useRef<HTMLDivElement | null>(null);
 
   const committeeRequests = useMemo(() => {
     if (!committee) return [];
@@ -305,7 +308,7 @@ export function ProctorPortalView({
         showToast(`تم تسجيل غياب ${studentName} وظهوره مباشرة في الكنترول مع رقم الجوال.`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تعديل حالة الطالب');
+      setError(formatActionError(err, 'تعذر تعديل حالة الطالب'));
     }
   };
 
@@ -323,7 +326,7 @@ export function ProctorPortalView({
         showToast('تم تحضير جميع طلاب القاعة (حاضر). يمكنك تعديل أي طالب بالضغط على اسمه.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث الكشف');
+      setError(formatActionError(err, 'تعذر تحديث الكشف'));
     } finally {
       setSavingAttendance(false);
     }
@@ -339,7 +342,7 @@ export function ProctorPortalView({
       });
       showToast('تم مسح التحضير وإعادة ضبط الكشف لتتمكن من إعادة التحضير.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إعادة ضبط الكشف');
+      setError(formatActionError(err, 'تعذر إعادة ضبط الكشف'));
     } finally {
       setSavingAttendance(false);
     }
@@ -364,7 +367,7 @@ export function ProctorPortalView({
         showToast('تم اعتماد التحضير وإرسال النتيجة للكنترول — جميع الطلاب حاضرون.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر اعتماد التحضير');
+      setError(formatActionError(err, 'تعذر اعتماد التحضير'));
     } finally {
       setSavingAttendance(false);
     }
@@ -385,7 +388,7 @@ export function ProctorPortalView({
         showToast('تم إلغاء تسجيل استلام أوراق الاختبار.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث حالة استلام الأوراق');
+      setError(formatActionError(err, 'تعذر تحديث حالة استلام الأوراق'));
     } finally {
       setUpdatingPapers(null);
     }
@@ -406,7 +409,7 @@ export function ProctorPortalView({
         showToast('تم إلغاء تسجيل تسليم الأوراق للكنترول.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث حالة تسليم الأوراق');
+      setError(formatActionError(err, 'تعذر تحديث حالة تسليم الأوراق'));
     } finally {
       setUpdatingPapers(null);
     }
@@ -425,7 +428,7 @@ export function ProctorPortalView({
       });
       showToast(`تم إرسال (${label}) إلى شاشة الكنترول باللون الأحمر فوراً.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب');
+      setError(formatActionError(err, 'تعذر إرسال الطلب'));
     } finally {
       setSendingQuickSupply(null);
     }
@@ -433,7 +436,9 @@ export function ProctorPortalView({
 
   const handleCreateStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStudentName.trim()) return;
+    if (!newStudentName.trim() || addingStudent) return;
+    setAddingStudent(true);
+    setError(null);
     try {
       await onAddStudent(
         committee.id,
@@ -447,7 +452,9 @@ export function ProctorPortalView({
       setShowAddStudent(false);
       showToast('تمت إضافة الطالب إلى كشف القاعة.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إضافة الطالب');
+      setError(formatActionError(err, 'تعذر إضافة الطالب'));
+    } finally {
+      setAddingStudent(false);
     }
   };
 
@@ -455,8 +462,19 @@ export function ProctorPortalView({
     setList(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
   };
 
+  const handleSelectSection = (nextSection: TeacherSection) => {
+    setSection(nextSection);
+    setError(null);
+    if (nextSection !== 'attendance') {
+      window.requestAnimationFrame(() => {
+        sectionPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+  };
+
   const handleSubmitEmergencyExit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     unlockAudioContext();
     setSubmitting(true);
     setError(null);
@@ -467,7 +485,8 @@ export function ProctorPortalView({
         type: RequestType.EMERGENCY_EXIT,
         studentName: chosen ? chosen.name : manualStudentName.trim() || undefined,
         seatNumber: chosen ? chosen.seatNumber : manualSeatNumber.trim() || undefined,
-        items: exitReasons.length > 0 ? exitReasons : undefined,
+        guardianPhone: chosen?.guardianPhone || undefined,
+        items: exitReasons.length > 0 ? exitReasons : ['خروج طالب اضطراري للضرورة'],
         notes: exitNotes.trim() || undefined,
       });
       setSelectedStudentId('');
@@ -477,7 +496,7 @@ export function ProctorPortalView({
       setExitNotes('');
       showToast('تم إرسال طلب خروج الطالب الاضطراري وتنبيه الكنترول باللون الأحمر فوراً.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب');
+      setError(formatActionError(err, 'تعذر إرسال طلب الخروج الاضطراري'));
     } finally {
       setSubmitting(false);
     }
@@ -485,6 +504,7 @@ export function ProctorPortalView({
 
   const handleSubmitUrgentCall = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     unlockAudioContext();
     setSubmitting(true);
     setError(null);
@@ -500,7 +520,7 @@ export function ProctorPortalView({
       setUrgentNotes('');
       showToast('تم إرسال نداء الحضور العاجل للقاعة — يظهر الآن بالأحمر على شاشة الكنترول.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إرسال النداء العاجل');
+      setError(formatActionError(err, 'تعذر إرسال النداء العاجل'));
     } finally {
       setSubmitting(false);
     }
@@ -854,7 +874,7 @@ export function ProctorPortalView({
       <nav aria-label="خدمات مشرف اللجنة" className="grid grid-cols-3 gap-2">
         <button
           type="button"
-          onClick={() => setSection('attendance')}
+          onClick={() => handleSelectSection('attendance')}
           className={`flex flex-col items-center justify-center gap-1.5 min-h-[76px] p-3 rounded-2xl border text-center transition-all active:scale-[0.98] cursor-pointer ${
             section === 'attendance'
               ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 font-bold'
@@ -867,7 +887,7 @@ export function ProctorPortalView({
 
         <button
           type="button"
-          onClick={() => setSection('emergency_exit')}
+          onClick={() => handleSelectSection('emergency_exit')}
           className={`flex flex-col items-center justify-center gap-1.5 min-h-[76px] p-3 rounded-2xl border text-center transition-all active:scale-[0.98] cursor-pointer ${
             section === 'emergency_exit'
               ? 'bg-red-700 text-white border-red-800 font-bold'
@@ -880,7 +900,7 @@ export function ProctorPortalView({
 
         <button
           type="button"
-          onClick={() => setSection('urgent_call')}
+          onClick={() => handleSelectSection('urgent_call')}
           className={`flex flex-col items-center justify-center gap-1.5 min-h-[76px] p-3 rounded-2xl border text-center transition-all active:scale-[0.98] cursor-pointer ${
             section === 'urgent_call'
               ? 'bg-red-700 text-white border-red-800 font-bold'
@@ -966,9 +986,10 @@ export function ProctorPortalView({
                 />
                 <button
                   type="submit"
-                  className="sm:col-span-2 min-h-[42px] px-4 py-2 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 rounded-lg cursor-pointer"
+                  disabled={addingStudent || !newStudentName.trim()}
+                  className="sm:col-span-2 min-h-[42px] px-4 py-2 text-xs font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 disabled:opacity-50 rounded-lg cursor-pointer"
                 >
-                  حفظ
+                  {addingStudent ? 'جاري الحفظ...' : 'حفظ'}
                 </button>
               </form>
             )}
@@ -1147,182 +1168,224 @@ export function ProctorPortalView({
 
       {/* SECTION 2: EMERGENCY STUDENT EXIT (طلب خروج طالب اضطراري) */}
       {section === 'emergency_exit' && (
-        <form
-          onSubmit={handleSubmitEmergencyExit}
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4"
-        >
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              طلب خروج طالب اضطراري
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              يظهر فوراً باللون الأحمر في الكنترول لتوجيه مرافقة مشرف الدور.
-            </p>
-          </div>
-
-          <div>
-            <label
-              htmlFor="exit-student-select"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-            >
-              اختر الطالب من كشف القاعة
-            </label>
-            <select
-              id="exit-student-select"
-              value={selectedStudentId}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
-              className="w-full min-h-[46px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-            >
-              <option value="">— اختر من القائمة أو اكتب الاسم أدناه —</option>
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  مقعد {s.seatNumber} — {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {!selectedStudentId && (
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  اسم الطالب (اختياري)
-                </label>
-                <input
-                  type="text"
-                  value={manualStudentName}
-                  onChange={(e) => setManualStudentName(e.target.value)}
-                  placeholder="الاسم الثلاثي"
-                  className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  المقعد
-                </label>
-                <input
-                  type="text"
-                  value={manualSeatNumber}
-                  onChange={(e) => setManualSeatNumber(e.target.value)}
-                  placeholder="12"
-                  className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-              سبب الخروج الاضطراري
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {EMERGENCY_REASONS.map((reason) => {
-                const active = exitReasons.includes(reason);
-                return (
-                  <button
-                    key={reason}
-                    type="button"
-                    onClick={() => toggleItem(exitReasons, setExitReasons, reason)}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-semibold border text-center transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                        : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    {reason}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              ملاحظات إضافية (اختياري)
-            </label>
-            <textarea
-              rows={2}
-              value={exitNotes}
-              onChange={(e) => setExitNotes(e.target.value)}
-              placeholder="مثال: يحتاج مرافقة فورية للعيادة"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 resize-none"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full min-h-[52px] px-5 py-3 text-sm font-bold text-white bg-red-700 hover:bg-red-800 active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+        <div ref={sectionPanelRef}>
+          <form
+            onSubmit={handleSubmitEmergencyExit}
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4"
           >
-            <DoorOpen className="w-5 h-5" />
-            {submitting ? 'جاري الإرسال...' : 'إرسال طلب خروج طالب اضطراري'}
-          </button>
-        </form>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                طلب خروج طالب اضطراري
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                يظهر فوراً باللون الأحمر في الكنترول لتوجيه مرافقة مشرف الدور.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="exit-student-select"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                اختر الطالب من كشف القاعة
+              </label>
+              <select
+                id="exit-student-select"
+                value={selectedStudentId}
+                onChange={(e) => setSelectedStudentId(e.target.value)}
+                className="w-full min-h-[46px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+              >
+                <option value="">— اختر من القائمة أو اكتب الاسم أدناه —</option>
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    مقعد {s.seatNumber} — {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {!selectedStudentId && (
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    اسم الطالب (اختياري)
+                  </label>
+                  <input
+                    type="text"
+                    value={manualStudentName}
+                    onChange={(e) => setManualStudentName(e.target.value)}
+                    placeholder="الاسم الثلاثي"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    المقعد
+                  </label>
+                  <input
+                    type="text"
+                    value={manualSeatNumber}
+                    onChange={(e) => setManualSeatNumber(e.target.value)}
+                    placeholder="12"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                سبب الخروج الاضطراري
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {EMERGENCY_REASONS.map((reason) => {
+                  const active = exitReasons.includes(reason);
+                  return (
+                    <button
+                      key={reason}
+                      type="button"
+                      onClick={() => toggleItem(exitReasons, setExitReasons, reason)}
+                      className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-semibold border text-center transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                          : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      {reason}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                ملاحظات إضافية (اختياري)
+              </label>
+              <textarea
+                rows={2}
+                value={exitNotes}
+                onChange={(e) => setExitNotes(e.target.value)}
+                placeholder="مثال: يحتاج مرافقة فورية للعيادة"
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 resize-none"
+              />
+            </div>
+
+            {feedback && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{feedback}</span>
+              </div>
+            )}
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300"
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full min-h-[52px] px-5 py-3 text-sm font-bold text-white bg-red-700 hover:bg-red-800 active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <DoorOpen className="w-5 h-5" />
+              {submitting ? 'جاري الإرسال...' : 'إرسال طلب خروج طالب اضطراري'}
+            </button>
+          </form>
+        </div>
       )}
 
       {/* SECTION 3: URGENT CALL TO HALL (طلب عاجل للحضور للقاعة) */}
       {section === 'urgent_call' && (
-        <form
-          onSubmit={handleSubmitUrgentCall}
-          className="rounded-2xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-900 p-5 space-y-4"
-        >
-          <div>
-            <h2 className="text-base font-bold text-red-700 dark:text-red-400">
-              طلب عاجل للحضور للقاعة
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              يُطلق تنبيهاً صوتياً فورياً وتتحول {committee.name}
-              {(committee.room ?? '').trim() ? ` (${(committee.room ?? '').trim()})` : ''} للأحمر على شاشة الكنترول لحضور المشرف فوراً.
-            </p>
-          </div>
-
-          <div>
-            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-              حدد سبب الطلب العاجل (اختياري)
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {URGENT_ATTENDANCE_REASONS.map((reason) => {
-                const active = urgentReasons.includes(reason);
-                return (
-                  <button
-                    key={reason}
-                    type="button"
-                    onClick={() => toggleItem(urgentReasons, setUrgentReasons, reason)}
-                    className={`min-h-[48px] px-3 py-2 rounded-xl text-xs font-semibold border text-center transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-red-700 text-white border-red-800'
-                        : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    {reason}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              تفاصيل إضافية للكنترول (اختياري)
-            </label>
-            <textarea
-              rows={2}
-              value={urgentNotes}
-              onChange={(e) => setUrgentNotes(e.target.value)}
-              placeholder="اكتب أي تفاصيل تساعد مشرف الدور قبل وصوله للقاعة..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 resize-none"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full min-h-[56px] px-5 py-3 text-sm font-bold text-white bg-red-700 hover:bg-red-800 active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+        <div ref={sectionPanelRef}>
+          <form
+            onSubmit={handleSubmitUrgentCall}
+            className="rounded-2xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-900 p-5 space-y-4"
           >
-            <BellRing className="w-5 h-5" />
-            {submitting ? 'جاري إرسال النداء...' : 'إرسال طلب عاجل للحضور للقاعة الآن'}
-          </button>
-        </form>
+            <div>
+              <h2 className="text-base font-bold text-red-700 dark:text-red-400">
+                طلب عاجل للحضور للقاعة
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                يُطلق تنبيهاً صوتياً فورياً وتتحول {committee.name}
+                {(committee.room ?? '').trim() ? ` (${(committee.room ?? '').trim()})` : ''} للأحمر على شاشة الكنترول لحضور المشرف فوراً.
+              </p>
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                حدد سبب الطلب العاجل (اختياري)
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {URGENT_ATTENDANCE_REASONS.map((reason) => {
+                  const active = urgentReasons.includes(reason);
+                  return (
+                    <button
+                      key={reason}
+                      type="button"
+                      onClick={() => toggleItem(urgentReasons, setUrgentReasons, reason)}
+                      className={`min-h-[48px] px-3 py-2 rounded-xl text-xs font-semibold border text-center transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-red-700 text-white border-red-800'
+                          : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      {reason}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                تفاصيل إضافية للكنترول (اختياري)
+              </label>
+              <textarea
+                rows={2}
+                value={urgentNotes}
+                onChange={(e) => setUrgentNotes(e.target.value)}
+                placeholder="اكتب أي تفاصيل تساعد مشرف الدور قبل وصوله للقاعة..."
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 resize-none"
+              />
+            </div>
+
+            {feedback && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{feedback}</span>
+              </div>
+            )}
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300"
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full min-h-[56px] px-5 py-3 text-sm font-bold text-white bg-red-700 hover:bg-red-800 active:scale-[0.99] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <BellRing className="w-5 h-5" />
+              {submitting ? 'جاري إرسال النداء...' : 'إرسال طلب عاجل للحضور للقاعة الآن'}
+            </button>
+          </form>
+        </div>
       )}
 
       {/* Recent Committee Log */}

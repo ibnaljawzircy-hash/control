@@ -27,6 +27,8 @@ import {
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
 import { formatDurationBetween, formatElapsed, formatTimeShort } from '../utils/time';
+import { copyTextToClipboard } from '../utils/clipboard';
+import { formatActionError } from '../utils/errorFormat';
 import { getTeacherScreenUrl } from './QrCodeModal';
 import { QuickContactActions } from './QuickContactActions';
 import { RequestIcon } from './RequestIcon';
@@ -42,8 +44,8 @@ interface CommitteeDrawerProps {
   nowMs: number;
   onClose: () => void;
   onQuickRequest: (committee: Committee) => void;
-  onAcknowledge: (requestId: string) => void;
-  onResolve: (requestId: string) => void;
+  onAcknowledge: (requestId: string) => Promise<unknown> | void;
+  onResolve: (requestId: string) => Promise<unknown> | void;
   onShowQr: (committee: Committee) => void;
   onOpenProctorView: (committeeId: string) => void;
   onArchiveCommittee?: (committeeId: string) => Promise<void>;
@@ -69,6 +71,8 @@ export function CommitteeDrawer({
   const [copied, setCopied] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [busyReqId, setBusyReqId] = useState<string | null>(null);
 
   if (!committee) return null;
 
@@ -91,12 +95,26 @@ export function CommitteeDrawer({
   const teacherUrl = getTeacherScreenUrl(committee.id);
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(teacherUrl);
+    const ok = await copyTextToClipboard(teacherUrl);
+    if (ok) {
+      setArchiveError(null);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore clipboard errors
+    } else {
+      setArchiveError('تعذر نسخ الرابط تلقائياً، يمكنك فتح شاشة المعلم مباشرة.');
+    }
+  };
+
+  const handleRequestAction = async (
+    reqId: string,
+    fn: (id: string) => Promise<unknown> | void
+  ) => {
+    if (busyReqId) return;
+    setBusyReqId(reqId);
+    try {
+      await fn(reqId);
+    } finally {
+      setBusyReqId(null);
     }
   };
 
@@ -244,9 +262,12 @@ export function CommitteeDrawer({
                     onClick={async () => {
                       setArchiving(true);
                       setArchiveNotice(null);
+                      setArchiveError(null);
                       try {
                         await onArchiveCommittee(committee.id);
                         setArchiveNotice('تم حفظ اللجنة وجميع أحداثها لليوم في الأرشيف.');
+                      } catch (err) {
+                        setArchiveError(formatActionError(err, 'تعذر حفظ سجل اللجنة لليوم'));
                       } finally {
                         setArchiving(false);
                       }
@@ -273,6 +294,11 @@ export function CommitteeDrawer({
               {archiveNotice && (
                 <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                   {archiveNotice}
+                </p>
+              )}
+              {archiveError && (
+                <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+                  {archiveError}
                 </p>
               )}
             </div>
@@ -438,20 +464,22 @@ export function CommitteeDrawer({
                         {req.status === RequestStatus.PENDING && (
                           <button
                             type="button"
-                            onClick={() => onAcknowledge(req.id)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                            disabled={busyReqId === req.id}
+                            onClick={() => handleRequestAction(req.id, onAcknowledge)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
                           >
                             <Clock className="w-3.5 h-3.5" />
-                            تم التوجيه
+                            {busyReqId === req.id ? 'جاري التنفيذ...' : 'تم التوجيه'}
                           </button>
                         )}
                         <button
                           type="button"
-                          onClick={() => onResolve(req.id)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors cursor-pointer"
+                          disabled={busyReqId === req.id}
+                          onClick={() => handleRequestAction(req.id, onResolve)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          إنهاء ومعالجة
+                          {busyReqId === req.id ? 'جاري التنفيذ...' : 'إنهاء ومعالجة'}
                         </button>
                       </div>
                     )}

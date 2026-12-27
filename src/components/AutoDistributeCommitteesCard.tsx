@@ -8,6 +8,7 @@ import {
 } from '../utils/distribution';
 import { exportDistributedCommitteesExcel, ImportedStudentRow } from '../utils/excel';
 import { parseLatinInt } from '../utils/digits';
+import { formatActionError } from '../utils/errorFormat';
 
 interface AutoDistributeCommitteesCardProps {
   committees: Committee[];
@@ -146,7 +147,7 @@ export function AutoDistributeCommitteesCard({
       setShowPreview(true);
       onSuccess?.(msg);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'تعذر تنفيذ التوليد التلقائي');
+      setLocalError(formatActionError(err, 'تعذر تنفيذ التوليد التلقائي'));
     } finally {
       setGenerating(false);
     }

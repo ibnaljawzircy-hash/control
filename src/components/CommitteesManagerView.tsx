@@ -15,14 +15,17 @@ import {
   Save,
   Shuffle,
   Trash2,
+  UserCheck,
   X,
 } from 'lucide-react';
 import {
   Committee,
+  CommitteeProctorDuty,
   DEFAULT_EXAM_DAYS,
   DEFAULT_MORNING_BLOCKS,
   ExamSession,
   StageSchedule,
+  TeacherRecord,
 } from '../types/control';
 import { CommitteeInput } from '../hooks/useControlRoom';
 import {
@@ -35,12 +38,16 @@ import {
   computeDateFromSunday,
   getDefaultSundayISO,
   getSchoolDayOffset,
+  isRealProctorName,
   LiveScheduleState,
+  resolveCommitteeProctorDuty,
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
 import { AutoDistributeCommitteesCard } from './AutoDistributeCommitteesCard';
 import { getTeacherScreenUrl } from './QrCodeModal';
 import { parseLatinInt } from '../utils/digits';
+import { copyTextToClipboard } from '../utils/clipboard';
+import { formatActionError } from '../utils/errorFormat';
 
 interface GradeRangeSummary {
   grade: string;
@@ -101,6 +108,7 @@ interface CommitteesManagerViewProps {
   committees: Committee[];
   stages: StageSchedule[];
   defaultStageId: string;
+  teachers?: TeacherRecord[];
   schedule: LiveScheduleState;
   schedulesByStageId: Map<string, LiveScheduleState>;
   onUpdateSession: (patch: Partial<ExamSession>) => Promise<unknown>;
@@ -134,6 +142,7 @@ export function CommitteesManagerView({
   committees,
   stages,
   defaultStageId,
+  teachers = [],
   schedule,
   schedulesByStageId,
   onUpdateSession,
@@ -173,20 +182,24 @@ export function CommitteesManagerView({
   const [newCommitteeName, setNewCommitteeName] = useState('');
   const [newCommitteeRoom, setNewCommitteeRoom] = useState('');
   const [newCommitteeFloor, setNewCommitteeFloor] = useState('');
+  const [newCommitteeProctor, setNewCommitteeProctor] = useState('');
   const [newCommitteeStageId, setNewCommitteeStageId] = useState<string>(
     defaultStageId || stages[0]?.id || 'stage-elementary'
   );
   const [creatingCommittee, setCreatingCommittee] = useState(false);
 
-  // Inline row editing, quick location editing, QR copy, and delete state
+  // Inline row editing, quick location editing, quick proctor editing, QR copy, and delete state
   const [editingCommitteeId, setEditingCommitteeId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editRoom, setEditRoom] = useState('');
   const [editFloor, setEditFloor] = useState('');
+  const [editProctor, setEditProctor] = useState('');
   const [editStageId, setEditStageId] = useState('');
   const [editingLocationId, setEditingLocationId] = useState<string | null>(null);
   const [quickRoom, setQuickRoom] = useState('');
   const [quickFloor, setQuickFloor] = useState('');
+  const [editingCustomProctorId, setEditingCustomProctorId] = useState<string | null>(null);
+  const [customProctorDraft, setCustomProctorDraft] = useState('');
   const [busyCommitteeId, setBusyCommitteeId] = useState<string | null>(null);
   const [confirmDeleteCommitteeId, setConfirmDeleteCommitteeId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -217,6 +230,41 @@ export function CommitteesManagerView({
     if (stageFilter === 'all') return sortedCommittees;
     return sortedCommittees.filter((c) => (c.stageId || activeStageId) === stageFilter);
   }, [sortedCommittees, stageFilter, activeStageId]);
+
+  const sortedTeachers = useMemo(() => {
+    const seen = new Set<string>();
+    const list: TeacherRecord[] = [];
+    for (const t of teachers) {
+      const cleaned = t.name.trim();
+      if (!cleaned || seen.has(cleaned)) continue;
+      seen.add(cleaned);
+      list.push({ ...t, name: cleaned });
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }, [teachers]);
+
+  const resolvedProctorByCommitteeId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of committees) {
+      const stId = c.stageId || activeStageId || stages[0]?.id || 'stage-elementary';
+      const sch = schedulesByStageId.get(stId) ?? schedule;
+      const duty = resolveCommitteeProctorDuty(session, c, sch, teachers, committees);
+      map.set(c.id, isRealProctorName(duty.proctorName) ? duty.proctorName.trim() : '');
+    }
+    return map;
+  }, [committees, activeStageId, stages, schedulesByStageId, schedule, session, teachers]);
+
+  const assignedCommitteeByTeacherName = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const c of sortedCommittees) {
+      const name = resolvedProctorByCommitteeId.get(c.id);
+      if (!name) continue;
+      const existing = map.get(name);
+      if (existing) existing.push(c.name);
+      else map.set(name, [c.name]);
+    }
+    return map;
+  }, [sortedCommittees, resolvedProctorByCommitteeId]);
 
   const getInheritedScheduleInfo = (stageId?: string) => {
     const targetId = stageId || activeStageId || stages[0]?.id;
@@ -296,7 +344,7 @@ export function CommitteesManagerView({
       setShowAddStage(false);
       showToast(`تمت إضافة «${cleanedName}» بنجاح وأُدرج جدولها في إعدادات الجدول الأسبوعي.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر إضافة المرحلة');
+      setErrorMsg(formatActionError(err, 'تعذر إضافة المرحلة'));
     } finally {
       setSavingStage(false);
     }
@@ -315,7 +363,7 @@ export function CommitteesManagerView({
       setConfirmDeleteStageId(null);
       showToast(`تم حذف «${target?.name ?? 'المرحلة'}» ونقل لجانها تلقائياً للمرحلة الافتراضية.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف المرحلة');
+      setErrorMsg(formatActionError(err, 'تعذر حذف المرحلة'));
     } finally {
       setSavingStage(false);
     }
@@ -327,11 +375,83 @@ export function CommitteesManagerView({
     setNewCommitteeName(`لجنة ${nextNum}`);
     setNewCommitteeRoom('');
     setNewCommitteeFloor('');
+    setNewCommitteeProctor('');
     setNewCommitteeStageId(
       stageFilter !== 'all' ? stageFilter : stages[0]?.id || activeStageId || 'stage-elementary'
     );
     setShowAddCommittee(true);
     setShowAddStage(false);
+  };
+
+  const syncActiveProctorSchedule = async (committee: Committee, nextProctor: string) => {
+    const stId = committee.stageId || activeStageId || stages[0]?.id || 'stage-elementary';
+    const sch = schedulesByStageId.get(stId) ?? schedule;
+    const dayId = sch.day.id;
+    const existingSchedule = session.proctorSchedule;
+    const dayEntry = existingSchedule?.[dayId];
+    // Sync active day's schedule slot whenever a schedule exists for today so it never overrides the user's pick
+    if (!existingSchedule || !dayEntry) return;
+
+    const displayPeriod = resolveScheduledPeriodForDisplay(sch);
+    const primaryPeriod: 'period1' | 'period2' =
+      displayPeriod.periodNumber === 2 ? 'period2' : 'period1';
+    const existingStageEntry = dayEntry[stId] ?? { period1: {}, period2: {} };
+    const existingPeriodMap = existingStageEntry[primaryPeriod] ?? {};
+    const prevDuty: CommitteeProctorDuty | undefined =
+      existingPeriodMap[committee.id] ?? existingPeriodMap[`com-${committee.number}`];
+
+    const updatedPeriodMap: Record<string, CommitteeProctorDuty> = {
+      ...existingPeriodMap,
+      [committee.id]: {
+        proctor: nextProctor,
+        reserve1: prevDuty?.reserve1 ?? '',
+        reserve2: prevDuty?.reserve2 ?? '',
+      },
+    };
+    const altKey = `com-${committee.number}`;
+    if (altKey !== committee.id && altKey in updatedPeriodMap) {
+      updatedPeriodMap[altKey] = {
+        proctor: nextProctor,
+        reserve1: updatedPeriodMap[altKey]?.reserve1 ?? '',
+        reserve2: updatedPeriodMap[altKey]?.reserve2 ?? '',
+      };
+    }
+
+    const nextProctorSchedule = {
+      ...existingSchedule,
+      [dayId]: {
+        ...dayEntry,
+        [stId]: {
+          ...existingStageEntry,
+          [primaryPeriod]: updatedPeriodMap,
+        },
+      },
+    };
+
+    await onUpdateSession({ proctorSchedule: nextProctorSchedule });
+  };
+
+  const handleQuickProctorChange = async (committee: Committee, rawProctorName: string) => {
+    const cleaned = rawProctorName.trim();
+    const isReal = isRealProctorName(cleaned);
+    const finalName = isReal ? cleaned : 'مشرف اللجنة';
+    setBusyCommitteeId(committee.id);
+    setErrorMsg(null);
+    try {
+      await onUpdate(committee.id, { proctorName: finalName });
+      await syncActiveProctorSchedule(committee, isReal ? cleaned : '');
+      setEditingCustomProctorId(null);
+      setCustomProctorDraft('');
+      showToast(
+        isReal
+          ? `تم تعيين «${cleaned}» مشرفاً لـ «${committee.name}» وتحديث الشاشات والباركود.`
+          : `تم إلغاء تخصيص مشرف اللجنة لـ «${committee.name}».`
+      );
+    } catch (err) {
+      setErrorMsg(formatActionError(err, 'تعذر تحديث مشرف اللجنة'));
+    } finally {
+      setBusyCommitteeId(null);
+    }
   };
 
   const handleCreateCommittee = async (e: React.FormEvent) => {
@@ -341,12 +461,13 @@ export function CommitteesManagerView({
     try {
       const inherited = getInheritedScheduleInfo(newCommitteeStageId);
       const finalName = newCommitteeName.trim() || `لجنة ${newCommitteeNumber}`;
+      const cleanedProctor = newCommitteeProctor.trim();
       await onCreate({
         number: newCommitteeNumber,
         name: finalName,
         room: newCommitteeRoom.trim(),
         floor: newCommitteeFloor.trim(),
-        proctorName: 'مشرف اللجنة',
+        proctorName: isRealProctorName(cleanedProctor) ? cleanedProctor : 'مشرف اللجنة',
         subject: inherited.subject,
         stageId: newCommitteeStageId,
         studentCount: 0,
@@ -354,7 +475,7 @@ export function CommitteesManagerView({
       setShowAddCommittee(false);
       showToast(`تمت إضافة «${finalName}» (${inherited.stageName}) وظهرت مباشرة في شاشة اللجان.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر إضافة اللجنة');
+      setErrorMsg(formatActionError(err, 'تعذر إضافة اللجنة'));
     } finally {
       setCreatingCommittee(false);
     }
@@ -362,30 +483,39 @@ export function CommitteesManagerView({
 
   const startEditCommittee = (c: Committee) => {
     setEditingLocationId(null);
+    setEditingCustomProctorId(null);
     setEditingCommitteeId(c.id);
     setEditName(c.name);
     setEditRoom(c.room);
     setEditFloor(c.floor);
+    setEditProctor(resolvedProctorByCommitteeId.get(c.id) || (isRealProctorName(c.proctorName) ? c.proctorName.trim() : ''));
     setEditStageId(c.stageId || activeStageId || stages[0]?.id || 'stage-elementary');
     setConfirmDeleteCommitteeId(null);
   };
 
-  const handleSaveCommitteeEdit = async (committeeId: string) => {
-    setBusyCommitteeId(committeeId);
+  const handleSaveCommitteeEdit = async (committee: Committee) => {
+    setBusyCommitteeId(committee.id);
     setErrorMsg(null);
     try {
       const inherited = getInheritedScheduleInfo(editStageId);
-      await onUpdate(committeeId, {
+      const cleanedProctor = editProctor.trim();
+      const isReal = isRealProctorName(cleanedProctor);
+      await onUpdate(committee.id, {
         name: editName.trim(),
         room: editRoom.trim(),
         floor: editFloor.trim(),
+        proctorName: isReal ? cleanedProctor : 'مشرف اللجنة',
         stageId: editStageId,
         subject: inherited.subject,
       });
+      await syncActiveProctorSchedule(
+        { ...committee, stageId: editStageId },
+        isReal ? cleanedProctor : ''
+      );
       setEditingCommitteeId(null);
       showToast('تم حفظ تعديل اللجنة وتحديثها مباشرة في شاشة اللجان وشاشة المعلم.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تعديل اللجنة');
+      setErrorMsg(formatActionError(err, 'تعذر تعديل اللجنة'));
     } finally {
       setBusyCommitteeId(null);
     }
@@ -420,7 +550,7 @@ export function CommitteesManagerView({
           : 'تم تعيين اللجنة بدون موقع.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث موقع اللجنة');
+      setErrorMsg(formatActionError(err, 'تعذر تحديث موقع اللجنة'));
     } finally {
       setBusyCommitteeId(null);
     }
@@ -436,7 +566,7 @@ export function CommitteesManagerView({
         `تم تصنيف «${c.name}» ضمن «${inherited.stageName}» واكتسبت التوقيت والمادة تلقائياً.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث تصنيف اللجنة');
+      setErrorMsg(formatActionError(err, 'تعذر تحديث تصنيف اللجنة'));
     } finally {
       setBusyCommitteeId(null);
     }
@@ -450,7 +580,7 @@ export function CommitteesManagerView({
       setConfirmDeleteCommitteeId(null);
       showToast(`تم حذف «${c.name}» وأُزيلت مباشرة من شاشة اللجان.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف اللجنة');
+      setErrorMsg(formatActionError(err, 'تعذر حذف اللجنة'));
     } finally {
       setBusyCommitteeId(null);
     }
@@ -458,12 +588,13 @@ export function CommitteesManagerView({
 
   const handleCopyProctorUrl = async (committeeId: string) => {
     const url = getTeacherScreenUrl(committeeId);
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setErrorMsg(null);
       setCopiedId(committeeId);
       window.setTimeout(() => setCopiedId((curr) => (curr === committeeId ? null : curr)), 2000);
-    } catch {
-      // ignore clipboard errors
+    } else {
+      setErrorMsg('تعذر نسخ الرابط تلقائياً. افتح نافذة الباركود لنسخه يدوياً.');
     }
   };
 
@@ -478,7 +609,7 @@ export function CommitteesManagerView({
         `تم مسح جميع البيانات السابقة بنجاح (${res.deletedRequestsCount} طلب، ${res.deletedArchivesCount} سجل يومي، وتصفير التحضير والأوراق لعدد ${res.resetCommitteesCount} لجنة).`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر مسح البيانات السابقة');
+      setErrorMsg(formatActionError(err, 'تعذر مسح البيانات السابقة'));
       setShowClearConfirm(false);
     } finally {
       setClearingData(false);
@@ -852,7 +983,7 @@ export function CommitteesManagerView({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 رقم اللجنة
@@ -885,6 +1016,34 @@ export function CommitteesManagerView({
                 placeholder="مثال: لجنة 13"
                 className="w-full h-9 px-2.5 py-0 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                مشرف اللجنة (اختياري)
+              </label>
+              {sortedTeachers.length > 0 ? (
+                <select
+                  value={newCommitteeProctor}
+                  onChange={(e) => setNewCommitteeProctor(e.target.value)}
+                  className="w-full h-9 px-2.5 py-0 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                >
+                  <option value="">— اختيار مشرف اللجنة —</option>
+                  {sortedTeachers.map((t) => (
+                    <option key={t.id} value={t.name}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={newCommitteeProctor}
+                  onChange={(e) => setNewCommitteeProctor(e.target.value)}
+                  placeholder="اسم مشرف اللجنة"
+                  className="w-full h-9 px-2.5 py-0 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                />
+              )}
             </div>
 
             <div>
@@ -1104,27 +1263,202 @@ export function CommitteesManagerView({
                                     />
                                   </div>
                                 </div>
-                                <div>
-                                  <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                                    المرحلة
-                                  </label>
-                                  <select
-                                    aria-label={`تصنيف ${c.name}`}
-                                    disabled={isBusy}
-                                    value={editStageId}
-                                    onChange={(e) => setEditStageId(e.target.value)}
-                                    className="w-full h-8 px-2 py-0 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                                  >
-                                    {stages.map((st) => (
-                                      <option key={st.id} value={st.id}>
-                                        {st.name}
-                                      </option>
-                                    ))}
-                                  </select>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                      مشرف اللجنة
+                                    </label>
+                                    {sortedTeachers.length > 0 ? (
+                                      <select
+                                        aria-label={`مشرف ${c.name}`}
+                                        disabled={isBusy}
+                                        value={editProctor}
+                                        onChange={(e) => setEditProctor(e.target.value)}
+                                        className="w-full h-8 px-2 py-0 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                                      >
+                                        <option value="">— بدون تحديد —</option>
+                                        {editProctor &&
+                                          !sortedTeachers.some((t) => t.name === editProctor) && (
+                                            <option value={editProctor}>{editProctor}</option>
+                                          )}
+                                        {sortedTeachers.map((t) => (
+                                          <option key={t.id} value={t.name}>
+                                            {t.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <input
+                                        type="text"
+                                        value={editProctor}
+                                        onChange={(e) => setEditProctor(e.target.value)}
+                                        placeholder="اسم مشرف اللجنة"
+                                        aria-label={`مشرف ${c.name}`}
+                                        className="w-full h-8 px-2 py-0 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                                      />
+                                    )}
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                      المرحلة
+                                    </label>
+                                    <select
+                                      aria-label={`تصنيف ${c.name}`}
+                                      disabled={isBusy}
+                                      value={editStageId}
+                                      onChange={(e) => setEditStageId(e.target.value)}
+                                      className="w-full h-8 px-2 py-0 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                                    >
+                                      {stages.map((st) => (
+                                        <option key={st.id} value={st.id}>
+                                          {st.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
                                 </div>
                               </div>
                             ) : (
                               <div className="space-y-2">
+                                {/* Committee Supervisor Selector Bar (مشرف اللجنة) */}
+                                {(() => {
+                                  const currentProctor = resolvedProctorByCommitteeId.get(c.id) || '';
+                                  const hasProctor = isRealProctorName(currentProctor);
+                                  const isEditingCustom = editingCustomProctorId === c.id;
+                                  const currentInTeachers =
+                                    hasProctor &&
+                                    sortedTeachers.some((t) => t.name === currentProctor);
+
+                                  return (
+                                    <div className="pb-2 border-b border-slate-100 dark:border-slate-800/80">
+                                      {isEditingCustom ? (
+                                        <div className="flex items-center gap-1.5">
+                                          <input
+                                            type="text"
+                                            autoFocus
+                                            value={customProctorDraft}
+                                            onChange={(e) => setCustomProctorDraft(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleQuickProctorChange(c, customProctorDraft);
+                                              } else if (e.key === 'Escape') {
+                                                setEditingCustomProctorId(null);
+                                                setCustomProctorDraft('');
+                                              }
+                                            }}
+                                            placeholder="اكتب اسم مشرف اللجنة..."
+                                            aria-label={`اسم مشرف ${c.name}`}
+                                            className="flex-1 min-w-0 h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-600/25 focus:border-red-600"
+                                          />
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() =>
+                                              handleQuickProctorChange(c, customProctorDraft)
+                                            }
+                                            className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg shrink-0 cursor-pointer"
+                                          >
+                                            <Check className="w-3.5 h-3.5" />
+                                            حفظ
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() => {
+                                              setEditingCustomProctorId(null);
+                                              setCustomProctorDraft('');
+                                            }}
+                                            aria-label="إلغاء"
+                                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
+                                          >
+                                            <X className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center gap-2">
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
+                                            <UserCheck
+                                              className={`w-3.5 h-3.5 shrink-0 ${
+                                                hasProctor
+                                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                                  : 'text-slate-400 dark:text-slate-500'
+                                              }`}
+                                              aria-hidden="true"
+                                            />
+                                            <span>مشرف اللجنة</span>
+                                          </span>
+
+                                          {sortedTeachers.length > 0 ? (
+                                            <select
+                                              aria-label={`اختيار مشرف ${c.name}`}
+                                              disabled={isBusy}
+                                              value={hasProctor ? currentProctor : ''}
+                                              onChange={(e) => {
+                                                const val = e.target.value;
+                                                if (val === '__custom__') {
+                                                  setEditingCustomProctorId(c.id);
+                                                  setCustomProctorDraft(currentProctor);
+                                                  return;
+                                                }
+                                                handleQuickProctorChange(c, val);
+                                              }}
+                                              className={`flex-1 min-w-0 h-8 px-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-red-600/25 focus:border-red-600 ${
+                                                hasProctor
+                                                  ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/50 dark:bg-emerald-950/25 text-slate-900 dark:text-slate-100'
+                                                  : 'border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400'
+                                              }`}
+                                            >
+                                              <option value="">— اختيار مشرف اللجنة —</option>
+                                              {hasProctor && !currentInTeachers && (
+                                                <option value={currentProctor}>
+                                                  {currentProctor}
+                                                </option>
+                                              )}
+                                              {sortedTeachers.map((t) => {
+                                                const otherHalls = (
+                                                  assignedCommitteeByTeacherName.get(t.name) ?? []
+                                                ).filter((name) => name !== c.name);
+                                                const suffix =
+                                                  otherHalls.length > 0
+                                                    ? ` (${otherHalls.join('، ')})`
+                                                    : t.specialty?.trim()
+                                                      ? ` — ${t.specialty.trim()}`
+                                                      : '';
+                                                return (
+                                                  <option key={t.id} value={t.name}>
+                                                    {t.name}
+                                                    {suffix}
+                                                  </option>
+                                                );
+                                              })}
+                                              <option value="__custom__">
+                                                + كتابة اسم مشرف يدوياً...
+                                              </option>
+                                            </select>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() => {
+                                                setEditingCustomProctorId(c.id);
+                                                setCustomProctorDraft(currentProctor);
+                                              }}
+                                              className={`flex-1 min-w-0 h-8 px-2.5 text-right text-xs font-semibold rounded-lg border truncate transition-colors cursor-pointer ${
+                                                hasProctor
+                                                  ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/50 dark:bg-emerald-950/25 text-slate-900 dark:text-slate-100'
+                                                  : 'border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 hover:border-red-400 hover:text-red-700'
+                                              }`}
+                                            >
+                                              {hasProctor ? currentProctor : 'اختيار مشرف اللجنة...'}
+                                            </button>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -1293,7 +1627,7 @@ export function CommitteesManagerView({
                                 <button
                                   type="button"
                                   disabled={isBusy}
-                                  onClick={() => handleSaveCommitteeEdit(c.id)}
+                                  onClick={() => handleSaveCommitteeEdit(c)}
                                   className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer"
                                 >
                                   <Save className="w-3.5 h-3.5" />
@@ -1495,10 +1829,22 @@ export function CommitteesManagerView({
                       })()}
                     </h3>
                   </div>
-                  <div className="text-left text-xs text-slate-600 dark:text-slate-300 tabular-nums print:text-black">
+                  <div className="text-left text-xs text-slate-600 dark:text-slate-300 tabular-nums space-y-0.5 print:text-black">
                     <div>
                       إجمالي الطلاب: <strong className="font-mono">{sortedStudents.length}</strong>
                     </div>
+                    {(() => {
+                      const pName =
+                        resolvedProctorByCommitteeId.get(printCommittee.id) ||
+                        (isRealProctorName(printCommittee.proctorName)
+                          ? printCommittee.proctorName.trim()
+                          : '');
+                      return pName ? (
+                        <div>
+                          مشرف اللجنة: <strong className="font-semibold">{pName}</strong>
+                        </div>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
 

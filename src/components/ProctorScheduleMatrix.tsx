@@ -8,6 +8,7 @@ import {
   StageSchedule,
   TeacherRecord,
 } from '../types/control';
+import { formatActionError } from '../utils/errorFormat';
 import { ComputedExamDate } from '../utils/schedule';
 
 interface WeekDayItem {
@@ -206,6 +207,7 @@ export function ProctorScheduleMatrix({
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [distributing, setDistributing] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(proctorSchedule ?? {});
@@ -303,12 +305,17 @@ export function ProctorScheduleMatrix({
   }, [draft, weekDays, stages, activeCommitteeIdsByStage]);
 
   const persistNext = async (next: ProctorScheduleTable) => {
+    const prevDraft = draft;
     setDraft(next);
     setSaving(true);
+    setSaveError(null);
     try {
       await onSaveProctorSchedule(next);
       setJustSaved(true);
       window.setTimeout(() => setJustSaved(false), 1800);
+    } catch (err) {
+      setDraft(prevDraft);
+      setSaveError(formatActionError(err, 'تعذر حفظ جدول توزيع المراقبين'));
     } finally {
       setSaving(false);
     }
@@ -416,10 +423,13 @@ export function ProctorScheduleMatrix({
 
   const handleAutoDistributeClick = async () => {
     setDistributing(true);
+    setSaveError(null);
     try {
       await onAutoDistribute();
       setJustSaved(true);
       window.setTimeout(() => setJustSaved(false), 2000);
+    } catch (err) {
+      setSaveError(formatActionError(err, 'تعذر التوزيع التلقائي للمراقبين'));
     } finally {
       setDistributing(false);
     }
@@ -427,6 +437,14 @@ export function ProctorScheduleMatrix({
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
+      {saveError && (
+        <div
+          role="alert"
+          className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300"
+        >
+          {saveError}
+        </div>
+      )}
       {/* Header & Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>

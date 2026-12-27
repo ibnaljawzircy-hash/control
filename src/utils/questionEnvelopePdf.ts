@@ -54,7 +54,7 @@ interface UnifiedGradeInfo {
  * into a single unified official grade name (e.g. "الصف الرابع", "الصف الأول المتوسط")
  * because exam questions are unified per grade rather than per class section.
  */
-function resolveUnifiedGradeForStage(
+export function resolveUnifiedGradeForStage(
   rawGrade: string | undefined,
   stageId: string
 ): UnifiedGradeInfo | null {
@@ -114,6 +114,60 @@ function resolveUnifiedGradeForStage(
   if (g.includes('ثاني')) return { label: 'الصف الثاني الثانوي', rank: 22 };
   if (g.includes('ثالث')) return { label: 'الصف الثالث الثانوي', rank: 23 };
   return { label: trimmed, rank: 29 };
+}
+
+export interface GradeCountOption {
+  label: string;
+  rank: number;
+  count: number;
+  stageId: string;
+}
+
+/**
+ * Computes exact student counts per unified grade across all committees,
+ * including default stage grades even if committees have 0 students so dropdowns are always complete.
+ */
+export function computeStudentCountsByUnifiedGrade(
+  session: ExamSession,
+  committees: Committee[]
+): GradeCountOption[] {
+  const stages = getSessionStages(session);
+  const defaultStageId = session.activeStageId || stages[0]?.id || 'stage-elementary';
+  const map = new Map<string, GradeCountOption>();
+
+  for (const st of stages) {
+    for (const def of getDefaultGradesForStage(st)) {
+      if (!map.has(def.label)) {
+        map.set(def.label, {
+          label: def.label,
+          rank: def.rank,
+          count: 0,
+          stageId: st.id,
+        });
+      }
+    }
+  }
+
+  for (const c of committees) {
+    const stId = c.stageId || defaultStageId;
+    for (const s of c.students ?? []) {
+      const info = resolveUnifiedGradeForStage(s.grade, stId);
+      if (!info) continue;
+      const existing = map.get(info.label);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(info.label, {
+          label: info.label,
+          rank: info.rank,
+          count: 1,
+          stageId: stId,
+        });
+      }
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'ar'));
 }
 
 function getDefaultGradesForStage(stage: StageSchedule): UnifiedGradeInfo[] {

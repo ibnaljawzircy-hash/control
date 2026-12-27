@@ -8,6 +8,7 @@ import {
   printCommitteesQrSheets,
 } from '../utils/committeeQrPdf';
 import { toLatinDigits } from '../utils/digits';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface QrCodeModalProps {
   committees: Committee[];
@@ -56,12 +57,13 @@ export function QrCodeModal({
   };
 
   const handleCopy = async (committeeId: string) => {
-    try {
-      await navigator.clipboard.writeText(getTeacherScreenUrl(committeeId));
+    const ok = await copyTextToClipboard(getTeacherScreenUrl(committeeId));
+    if (ok) {
+      setActionError(null);
       setCopiedId(committeeId);
       window.setTimeout(() => setCopiedId((prev) => (prev === committeeId ? null : prev)), 2000);
-    } catch {
-      // ignore clipboard errors
+    } else {
+      setActionError('تعذر نسخ الرابط تلقائياً، يمكنك فتح الشاشة مباشرة.');
     }
   };
 

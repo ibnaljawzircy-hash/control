@@ -50,7 +50,7 @@
         },
         "session": {
           "type": "object",
-          "description": "ExamSession configuration including weekly multi-stage schedules and proctor duties."
+          "description": "ExamSession configuration including weekly multi-stage schedules, proctor duties, and controlProfile (school principal, exam committee chair, control head, and control members)."
         },
         "paperClasses": {
           "type": "object",
@@ -530,6 +530,81 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "BrandFontAsset": {
+      "title": "BrandFontAsset",
+      "description": "Shared identity font metadata or base64 binary chunk stored in the school workspace so uploaded brand fonts apply across all devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["meta", "chunk"],
+          "maxLength": 16
+        },
+        "slot": {
+          "type": "string",
+          "enum": ["regular", "bold"],
+          "maxLength": 16
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "size": {
+          "type": "number"
+        },
+        "chunkCount": {
+          "type": "number"
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "uploadedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "dataBase64": {
+          "type": "string",
+          "maxLength": 750000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "kind",
+        "slot",
+        "revision",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -564,6 +639,10 @@
     "/workspaces/{workspaceId}/dayArchives/{archiveId}": {
       "schema": { "$ref": "#/entities/CommitteeDayArchive" },
       "description": "Per-day saved committee snapshots preserving attendance, paper handovers, completion status, and metadata for historical navigation."
+    },
+    "/workspaces/{workspaceId}/brandFonts/{fontDocId}": {
+      "schema": { "$ref": "#/entities/BrandFontAsset" },
+      "description": "Shared identity font metadata and base64 chunks synchronized across all devices in the workspace."
     }
   }
 }

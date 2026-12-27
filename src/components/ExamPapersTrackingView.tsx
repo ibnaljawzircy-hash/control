@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Archive,
@@ -14,6 +14,7 @@ import {
   FolderInput,
   Inbox,
   Lock,
+  LockOpen,
   PenLine,
   Printer,
   RotateCcw,
@@ -38,7 +39,10 @@ import {
 } from '../utils/schedule';
 import { detectPaperGradeBucket } from '../utils/paperGrades';
 import { formatTimeShort } from '../utils/time';
+import { toLatinDigits } from '../utils/digits';
 import { PapersProgressChart } from './PapersProgressChart';
+
+const CONTROL_HEAD_PIN = '320';
 
 type WorkflowField =
   | 'questionsCopiedAt'
@@ -372,6 +376,28 @@ export function ExamPapersTrackingView({
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [isLogUnlocked, setIsLogUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const pinInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUnlockLog = (e: FormEvent) => {
+    e.preventDefault();
+    const normalized = toLatinDigits(pinInput).trim();
+    if (normalized === CONTROL_HEAD_PIN) {
+      setIsLogUnlocked(true);
+      setPinInput('');
+      setPinError(null);
+      return;
+    }
+    setPinError('الرقم السري غير صحيح. يرجى إدخال الرقم السري الخاص برئيس الكنترول.');
+  };
+
+  const handleLockLog = () => {
+    setIsLogUnlocked(false);
+    setPinInput('');
+    setPinError(null);
+  };
 
   const daysStripRef = useRef<HTMLDivElement | null>(null);
   const dayButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -412,7 +438,7 @@ export function ExamPapersTrackingView({
       window.cancelAnimationFrame(rafId);
       ro?.disconnect();
     };
-  }, [selectedDayId]);
+  }, [selectedDayId, isLogUnlocked]);
 
   const baseDays = useMemo(() => {
     const firstStageDays = stages[0]?.scheduleDays;
@@ -810,7 +836,7 @@ export function ExamPapersTrackingView({
         </div>
       </div>
 
-      {/* Live All-Subjects & Per-Grade Completion Chart at Top of Page */}
+      {/* Live All-Subjects & Per-Grade Completion Chart at Top of Page (Visible to Everyone) */}
       <PapersProgressChart
         session={session}
         stages={stages}
@@ -823,19 +849,81 @@ export function ExamPapersTrackingView({
           setSelectedDayId(dayId);
           setSelectedPeriod(periodNumber);
           if (stageId) setStageFilter(stageId);
+          if (!isLogUnlocked) {
+            pinInputRef.current?.focus();
+          }
         }}
       />
 
-      {/* Compact Controls Card: Title + Excel + Synchronized Days Strip */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 space-y-3 print:hidden">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <FileCheck2 className="w-4 h-4 sm:w-5 sm:h-5 text-red-700 dark:text-red-400 shrink-0" />
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
-              سجل سير أوراق الاختبارات
-            </h1>
+      {!isLogUnlocked ? (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 print:hidden">
+          <div className="max-w-md mx-auto text-center space-y-4">
+            <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400">
+              <Lock className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                سجل سير أوراق الاختبارات — خاص برئيس الكنترول
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                شاشة نسبة الإنجاز أعلاه ظاهرة للجميع. لإظهار سجل سير أوراق الاختبارات وإدارته، يرجى إدخال الرقم السري الخاص برئيس الكنترول.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleUnlockLog}
+              className="flex items-center gap-2 max-w-xs mx-auto"
+            >
+              <input
+                ref={pinInputRef}
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                dir="ltr"
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value);
+                  if (pinError) setPinError(null);
+                }}
+                placeholder="الرقم السري"
+                aria-label="الرقم السري الخاص برئيس الكنترول"
+                className="flex-1 min-w-0 h-10 px-3 text-center text-sm font-mono tracking-[0.25em] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-600/30 focus:border-red-600"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LockOpen className="w-3.5 h-3.5" />
+                إظهار السجل
+              </button>
+            </form>
+
+            {pinError && (
+              <p className="text-xs font-semibold text-red-700 dark:text-red-400">{pinError}</p>
+            )}
           </div>
-        </div>
+        </section>
+      ) : (
+        <>
+          {/* Compact Controls Card: Title + Lock Button + Synchronized Days Strip */}
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 space-y-3 print:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileCheck2 className="w-4 h-4 sm:w-5 sm:h-5 text-red-700 dark:text-red-400 shrink-0" />
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                  سجل سير أوراق الاختبارات
+                </h1>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleLockLog}
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/40 dark:hover:text-red-300 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                إخفاء وقفل السجل
+              </button>
+            </div>
 
         {/* Synchronized Horizontal Days Strip (Guaranteed Full Button Visibility) */}
         <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800">
@@ -1027,6 +1115,8 @@ export function ExamPapersTrackingView({
           <p className="mt-8 border-t border-slate-400 pt-1">الاسم / التوقيع</p>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

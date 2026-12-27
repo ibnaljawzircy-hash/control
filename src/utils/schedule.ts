@@ -905,7 +905,17 @@ export function resolveCommitteeProctorDuty(
     }
   }
 
-  // 2. Teacher explicitly linked to this committee in the teachers table (assignedCommitteeId)
+  // 2. Explicit non-placeholder proctorName saved directly on the committee
+  if (isRealProctorName(committee.proctorName)) {
+    return {
+      proctorName: committee.proctorName.trim(),
+      reserve1: '',
+      reserve2: '',
+      fromSchedule: false,
+    };
+  }
+
+  // 3. Teacher explicitly linked to this committee in the teachers table (assignedCommitteeId)
   const linkedTeacher = teachers.find(
     (t) =>
       (t.assignedCommitteeId === committee.id ||
@@ -915,16 +925,6 @@ export function resolveCommitteeProctorDuty(
   if (linkedTeacher) {
     return {
       proctorName: linkedTeacher.name.trim(),
-      reserve1: '',
-      reserve2: '',
-      fromSchedule: false,
-    };
-  }
-
-  // 3. Explicit non-placeholder proctorName saved directly on the committee
-  if (isRealProctorName(committee.proctorName)) {
-    return {
-      proctorName: committee.proctorName.trim(),
       reserve1: '',
       reserve2: '',
       fromSchedule: false,

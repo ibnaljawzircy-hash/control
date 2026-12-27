@@ -274,6 +274,54 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidBrandFontDoc(data, workspaceId, fontDocId) {
+      return isValidId(data.id) &&
+        data.id == fontDocId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.slot is string && data.slot.size() <= 16 &&
+        data.slot in ['regular', 'bold'] &&
+        isNonEmptyString(data.revision, 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (
+          (
+            data.kind == 'meta' &&
+            data.id == data.slot &&
+            data.keys().hasAll([
+              'id', 'ownerId', 'workspaceId', 'kind', 'slot',
+              'fileName', 'size', 'chunkCount', 'revision', 'uploadedAt',
+              'createdAt', 'updatedAt'
+            ]) &&
+            data.keys().hasOnly([
+              'id', 'ownerId', 'workspaceId', 'kind', 'slot',
+              'fileName', 'size', 'chunkCount', 'revision', 'uploadedAt',
+              'createdAt', 'updatedAt'
+            ]) &&
+            isNonEmptyString(data.fileName, 200) &&
+            data.size is number && data.size >= 1 && data.size <= 15728640 &&
+            data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 40 &&
+            isNonEmptyString(data.uploadedAt, 64)
+          ) ||
+          (
+            data.kind == 'chunk' &&
+            data.keys().hasAll([
+              'id', 'ownerId', 'workspaceId', 'kind', 'slot',
+              'chunkIndex', 'revision', 'dataBase64',
+              'createdAt', 'updatedAt'
+            ]) &&
+            data.keys().hasOnly([
+              'id', 'ownerId', 'workspaceId', 'kind', 'slot',
+              'chunkIndex', 'revision', 'dataBase64',
+              'createdAt', 'updatedAt'
+            ]) &&
+            data.chunkIndex is number && data.chunkIndex >= 0 && data.chunkIndex < 40 &&
+            isNonEmptyString(data.dataBase64, 750000)
+          )
+        );
+    }
+
     // ==================== COLLECTION RULES ====================
 
     match /admins/{adminId} {
@@ -626,6 +674,62 @@ service cloud.firestore {
           );
 
         allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(archiveId) &&
+          ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
+      }
+
+      // ---------------- SHARED BRAND FONTS SUBCOLLECTION ----------------
+      match /brandFonts/{fontDocId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(fontDocId) && (
+          (resource == null && hasWorkspaceAccess(workspaceId)) ||
+          (resource != null && existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) ||
+          isAdmin()
+        );
+
+        allow list: if isSignedIn() &&
+          existing().workspaceId == workspaceId &&
+          hasWorkspaceAccess(workspaceId);
+
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(fontDocId) &&
+          isValidBrandFontDoc(incoming(), workspaceId, fontDocId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasWorkspaceAccess(workspaceId);
+
+        allow update: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(fontDocId) &&
+          isValidBrandFontDoc(incoming(), workspaceId, fontDocId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().kind == existing().kind &&
+          incoming().slot == existing().slot &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              hasWorkspaceAccess(workspaceId) && (
+                (
+                  existing().kind == 'meta' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'fileName', 'size', 'chunkCount', 'revision', 'uploadedAt', 'updatedAt'
+                  ])
+                ) ||
+                (
+                  existing().kind == 'chunk' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'chunkIndex', 'revision', 'dataBase64', 'updatedAt'
+                  ])
+                )
+              )
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(fontDocId) &&
           ((existing().workspaceId == workspaceId && hasWorkspaceAccess(workspaceId)) || isAdmin());
       }
     }

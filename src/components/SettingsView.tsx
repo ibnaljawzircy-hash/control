@@ -6,12 +6,14 @@ import {
   Coffee,
   Download,
   FileSpreadsheet,
+  FileText,
   Lock,
   LockOpen,
   Play,
   Plus,
   RotateCcw,
   Save,
+  ShieldCheck,
   SlidersHorizontal,
   Type,
   Upload,
@@ -56,11 +58,25 @@ import { AutoDistributeCommitteesCard } from './AutoDistributeCommitteesCard';
 import { CommitteesManagerView } from './CommitteesManagerView';
 import { CommitteeStickersModal } from './CommitteeStickersModal';
 import { QuestionEnvelopeModal } from './QuestionEnvelopeModal';
+import { EnvelopeStickersModal } from './EnvelopeStickersModal';
+import { QuestionsSubmissionModal } from './QuestionsSubmissionModal';
+import { GradeAdjustmentModal } from './GradeAdjustmentModal';
+import { LateStudentReportModal } from './LateStudentReportModal';
+import { EnvelopeOpeningMinutesModal } from './EnvelopeOpeningMinutesModal';
+import { CheatingReportModal } from './CheatingReportModal';
+import { QuestionErrorReportModal } from './QuestionErrorReportModal';
+import { AnswerSheetsReceiptModal } from './AnswerSheetsReceiptModal';
+import { DailyPapersFlowModal } from './DailyPapersFlowModal';
+import { AttendanceAbsenceReportModal } from './AttendanceAbsenceReportModal';
+import { AnswerSheetHandoverModal } from './AnswerSheetHandoverModal';
 import { BrandFontModal } from './BrandFontModal';
+import { ControlMembersPanel } from './ControlMembersPanel';
+import { ExamFormsView } from './ExamFormsView';
 import { ProctorScheduleMatrix } from './ProctorScheduleMatrix';
 import { TeachersManagementPanel } from './TeachersManagementPanel';
 import { LatinDateInput, LatinTimeInput } from './LatinDateTimeInputs';
 import { getBrandFontStatus, subscribeBrandFontChange } from '../utils/brandFont';
+import { formatActionError } from '../utils/errorFormat';
 
 interface SettingsViewProps {
   mode?: 'settings' | 'halls';
@@ -119,7 +135,12 @@ interface SettingsViewProps {
   onDeleteTeacher: (id: string) => Promise<unknown>;
 }
 
-export type SettingsSubTab = 'schedule' | 'committees_excel' | 'teachers';
+export type SettingsSubTab =
+  | 'control_members'
+  | 'forms'
+  | 'schedule'
+  | 'committees_excel'
+  | 'teachers';
 
 const STAGE_HEADER_STYLES = [
   'bg-sky-50/90 dark:bg-sky-950/35 text-sky-950 dark:text-sky-100 border-sky-200 dark:border-sky-900/70',
@@ -242,6 +263,17 @@ export function SettingsView({
   const [importingPreDistributed, setImportingPreDistributed] = useState(false);
   const [stickersModalOpen, setStickersModalOpen] = useState(false);
   const [envelopeModalOpen, setEnvelopeModalOpen] = useState(false);
+  const [envelopeStickersModalOpen, setEnvelopeStickersModalOpen] = useState(false);
+  const [questionsSubmissionModalOpen, setQuestionsSubmissionModalOpen] = useState(false);
+  const [gradeAdjustmentModalOpen, setGradeAdjustmentModalOpen] = useState(false);
+  const [lateStudentReportModalOpen, setLateStudentReportModalOpen] = useState(false);
+  const [envelopeOpeningMinutesModalOpen, setEnvelopeOpeningMinutesModalOpen] = useState(false);
+  const [cheatingReportModalOpen, setCheatingReportModalOpen] = useState(false);
+  const [questionErrorReportModalOpen, setQuestionErrorReportModalOpen] = useState(false);
+  const [answerSheetsReceiptModalOpen, setAnswerSheetsReceiptModalOpen] = useState(false);
+  const [dailyPapersFlowModalOpen, setDailyPapersFlowModalOpen] = useState(false);
+  const [attendanceAbsenceReportModalOpen, setAttendanceAbsenceReportModalOpen] = useState(false);
+  const [answerSheetHandoverModalOpen, setAnswerSheetHandoverModalOpen] = useState(false);
   const [brandFontModalOpen, setBrandFontModalOpen] = useState(false);
   const [brandFontActive, setBrandFontActive] = useState<boolean>(
     () => getBrandFontStatus().active
@@ -335,7 +367,7 @@ export function SettingsView({
           : `تم فتح يوم ${dayName} للاختبارات وتحديث الجدول وشاشات اللجان فوراً.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة اليوم');
+      setErrorMsg(formatActionError(err, 'تعذر تحديث حالة اليوم'));
     } finally {
       setSavingSchedule(false);
     }
@@ -371,7 +403,7 @@ export function SettingsView({
           : `تم فتح يوم ${dayName} لـ «${stageName}» للاختبارات.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة اليوم');
+      setErrorMsg(formatActionError(err, 'تعذر تحديث حالة اليوم'));
     } finally {
       setSavingSchedule(false);
     }
@@ -422,7 +454,7 @@ export function SettingsView({
         `تمت إضافة يوم ${nextDayName}${computed ? ` (${computed.hijri})` : ''} إلى جدول الاختبارات.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر إضافة اليوم');
+      setErrorMsg(formatActionError(err, 'تعذر إضافة اليوم'));
     } finally {
       setSavingSchedule(false);
     }
@@ -446,7 +478,7 @@ export function SettingsView({
       await persistStages(nextStages, activeStageId, { activeDayId: nextActiveDayId });
       showToast(`تم حذف يوم ${dayName} الإضافي من جدول الاختبارات.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف اليوم');
+      setErrorMsg(formatActionError(err, 'تعذر حذف اليوم'));
     } finally {
       setSavingSchedule(false);
     }
@@ -496,7 +528,7 @@ export function SettingsView({
         'تم حفظ جداول جميع المراحل الدراسية وأوقات الفسحة وتعميمها لحظياً على اللجان وشاشات المعلمين.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ الجدول');
+      setErrorMsg(formatActionError(err, 'تعذر حفظ الجدول'));
     } finally {
       setSavingSchedule(false);
     }
@@ -526,7 +558,7 @@ export function SettingsView({
         'تمت استعادة الجدول الافتراضي (فترة واحدة: الأحد رياضيات، الاثنين علوم، الثلاثاء لغة إنجليزية، الأربعاء لغة عربية، مع إغلاق الخميس والفترة الثانية).'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر استعادة الجدول الافتراضي');
+      setErrorMsg(formatActionError(err, 'تعذر استعادة الجدول الافتراضي'));
     } finally {
       setSavingSchedule(false);
     }
@@ -551,7 +583,7 @@ export function SettingsView({
         `تم تفعيل المعاينة الحية (${selectedStage.name}): ${label} — راقب العداد الدائري على شاشة اللجان وشاشة المعلم.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تفعيل المعاينة');
+      setErrorMsg(formatActionError(err, 'تعذر تفعيل المعاينة'));
     }
   };
 
@@ -564,7 +596,7 @@ export function SettingsView({
       });
       showToast('تمت العودة للتوقيت التلقائي الحقيقي حسب الساعة.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر إعادة الضبط');
+      setErrorMsg(formatActionError(err, 'تعذر إعادة الضبط'));
     }
   };
 
@@ -647,14 +679,14 @@ export function SettingsView({
       setParsedStudentRows([]);
       setParsedSummary([]);
       setParsedHasUnassigned(false);
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر قراءة ملف الإكسل');
+      setErrorMsg(formatActionError(err, 'تعذر قراءة ملف الإكسل'));
     } finally {
       e.target.value = '';
     }
   };
 
   const handleConfirmCommitteesImport = async () => {
-    if (parsedStudentRows.length === 0) return;
+    if (parsedStudentRows.length === 0 || importingCommittees) return;
     setImportingCommittees(true);
     setErrorMsg(null);
     try {
@@ -693,7 +725,7 @@ export function SettingsView({
         );
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر اعتماد استيراد اللجان');
+      setErrorMsg(formatActionError(err, 'تعذر اعتماد استيراد اللجان'));
     } finally {
       setImportingCommittees(false);
     }
@@ -715,14 +747,14 @@ export function SettingsView({
     } catch (err) {
       setPreDistributedRows([]);
       setPreDistributedSummary([]);
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر قراءة ملف اللجان');
+      setErrorMsg(formatActionError(err, 'تعذر قراءة ملف اللجان'));
     } finally {
       e.target.value = '';
     }
   };
 
   const handleConfirmPreDistributedImport = async () => {
-    if (preDistributedRows.length === 0) return;
+    if (preDistributedRows.length === 0 || importingPreDistributed) return;
     setImportingPreDistributed(true);
     setErrorMsg(null);
     try {
@@ -737,7 +769,7 @@ export function SettingsView({
         `تم استيراد ${res.committeesCount} لجنة و ${res.studentsCount} طالب بأرقام جلوسهم وجميع بياناتهم بنجاح.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر اعتماد استيراد اللجان');
+      setErrorMsg(formatActionError(err, 'تعذر اعتماد استيراد اللجان'));
     } finally {
       setImportingPreDistributed(false);
     }
@@ -763,6 +795,8 @@ export function SettingsView({
             >
               {(
                 [
+                  ['control_members', 'أعضاء الكنترول', ShieldCheck],
+                  ['forms', 'النماذج', FileText],
                   ['committees_excel', 'القاعات والتوزيع', SlidersHorizontal],
                   ['schedule', 'الجدول والتوقيت', CalendarClock],
                   ['teachers', 'المعلمون والمراقبون', Users],
@@ -817,6 +851,43 @@ export function SettingsView({
         <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300">
           {errorMsg}
         </div>
+      )}
+
+      {/* SUB-TAB -1: CONTROL ROOM BASIC PROFILE & MEMBERS */}
+      {effectiveSubTab === 'control_members' && (
+        <ControlMembersPanel
+          session={session}
+          teachers={teachers}
+          onSaveProfile={async (controlProfile) => {
+            await onUpdateSession({ controlProfile });
+          }}
+          onSuccess={(msg) => showToast(msg)}
+          onError={(msg) => setErrorMsg(msg)}
+        />
+      )}
+
+      {/* SUB-TAB 0: EXAM FORMS & OFFICIAL TEMPLATES */}
+      {effectiveSubTab === 'forms' && (
+        <ExamFormsView
+          session={session}
+          stages={stages}
+          committees={sortedCommittees}
+          teachers={teachers}
+          onOpenAnswerSheetHandover={() => setAnswerSheetHandoverModalOpen(true)}
+          onOpenAttendanceAbsenceReport={() => setAttendanceAbsenceReportModalOpen(true)}
+          onOpenDailyPapersFlow={() => setDailyPapersFlowModalOpen(true)}
+          onOpenAnswerSheetsReceipt={() => setAnswerSheetsReceiptModalOpen(true)}
+          onOpenQuestionErrorReport={() => setQuestionErrorReportModalOpen(true)}
+          onOpenCheatingReport={() => setCheatingReportModalOpen(true)}
+          onOpenEnvelopeOpeningMinutes={() => setEnvelopeOpeningMinutesModalOpen(true)}
+          onOpenLateStudentReport={() => setLateStudentReportModalOpen(true)}
+          onOpenGradeAdjustment={() => setGradeAdjustmentModalOpen(true)}
+          onOpenQuestionsSubmission={() => setQuestionsSubmissionModalOpen(true)}
+          onOpenQuestionEnvelope={() => setEnvelopeModalOpen(true)}
+          onOpenEnvelopeStickers={() => setEnvelopeStickersModalOpen(true)}
+          onOpenCommitteeStickers={() => setStickersModalOpen(true)}
+          onShowAllQr={onShowAllQr}
+        />
       )}
 
       {/* SUB-TAB 1: MULTI-STAGE SCHEDULE & TIMINGS */}
@@ -1601,6 +1672,7 @@ export function SettingsView({
             committees={committees}
             stages={sessionStages}
             defaultStageId={defaultStageId}
+            teachers={teachers}
             schedule={schedule}
             schedulesByStageId={schedulesByStageId}
             onUpdateSession={onUpdateSession}
@@ -1900,6 +1972,95 @@ export function SettingsView({
         session={session}
         committees={committees}
         onClose={() => setEnvelopeModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <EnvelopeStickersModal
+        open={envelopeStickersModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setEnvelopeStickersModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <QuestionsSubmissionModal
+        open={questionsSubmissionModalOpen}
+        session={session}
+        stages={stages}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setQuestionsSubmissionModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <GradeAdjustmentModal
+        open={gradeAdjustmentModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setGradeAdjustmentModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <LateStudentReportModal
+        open={lateStudentReportModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setLateStudentReportModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <EnvelopeOpeningMinutesModal
+        open={envelopeOpeningMinutesModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setEnvelopeOpeningMinutesModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <CheatingReportModal
+        open={cheatingReportModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setCheatingReportModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <QuestionErrorReportModal
+        open={questionErrorReportModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setQuestionErrorReportModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <AnswerSheetsReceiptModal
+        open={answerSheetsReceiptModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setAnswerSheetsReceiptModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <DailyPapersFlowModal
+        open={dailyPapersFlowModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setDailyPapersFlowModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <AttendanceAbsenceReportModal
+        open={attendanceAbsenceReportModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setAttendanceAbsenceReportModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+      <AnswerSheetHandoverModal
+        open={answerSheetHandoverModalOpen}
+        session={session}
+        committees={committees}
+        teachers={teachers}
+        onClose={() => setAnswerSheetHandoverModalOpen(false)}
         onSuccess={(msg) => showToast(msg)}
       />
       <BrandFontModal

@@ -1,0 +1,325 @@
+import {
+  AlertTriangle,
+  ClipboardCheck,
+  ClipboardList,
+  Clock,
+  FileCheck2,
+  FileEdit,
+  FileSpreadsheet,
+  FileText,
+  FileWarning,
+  FolderOpen,
+  FolderPlus,
+  PhoneCall,
+  Printer,
+  QrCode,
+  StickyNote,
+  Tags,
+} from 'lucide-react';
+import { Committee, ExamSession, StageSchedule, TeacherRecord } from '../types/control';
+
+interface ExamFormsViewProps {
+  session: ExamSession;
+  stages: StageSchedule[];
+  committees: Committee[];
+  teachers: TeacherRecord[];
+  onOpenAnswerSheetHandover: () => void;
+  onOpenAttendanceAbsenceReport: () => void;
+  onOpenDailyPapersFlow: () => void;
+  onOpenAnswerSheetsReceipt: () => void;
+  onOpenQuestionErrorReport: () => void;
+  onOpenCheatingReport: () => void;
+  onOpenEnvelopeOpeningMinutes: () => void;
+  onOpenLateStudentReport: () => void;
+  onOpenGradeAdjustment: () => void;
+  onOpenQuestionsSubmission: () => void;
+  onOpenQuestionEnvelope: () => void;
+  onOpenEnvelopeStickers: () => void;
+  onOpenCommitteeStickers: () => void;
+  onShowAllQr: () => void;
+}
+
+export function ExamFormsView({
+  committees,
+  teachers,
+  onOpenAnswerSheetHandover,
+  onOpenAttendanceAbsenceReport,
+  onOpenDailyPapersFlow,
+  onOpenAnswerSheetsReceipt,
+  onOpenQuestionErrorReport,
+  onOpenCheatingReport,
+  onOpenEnvelopeOpeningMinutes,
+  onOpenLateStudentReport,
+  onOpenGradeAdjustment,
+  onOpenQuestionsSubmission,
+  onOpenQuestionEnvelope,
+  onOpenEnvelopeStickers,
+  onOpenCommitteeStickers,
+  onShowAllQr,
+}: ExamFormsViewProps) {
+  const totalStudents = committees.reduce(
+    (sum, c) => sum + (c.students?.length || c.studentCount || 0),
+    0
+  );
+
+  const builtInForms = [
+    {
+      id: 'answer-sheet-handover',
+      title: 'كشف تسليم أوراق الإجابة',
+      description:
+        'كشف توقيع الطلاب (1–26) عند تسليم أوراق الإجابة داخل اللجنة (م، الصف، الاسم، وتوقيع الطالب مع المادة والفترة والتاريخ، وتذييل اسم الملاحظ وتوقيعه) بتعبئة تلقائية لكل اللجان أو كشف يدوي.',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: FileCheck2,
+      iconTone:
+        'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-900/60',
+      buttonLabel: 'فتح وتجهيز الكشوف',
+      onOpen: onOpenAnswerSheetHandover,
+    },
+    {
+      id: 'attendance-absence-report',
+      title: 'تقرير عن حضور وغياب الطلاب أثناء الاختبارات',
+      description:
+        'حصر الغائبين للفترتين، جدول الاتصال بالطلاب الغائبين (1–10)، إحصائية اللجان، توقيعات مشرف الكنترول والمتصل ومدير المدرسة، وتعليمات المتابعة.',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: PhoneCall,
+      iconTone:
+        'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/60',
+      buttonLabel: 'فتح وتعبئة التقرير',
+      onOpen: onOpenAttendanceAbsenceReport,
+    },
+    {
+      id: 'daily-papers-flow',
+      title: 'حركة سير أوراق إجابات الطلاب اليومية أثناء الاختبارات',
+      description:
+        'نموذج الهيئة الملكية بينبع (RC.S.0.P00.F00 — ابن الجوزي للموهوبين) لتوثيق استلام الأوراق بعد اللجنة والتصحيح والتدقيق والرصد والحفظ (الاسم وتحته التوقيع بمساحة واسعة).',
+      meta: 'A4 أفقي · PDF / طباعة',
+      icon: FileSpreadsheet,
+      iconTone:
+        'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60',
+      buttonLabel: 'فتح وتعبئة النموذج',
+      onOpen: onOpenDailyPapersFlow,
+    },
+    {
+      id: 'answer-sheets-receipt',
+      title: 'سجل استلام أوراق الإجابة من الملاحظين',
+      description:
+        'كشف استلام أوراق الإجابة للجان (1–11) يشمل اسم الملاحظ، الحاضرين، الغائبين، المجموع الكلي التلقائي، عدد محاضر الغش، الملاحظات والمستلم.',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: ClipboardList,
+      iconTone:
+        'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/60',
+      buttonLabel: 'فتح وتعبئة السجل',
+      onOpen: onOpenAnswerSheetsReceipt,
+    },
+    {
+      id: 'question-error-report',
+      title: 'نموذج محضر حدوث خطأ في الأسئلة',
+      description:
+        'توثيق الأخطاء الواردة في الأسئلة، قرار اللجنة (إهداء الدرجة أو إعادة توزيعها)، جدول الدرجة السابقة والحالية، وتوقيعات معلم المادة ولجنة الكنترول ووكيل المدرسة.',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: FileWarning,
+      iconTone:
+        'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60',
+      buttonLabel: 'فتح وتعبئة المحضر',
+      onOpen: onOpenQuestionErrorReport,
+    },
+    {
+      id: 'cheating-report',
+      title: 'نموذج محضر غش طالب',
+      description:
+        'محضر ضبط مخالفة غش أو محاولة غش أو إساءة في ورقة الإجابة مع بيانات الطالب ورقم الجلوس وتوقيع الطالب والملاحظ ورئيس لجنة النظام والمراقبة ومدير المدرسة.',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: AlertTriangle,
+      iconTone:
+        'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/60',
+      buttonLabel: 'فتح وتعبئة المحضر',
+      onOpen: onOpenCheatingReport,
+    },
+    {
+      id: 'envelope-opening-minutes',
+      title: 'نموذج محضر فتح المظاريف',
+      description:
+        'توثيق فتح مظاريف الأسئلة (اليوم، التاريخ، الساعة، المادة، الصف، الفصل والدور، سلامة المظروف، أعضاء لجنة الفتح واعتماد رئيس الكنترول ومدير المدرسة).',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: FolderOpen,
+      iconTone:
+        'bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-900/60',
+      buttonLabel: 'فتح وتعبئة المحضر',
+      onOpen: onOpenEnvelopeOpeningMinutes,
+    },
+    {
+      id: 'late-student-report',
+      title: 'محضر تأخر طالب أكثر من (15) دقيقة / تكرار تأخر',
+      description:
+        'توثيق تأخر الطالب مع مساحة مسطّرة لأسباب التأخر وقرار لجنة التحكم والضبط واعتماد وختم مدير المدرسة وتوقيع الطالب / ولي الأمر بالعلم.',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: Clock,
+      iconTone:
+        'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60',
+      buttonLabel: 'فتح وتعبئة المحضر',
+      onOpen: onOpenLateStudentReport,
+    },
+    {
+      id: 'grade-adjustment',
+      title: 'نموذج تعديل درجة',
+      description:
+        'طلب رسمي موجه لمدير المدرسة لتعديل درجة طالب أو أكثر (قبل وبعد التعديل، سبب التعديل، مدخل البيانات، قرار الموافقة وتوقيع مدير المدرسة) جاهز للطباعة وPDF.',
+      meta: 'A4 طولي · PDF / طباعة',
+      icon: FileEdit,
+      iconTone:
+        'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-900/60',
+      buttonLabel: 'فتح وتعبئة النموذج',
+      onOpen: onOpenGradeAdjustment,
+    },
+    {
+      id: 'questions-submission',
+      title: 'نموذج متابعة تسليم أسئلة الاختبارات',
+      description:
+        'متابعة استلام أسئلة الاختبار، نموذج الإجابة، كرت الإجابة، والأسئلة البديلة ونموذجها حسب الجدول ومعلمي المواد مع التصدير بصيغة PDF.',
+      meta: 'كشف متابعة · PDF / إكسل',
+      icon: ClipboardCheck,
+      iconTone:
+        'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/60',
+      buttonLabel: 'فتح كشف المتابعة',
+      onOpen: onOpenQuestionsSubmission,
+    },
+    {
+      id: 'envelope-stickers',
+      title: 'ملصق مظروف الأسئلة (أصل وبديل — A4)',
+      description:
+        'ملصقات مظاريف الأسئلة بالهوية الرسمية (يمين الأصل ويسار البديل — مادتان في كل صفحة A4) مع تعبئة وتعديل اسم المعلم وإضافة ملصقات جديدة.',
+      meta: 'A4 أفقي · أصل + بديل',
+      icon: Tags,
+      iconTone:
+        'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60',
+      buttonLabel: 'فتح وتجهيز الملصقات',
+      onOpen: onOpenEnvelopeStickers,
+    },
+    {
+      id: 'question-envelope',
+      title: 'نموذج مظروف فتح الأسئلة',
+      description:
+        'تجهيز وطباعة مظاريف فتح الأسئلة لكل لجنة حسب اليوم والمادة والمرحلة تلقائياً.',
+      meta: `${committees.length} لجنة`,
+      icon: FileText,
+      iconTone:
+        'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/60',
+      buttonLabel: 'فتح ومعاينة النموذج',
+      onOpen: onOpenQuestionEnvelope,
+    },
+    {
+      id: 'committee-stickers',
+      title: 'بطاقات مقاعد الاختبار (استكرات اللجان A4)',
+      description:
+        'معاينة وتصدير بطاقات مقاعد الطلاب بقياس A4 (8 بطاقات في الصفحة) مع الشعار.',
+      meta: `${totalStudents} طالب`,
+      icon: StickyNote,
+      iconTone:
+        'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60',
+      buttonLabel: 'فتح ومعاينة النموذج',
+      onOpen: onOpenCommitteeStickers,
+    },
+    {
+      id: 'committee-qrcodes',
+      title: 'نموذج باركود قاعات اللجان',
+      description:
+        'طباعة بطاقات الباركود الرسمية للجان الدخول السريع لشاشة المعلم مشرف اللجنة.',
+      meta: `${committees.length} لجنة · ${teachers.length} معلم`,
+      icon: QrCode,
+      iconTone:
+        'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/60',
+      buttonLabel: 'عرض وطباعة الباركود',
+      onOpen: onShowAllQr,
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* Header Card */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                النماذج والمطبوعات الرسمية للاختبارات
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                مركز موحد لجميع نماذج سير أعمال الاختبارات المرتبطة تلقائياً ببيانات اللجان، الجدول، الطلاب، والمعلمين، والمطبوعة بخط الهوية المعتمد.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 shrink-0">
+            <Printer className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+            <span>النماذج المتوفرة حالياً: {builtInForms.length}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Ready Forms Grid */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+          النماذج المفعّلة حالياً
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {builtInForms.map((form) => {
+            const Icon = form.icon;
+            return (
+              <div
+                key={form.id}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-4 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div
+                      className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${form.iconTone}`}
+                    >
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                      {form.meta}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {form.title}
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      {form.description}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={form.onOpen}
+                  className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-bold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-900 hover:text-white dark:hover:bg-slate-100 dark:hover:text-slate-900 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  {form.buttonLabel}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Upcoming Custom Forms Slot */}
+      <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-6 sm:p-8 text-center space-y-2">
+        <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+          <FolderPlus className="w-5 h-5" aria-hidden="true" />
+        </div>
+        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+          مساحة النماذج المخصّصة جاهزة للإدراج
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
+          سيتم إضافة وبرمجة كل نموذج جديد تزوّدنا به هنا مباشرة، مع ربطه تلقائياً ببيانات الاختبارات واللجان واليوم والتاريخ ليكون جاهزاً للمعاينة والطباعة الفورية.
+        </p>
+      </div>
+    </div>
+  );
+}

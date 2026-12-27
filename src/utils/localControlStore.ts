@@ -125,6 +125,12 @@ export function createDefaultLocalState(): ControlRoomState {
       period1: { ...d.period1 },
       period2: { ...d.period2 },
     })),
+    controlProfile: {
+      schoolPrincipal: 'عبدالعزيز بن محمد الشهري',
+      examCommitteeChair: '',
+      controlHead: 'حسن محمد الزهراني',
+      controlMembers: [],
+    },
     simulationTime: null,
     simulationStartedAt: null,
   };
