@@ -64,6 +64,30 @@ export function ExamFormsView({
 
   const builtInForms = [
     {
+      id: 'question-envelope',
+      title: 'طباعة مظروف فتح الأسئلة',
+      description:
+        'تجهيز وطباعة مظاريف فتح الأسئلة لكل لجنة حسب اليوم والمادة والمرحلة تلقائياً.',
+      meta: `${committees.length} لجنة · A4`,
+      icon: FileText,
+      iconTone:
+        'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/60',
+      buttonLabel: 'طباعة مظروف فتح الأسئلة',
+      onOpen: onOpenQuestionEnvelope,
+    },
+    {
+      id: 'committee-stickers',
+      title: 'طباعة استكرات اللجان (بطاقات مقاعد الاختبار A4)',
+      description:
+        'معاينة وطباعة وتصدير استكرات اللجان وبطاقات مقاعد الطلاب بقياس A4 (8 بطاقات في الصفحة) مع الشعار.',
+      meta: `${totalStudents} طالب · A4`,
+      icon: StickyNote,
+      iconTone:
+        'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60',
+      buttonLabel: 'طباعة استكرات اللجان',
+      onOpen: onOpenCommitteeStickers,
+    },
+    {
       id: 'answer-sheet-handover',
       title: 'كشف تسليم أوراق الإجابة',
       description:
@@ -194,30 +218,6 @@ export function ExamFormsView({
         'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60',
       buttonLabel: 'فتح وتجهيز الملصقات',
       onOpen: onOpenEnvelopeStickers,
-    },
-    {
-      id: 'question-envelope',
-      title: 'نموذج مظروف فتح الأسئلة',
-      description:
-        'تجهيز وطباعة مظاريف فتح الأسئلة لكل لجنة حسب اليوم والمادة والمرحلة تلقائياً.',
-      meta: `${committees.length} لجنة`,
-      icon: FileText,
-      iconTone:
-        'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/60',
-      buttonLabel: 'فتح ومعاينة النموذج',
-      onOpen: onOpenQuestionEnvelope,
-    },
-    {
-      id: 'committee-stickers',
-      title: 'بطاقات مقاعد الاختبار (استكرات اللجان A4)',
-      description:
-        'معاينة وتصدير بطاقات مقاعد الطلاب بقياس A4 (8 بطاقات في الصفحة) مع الشعار.',
-      meta: `${totalStudents} طالب`,
-      icon: StickyNote,
-      iconTone:
-        'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-900/60',
-      buttonLabel: 'فتح ومعاينة النموذج',
-      onOpen: onOpenCommitteeStickers,
     },
     {
       id: 'committee-qrcodes',

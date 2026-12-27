@@ -1696,8 +1696,6 @@ export function SettingsView({
                     uploadedRows={parsedStudentRows.length > 0 ? parsedStudentRows : undefined}
                     onAutoDistribute={onAutoDistributeCommittees}
                     onDownloadTemplate={downloadCommitteesExcelTemplate}
-                    onOpenEnvelopePreview={() => setEnvelopeModalOpen(true)}
-                    onOpenStickersPreview={() => setStickersModalOpen(true)}
                     onTriggerImportCommittees={() => preDistributedFileInputRef.current?.click()}
                     onTriggerUpload={() => committeeFileInputRef.current?.click()}
                     onClearUploaded={() => {
