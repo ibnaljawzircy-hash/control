@@ -28,6 +28,43 @@ export function buildControlUrl(token: string): string {
   return `${getPublicOrigin()}/?control=${encodeURIComponent(token)}`;
 }
 
+/** الشاشات التي لها رابط مستقل بدون تبويبات */
+export const SCREEN_LABELS = {
+  board: 'شاشة اللجان',
+  papers: 'سجل سير أوراق الاختبارات',
+  log: 'سجل الطلبات',
+  proctor: 'شاشة المعلم',
+  reports: 'التقارير',
+} as const;
+export type ScreenId = keyof typeof SCREEN_LABELS;
+
+export function buildScreenUrl(screen: ScreenId): string {
+  return `${getPublicOrigin()}/?screen=${screen}`;
+}
+
+export function getScreenFromUrl(): ScreenId | null {
+  const screen = new URLSearchParams(window.location.search).get('screen');
+  return screen && Object.hasOwn(SCREEN_LABELS, screen) ? (screen as ScreenId) : null;
+}
+
+/** يسجل الجهاز كجهاز كنترول. يعيد null عند النجاح أو نص المشكلة */
+export async function claimControlWithPin(pin: string): Promise<string | null> {
+  if (!supabase) return 'غير متصل بقاعدة البيانات';
+  const { data, error } = await supabase.rpc('claim_control_pin', { p_pin: pin });
+  if (error) throw formatSupabaseError(error, 'claim_control_pin');
+  const kind = (data as { kind?: string } | null)?.kind;
+  if (kind === 'control') return null;
+  if (kind === 'locked') return 'محاولات خاطئة كثيرة. حاول بعد ساعة أو استخدم رابط دخول الكنترول.';
+  if (kind === 'not_set') return 'لم يُحدَّد رقم سري بعد. حدده من الإعدادات على جهاز كنترول مسجل.';
+  return 'الرقم السري غير صحيح.';
+}
+
+export async function setControlPin(pin: string): Promise<void> {
+  if (!supabase) throw new Error('غير متصل بقاعدة البيانات');
+  const { error } = await supabase.rpc('set_control_pin', { p_pin: pin });
+  if (error) throw formatSupabaseError(error, 'set_control_pin');
+}
+
 /** يقرأ الرمز من الرابط ثم يحذفه من شريط العنوان، فلا يجدد تحديث الصفحة الصلاحية */
 export function takeUrlTokens(): { committeeToken: string | null; controlToken: string | null } {
   const params = new URLSearchParams(window.location.search);

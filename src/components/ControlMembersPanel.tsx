@@ -32,6 +32,7 @@ import {
 } from '../utils/controlProfile';
 import { formatActionError } from '../utils/errorFormat';
 import { ControlAccessLinkCard } from './ControlAccessLinkCard';
+import { ScreenLinksCard } from './ScreenLinksCard';
 
 interface ControlMembersPanelProps {
   session: ExamSession;
@@ -341,6 +342,7 @@ export function ControlMembersPanel({
       </div>
 
       <ControlAccessLinkCard />
+      <ScreenLinksCard />
 
       {/* Leadership Cards (مدير المدرسة · رئيس لجنة الاختبارات · رئيس الكنترول) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

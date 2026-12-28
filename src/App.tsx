@@ -67,6 +67,8 @@ import { ExamPapersTrackingView } from './components/ExamPapersTrackingView';
 import { ProctorPortalView } from './components/ProctorPortalView';
 import { SettingsSubTab, SettingsView } from './components/SettingsView';
 import { ReportsView } from './components/ReportsView';
+import { PinLoginForm } from './components/PinLoginForm';
+import { getScreenFromUrl } from './utils/accessLinks';
 import { QrCodeModal } from './components/QrCodeModal';
 
 type ActiveTab = 'board' | 'log' | 'papers' | 'proctor' | 'settings' | 'reports';
@@ -89,8 +91,10 @@ function getInitialTeacherFromUrl(): string | null {
 export default function App() {
   const initialProctorParam = useMemo(() => getInitialTeacherFromUrl(), []);
 
+  // ?screen=papers opens that screen alone, without any navigation tabs
+  const [singleScreen] = useState(getScreenFromUrl);
   const [activeTab, setActiveTab] = useState<ActiveTab>(
-    initialProctorParam ? 'proctor' : 'board'
+    initialProctorParam ? 'proctor' : singleScreen ?? 'board'
   );
   const [proctorCommitteeId, setProctorCommitteeId] = useState<string>(
     initialProctorParam || 'com-1'
@@ -1042,7 +1046,7 @@ export default function App() {
   const handleExitProctorPreview = () => {
     setLockedProctorMode(false);
     setCanReturnToControl(false);
-    setActiveTab('board');
+    setActiveTab(singleScreen ?? 'board');
   };
 
   const handleToggleFullscreen = () => {
@@ -1072,12 +1076,13 @@ export default function App() {
         ? 'مدة الدخول ساعة واحدة. امسح باركود اللجنة مرة أخرى للمتابعة.'
         : access?.kind === 'invalid'
           ? 'اطلب من الكنترول الباركود أو الرابط الجديد.'
-          : 'المعلم: امسح باركود لجنتك. الكنترول: افتح رابط دخول الكنترول.';
+          : 'المعلم: امسح باركود لجنتك. الكنترول: أدخل الرقم السري.';
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
         <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-3">
           <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">{title}</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{hint}</p>
+          <PinLoginForm onSignedIn={refetch} />
         </div>
       </div>
     );
@@ -1177,7 +1182,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F6F9FC] dark:bg-[#080D18] text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Top Bar — Light Institutional RCJY Header */}
-      {!wallboardMode && (
+      {!wallboardMode && !singleScreen && (
         <header className="sticky top-0 z-30 bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-b border-[#0A2A66]/10 dark:border-slate-800/90 shadow-[0_1px_3px_rgba(10,42,102,0.04)] print:hidden">
           <div aria-hidden="true" className="h-[3px] w-full rcjy-top-ribbon" />
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 h-15 md:h-16 flex items-center justify-between gap-4 md:gap-8">
@@ -2046,7 +2051,7 @@ export default function App() {
               onAddStudent={addStudent}
               onUpdatePapers={updateCommitteePapers}
               onShowQr={handleShowSingleQr}
-              onBackToControl={() => setActiveTab('board')}
+              onBackToControl={singleScreen ? undefined : () => setActiveTab('board')}
             />
           );
         })()}
@@ -2070,7 +2075,7 @@ export default function App() {
       )}
 
       {/* Mobile Thumb-Zone Bottom Tab Bar */}
-      {!wallboardMode && (
+      {!wallboardMode && !singleScreen && (
         <nav
           aria-label="التنقل السريع للجوال"
           className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#0A2A66]/10 dark:border-slate-800/80 shadow-[0_-2px_10px_rgba(10,42,102,0.05)] pb-safe print:hidden"
