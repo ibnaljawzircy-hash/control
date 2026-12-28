@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Coffee,
   Download,
@@ -163,6 +165,69 @@ function cloneStage(stage: StageSchedule): StageSchedule {
       period2: { ...d.period2 },
     })),
   };
+}
+
+/** One-row tab strip: slides by finger or arrows, and brings the open tab into view by itself */
+function SlidingTabStrip({ activeKey, children }: { activeKey: string; children: React.ReactNode }) {
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState({ right: false, left: false });
+
+  const measure = () => {
+    const el = stripRef.current;
+    if (!el) return;
+    // Right-to-left strip: it starts at the right edge and scrolls towards the left
+    const moved = Math.abs(el.scrollLeft);
+    const max = el.scrollWidth - el.clientWidth;
+    const next = { right: moved > 4, left: moved < max - 4 };
+    setMore((prev) => (prev.right === next.right && prev.left === next.left ? prev : next));
+  };
+
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const showActive = () => {
+      const tab = el.querySelector('[aria-selected="true"]');
+      if (tab) {
+        const box = el.getBoundingClientRect();
+        const rect = tab.getBoundingClientRect();
+        el.scrollBy({ left: rect.left + rect.width / 2 - (box.left + box.width / 2) });
+      }
+      measure();
+    };
+    showActive();
+    const observer = new ResizeObserver(showActive);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeKey]);
+
+  const arrow = (side: 'right' | 'left') => (
+    <button
+      type="button"
+      aria-label={side === 'right' ? 'الأقسام السابقة' : 'بقية الأقسام'}
+      onClick={() =>
+        stripRef.current?.scrollBy({ left: side === 'right' ? 180 : -180, behavior: 'smooth' })
+      }
+      className={`absolute inset-y-0 ${side === 'right' ? 'right-0' : 'left-0'} z-10 w-10 inline-flex items-center justify-center rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0A2A66] dark:text-[#8FB0EC] shadow-[0_0_10px_rgba(10,42,102,0.18)] cursor-pointer`}
+    >
+      {side === 'right' ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
+    </button>
+  );
+
+  return (
+    <div className="relative w-fit max-w-full">
+      {more.right && arrow('right')}
+      <div
+        ref={stripRef}
+        role="tablist"
+        aria-label="أقسام الإعدادات"
+        onScroll={measure}
+        className="flex max-w-full items-center gap-1 p-1 rounded-xl bg-slate-200/65 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 overflow-x-auto overscroll-x-contain no-scrollbar"
+      >
+        {children}
+      </div>
+      {more.left && arrow('left')}
+    </div>
+  );
 }
 
 export function SettingsView({
@@ -829,11 +894,7 @@ export function SettingsView({
           </div>
 
           {/* Row 2: Full-width Clean Segmented Sub-Tab Navigation */}
-          <div
-            role="tablist"
-            aria-label="أقسام الإعدادات"
-            className="inline-flex max-w-full items-center gap-1 p-1 rounded-xl bg-slate-200/65 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 overflow-x-auto no-scrollbar"
-          >
+          <SlidingTabStrip activeKey={effectiveSubTab}>
             {(
               [
                 ['control_members', 'أعضاء الكنترول', ShieldCheck],
@@ -867,7 +928,7 @@ export function SettingsView({
                 </button>
               );
             })}
-          </div>
+          </SlidingTabStrip>
         </div>
       )}
 
