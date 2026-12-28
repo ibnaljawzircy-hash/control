@@ -92,7 +92,16 @@ export async function resolveAccess(): Promise<AccessInfo> {
       : await supabase.rpc('my_access');
   if (res.error) throw formatSupabaseError(res.error, 'access');
   pendingTokens = { committeeToken: null, controlToken: null };
-  return res.data as AccessInfo;
+  const info = res.data as AccessInfo;
+  // A scanned barcode opens its committee on that page only: the main link never reopens it
+  if (
+    info.kind === 'teacher' &&
+    !committeeToken &&
+    !new URLSearchParams(window.location.search).has('teacher')
+  ) {
+    return { kind: 'none' };
+  }
+  return info;
 }
 
 export async function fetchCommitteeTokens(): Promise<Record<string, string>> {
