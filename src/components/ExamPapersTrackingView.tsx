@@ -181,6 +181,35 @@ export function ExamPapersTrackingView({
     }
   };
 
+  /** Marks every step of a grade; when all are marked, a confirmed second tap clears them */
+  const handleAll = async (card: SubjectCard, grade: GradeRow, allDone: boolean) => {
+    const id = `${grade.key}::all`;
+    if (allDone && confirmUndo !== id) {
+      setConfirmUndo(id);
+      window.setTimeout(() => setConfirmUndo((prev) => (prev === id ? null : prev)), 3000);
+      return;
+    }
+    setConfirmUndo(null);
+    setError(null);
+    const now = new Date().toISOString();
+    try {
+      await onUpdatePaperTracking(
+        grade.classIds.map((classId, i) => ({
+          dayId: card.dayId,
+          periodNumber: card.period,
+          stageId: grade.stageId,
+          classId,
+          // Steps marked earlier keep their own time
+          ...Object.fromEntries(
+            STEPS.map(({ field }) => [field, allDone ? null : grade.records[i]?.[field] || now])
+          ),
+        }))
+      );
+    } catch {
+      setError('تعذر حفظ التأشير. تحقق من الاتصال ثم أعد المحاولة.');
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Print identity: the logo stands alone above the line */}
@@ -283,14 +312,35 @@ export function ExamPapersTrackingView({
                 </p>
               )}
               {card.grades.map((grade) => {
-                const percent = toPercent(grade.done, grade.classIds.length * STEPS.length);
+                const total = grade.classIds.length * STEPS.length;
+                const percent = toPercent(grade.done, total);
+                const allDone = grade.done === total;
+                const askingAll = confirmUndo === `${grade.key}::all`;
                 return (
                   <div
                     key={grade.key}
                     className="rounded-xl border border-[#0A2A66]/20 dark:border-slate-700 overflow-hidden print:break-inside-avoid"
                   >
-                    <h3 className="px-3 py-2 flex items-center justify-between gap-2 text-sm font-bold text-[#0A2A66] dark:text-white bg-[#EEF2F9] dark:bg-[#0A2A66]/40">
-                      <span className="min-w-0">
+                    <div className="pe-3 flex items-center gap-1 text-sm font-bold text-[#0A2A66] dark:text-white bg-[#EEF2F9] dark:bg-[#0A2A66]/40">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={allDone ? true : grade.done > 0 ? 'mixed' : false}
+                        aria-label={`تأشير كل المراحل — ${grade.label}`}
+                        onClick={() => void handleAll(card, grade, allDone)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] ps-3 pe-2 text-xs cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#0A2A66]"
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-[5px] border-2 border-[#0A2A66] dark:border-[#8FB0EC] inline-flex items-center justify-center text-white ${
+                            allDone ? 'bg-[#0A2A66] dark:bg-[#3A60A8]' : 'bg-white dark:bg-slate-950'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {allDone && <Check className="w-3.5 h-3.5" strokeWidth={3.5} />}
+                        </span>
+                        {askingAll ? 'إلغاء الكل؟' : 'الكل'}
+                      </button>
+                      <h3 className="flex-1 min-w-0 ps-2 border-s border-[#0A2A66]/20 dark:border-slate-600">
                         {grade.label}
                         {grade.subject && (
                           <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -298,9 +348,9 @@ export function ExamPapersTrackingView({
                             — {grade.subject}
                           </span>
                         )}
-                      </span>
+                      </h3>
                       <span className="text-xs tabular-nums shrink-0">{percent}%</span>
-                    </h3>
+                    </div>
                     <div className="grid grid-cols-3 gap-x-1 p-1.5">
                       {STEPS.map((step) => {
                         const marked = grade.records.filter((r) => r?.[step.field]).length;
