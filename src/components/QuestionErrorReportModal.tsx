@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
@@ -90,6 +91,8 @@ export function QuestionErrorReportModal({
     const profile = resolveControlProfile(session);
     setData((prev) => ({
       ...prev,
+      semester: profile.semester || prev.semester,
+      academicYear: profile.academicYear || prev.academicYear,
       controlCommitteeName: profile.controlHead || prev.controlCommitteeName,
       principalName: profile.schoolPrincipal || prev.principalName,
     }));
@@ -799,6 +802,11 @@ export function QuestionErrorReportModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="محضر حدوث خطأ في الأسئلة"
+              render={(canvas) => renderQuestionErrorReportCanvas(canvas, data, 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}

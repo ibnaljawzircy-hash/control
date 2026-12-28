@@ -26,6 +26,7 @@ export interface AbsenteeCallRow {
 export interface CommitteeStatCell {
   committeeNumber: string;
   registeredCount: string;
+  absentCount?: string;
 }
 
 export interface AttendanceAbsenceReportData {
@@ -49,7 +50,7 @@ export interface AttendanceAbsenceReportData {
   principalName: string;
 }
 
-export const DEFAULT_ABSENCE_CONTROL_HEAD = 'حسن محمد الزهراني';
+export const DEFAULT_ABSENCE_CONTROL_HEAD = '';
 export const DEFAULT_ABSENCE_PRINCIPAL = 'عبدالعزيز بن محمد الشهري';
 
 export function createDefaultAbsenteeCallRows(count = 10): AbsenteeCallRow[] {
@@ -504,7 +505,7 @@ export async function renderAttendanceAbsenceReportCanvas(
   const t3HdrH = height * 0.027;
   const rows =
     data.callRows.length > 0 ? data.callRows.slice(0, 10) : createDefaultAbsenteeCallRows(10);
-  const t3RowH = height * 0.0365;
+  const t3RowH = height * 0.0355;
 
   // 7 columns RTL: م (4.5%) | اسم الطالب (25%) | رقم الهاتف (15.5%) | الاتصال (13.5%) | الساعة (10.5%) | نتيجة الاتصال (15.5%) | الحالة (15.5%)
   const t3Cols = [
@@ -684,7 +685,7 @@ export async function renderAttendanceAbsenceReportCanvas(
   ctx.restore();
 
   const t4TopY = statsTitleY + height * 0.012;
-  const t4RowH = height * 0.026;
+  const t4RowH = height * 0.0185;
   const statsList =
     data.committeeStats.length > 0 ? data.committeeStats : createDefaultCommitteeStats(11);
   const labelW = contentW * 0.14;
@@ -693,11 +694,11 @@ export async function renderAttendanceAbsenceReportCanvas(
   ctx.save();
   // Label column background
   ctx.fillStyle = NAVY_HEADER_BG;
-  ctx.fillRect(width - marginX - labelW, t4TopY, labelW, t4RowH * 2);
+  ctx.fillRect(width - marginX - labelW, t4TopY, labelW, t4RowH * 3);
   ctx.fillStyle = SUB_HEADER_BG;
   ctx.fillRect(marginX, t4TopY, contentW - labelW, t4RowH);
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(marginX, t4TopY + t4RowH, contentW - labelW, t4RowH);
+  ctx.fillRect(marginX, t4TopY + t4RowH, contentW - labelW, t4RowH * 2);
 
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
@@ -709,6 +710,8 @@ export async function renderAttendanceAbsenceReportCanvas(
   ctx.beginPath();
   ctx.moveTo(marginX, t4TopY + t4RowH);
   ctx.lineTo(width - marginX, t4TopY + t4RowH);
+  ctx.moveTo(marginX, t4TopY + t4RowH * 2);
+  ctx.lineTo(width - marginX, t4TopY + t4RowH * 2);
   ctx.stroke();
 
   // Row labels
@@ -716,6 +719,7 @@ export async function renderAttendanceAbsenceReportCanvas(
   ctx.font = `700 ${Math.round(height * 0.0112)}px ${fontFamily}`;
   ctx.fillText('رقم اللجنة', width - marginX - labelW / 2, t4TopY + t4RowH * 0.52);
   ctx.fillText('المسجلون', width - marginX - labelW / 2, t4TopY + t4RowH * 1.52);
+  ctx.fillText('الغائبون', width - marginX - labelW / 2, t4TopY + t4RowH * 2.52);
 
   // Committee columns RTL
   statsList.forEach((cell, idx) => {
@@ -725,7 +729,7 @@ export async function renderAttendanceAbsenceReportCanvas(
     ctx.strokeStyle = BORDER_COLOR;
     ctx.beginPath();
     ctx.moveTo(cxRight, t4TopY);
-    ctx.lineTo(cxRight, t4TopY + t4RowH * 2);
+    ctx.lineTo(cxRight, t4TopY + t4RowH * 3);
     ctx.stroke();
 
     ctx.fillStyle = NAVY_DARK;
@@ -742,15 +746,21 @@ export async function renderAttendanceAbsenceReportCanvas(
       ctx.font = `700 ${Math.round(height * 0.0112)}px ${fontFamily}`;
       ctx.fillText(reg, cxLeft + cellW / 2, t4TopY + t4RowH * 1.52);
     }
+    const abs = toLatinDigits((cell.absentCount || '').trim());
+    if (abs) {
+      ctx.fillStyle = '#B91C1C';
+      ctx.font = `700 ${Math.round(height * 0.0112)}px ${fontFamily}`;
+      ctx.fillText(abs, cxLeft + cellW / 2, t4TopY + t4RowH * 2.52);
+    }
   });
 
   ctx.strokeStyle = NAVY_DARK;
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(marginX, t4TopY, contentW, t4RowH * 2);
+  ctx.strokeRect(marginX, t4TopY, contentW, t4RowH * 3);
   ctx.restore();
 
   // === SIGNATURES 2x2 GRID ===
-  const sigTopY = t4TopY + t4RowH * 2 + height * 0.016;
+  const sigTopY = t4TopY + t4RowH * 3 + height * 0.016;
   const sigRowH = height * 0.062;
   const halfW = contentW / 2;
   const rightCX = width - marginX - halfW / 2;
@@ -799,12 +809,12 @@ export async function renderAttendanceAbsenceReportCanvas(
   drawSigSlot(rightCX, sigTopY, 'اسم مشرف الكنترول', data.controlSupervisorName, 'التوقيع');
   drawSigSlot(leftCX, sigTopY, 'اسم المتصل', data.callerName, 'التوقيع');
 
-  // Row 2: رئيس لجنة النظام والمراقبة | يعتمد ،، مدير المدرسة
+  // Row 2: رئيس لجنة الاختبارات | يعتمد ،، مدير المدرسة
   const sigRow2Y = sigTopY + sigRowH + height * 0.008;
   drawSigSlot(
     rightCX,
     sigRow2Y,
-    'رئيس لجنة النظام والمراقبة',
+    'رئيس لجنة الاختبارات',
     data.controlHeadName || DEFAULT_ABSENCE_CONTROL_HEAD,
     'التوقيع',
     true
@@ -835,8 +845,8 @@ export async function renderAttendanceAbsenceReportCanvas(
   const instructions = [
     '1) يتم حصر الطلاب الغائبين من قبل مشرف الكنترول وأخذ توقيع الملاحظ مع كتابة اسم الطالب الغائب.',
     '2) يقوم مشرف الكنترول بتسليمه للمتصل لعمل اللازم.',
-    '3) بعد الاتصال يقوم المتصل بتسليمه لرئيس لجنة النظام والمراقبة.',
-    '4) يقوم رئيس لجنة النظام والمراقبة بمتابعة نتائج الاتصال مع المتصل ثم حفظه نهاية اليوم.',
+    '3) بعد الاتصال يقوم المتصل بتسليمه لرئيس لجنة الاختبارات.',
+    '4) يقوم رئيس لجنة الاختبارات بمتابعة نتائج الاتصال مع المتصل ثم حفظه نهاية اليوم.',
   ];
 
   ctx.direction = 'rtl';

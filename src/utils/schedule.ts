@@ -148,7 +148,7 @@ export function computeDateFromSunday(
     const hMonth = toLatinDigits(parts.find((p) => p.type === 'month')?.value);
     const hYear = toLatinDigits(parts.find((p) => p.type === 'year')?.value);
     if (hDay && hMonth && hYear) {
-      hijri = `${hDay}/${hMonth}/${hYear}هـ`;
+      hijri = toLatinDigits(`${hDay}/${hMonth}/${hYear}هـ`);
     }
   } catch {
     hijri = gregorian;

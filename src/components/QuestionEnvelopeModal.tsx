@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
@@ -9,7 +10,9 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { Committee, ExamSession } from '../types/control';
+import { Committee, ExamSession, TeacherRecord } from '../types/control';
+import { resolveControlProfile } from '../utils/controlProfile';
+import { expandItemsByTeacher } from '../utils/formAutofill';
 import { getSessionStages } from '../utils/schedule';
 import {
   buildQuestionEnvelopeItems,
@@ -27,6 +30,7 @@ interface QuestionEnvelopeModalProps {
   open: boolean;
   session: ExamSession;
   committees: Committee[];
+  teachers: TeacherRecord[];
   onClose: () => void;
   onSuccess?: (message: string) => void;
 }
@@ -35,6 +39,7 @@ export function QuestionEnvelopeModal({
   open,
   session,
   committees,
+  teachers,
   onClose,
   onSuccess,
 }: QuestionEnvelopeModalProps) {
@@ -62,9 +67,16 @@ export function QuestionEnvelopeModal({
   const stages = useMemo(() => getSessionStages(session), [session]);
 
   const allItems = useMemo(
-    () => buildQuestionEnvelopeItems(session, committees),
-    [session, committees]
+    () => expandItemsByTeacher(buildQuestionEnvelopeItems(session, committees), teachers),
+    [session, committees, teachers]
   );
+
+  // Semester and year default to the control profile and stay editable for this print run
+  const profile = resolveControlProfile(session);
+  const [semesterEdit, setSemesterEdit] = useState<string | null>(null);
+  const [yearEdit, setYearEdit] = useState<string | null>(null);
+  const semester = semesterEdit ?? (profile.semester || '');
+  const academicYear = yearEdit ?? (profile.academicYear || '');
 
   // Unique filter option lists derived from built envelopes
   const availableDays = useMemo(() => {
@@ -134,8 +146,12 @@ export function QuestionEnvelopeModal({
   }, [open, exporting, printing, onClose]);
 
   const renderOptions: QuestionEnvelopeRenderOptions = useMemo(
-    () => ({ customSubtitle }),
-    [customSubtitle]
+    () => ({
+      customSubtitle:
+        customSubtitle.trim() ||
+        `أسئلة الاختبارات النهائية الفصل الدراسي ${semester} للعام ${academicYear}`,
+    }),
+    [customSubtitle, semester, academicYear]
   );
 
   const currentItem = filteredItems[currentIndex] ?? null;
@@ -182,7 +198,7 @@ export function QuestionEnvelopeModal({
     try {
       const safeName =
         singleOnly && currentItem
-          ? `مظروف_${currentItem.gradeLabel}_${currentItem.subject}_${currentItem.dayName}.pdf`.replace(
+          ? `مظروف_${currentItem.gradeLabel}_${currentItem.subject}_${currentItem.teacherName || currentItem.dayName}.pdf`.replace(
               /\s+/g,
               '_'
             )
@@ -331,7 +347,7 @@ export function QuestionEnvelopeModal({
                 {filteredItems.length} مظروف
               </span>
               <span aria-hidden="true">·</span>
-              <span>أسئلة موحدة لكل صف</span>
+              <span>مظروف مستقل لكل معلم</span>
               <span aria-hidden="true">·</span>
               <span>النموذج الرسمي (أفقي)</span>
             </p>
@@ -461,6 +477,27 @@ export function QuestionEnvelopeModal({
                 </div>
               )}
 
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['الفصل الدراسي', semester, setSemesterEdit],
+                    ['العام الدراسي', academicYear, setYearEdit],
+                  ] as const
+                ).map(([label, value, setValue]) => (
+                  <label key={label} className="block">
+                    <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      {label}
+                    </span>
+                    <input
+                      type="text"
+                      value={value}
+                      onChange={(e) => setValue(e.target.value)}
+                      className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </label>
+                ))}
+              </div>
+
               {/* Optional Subtitle Override */}
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -468,7 +505,7 @@ export function QuestionEnvelopeModal({
                     htmlFor="env-custom-subtitle"
                     className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
                   >
-                    تعديل سطر الفصل والعام (اختياري)
+                    كتابة السطر كاملاً يدوياً (اختياري)
                   </label>
                   {customSubtitle.trim() && (
                     <button
@@ -485,7 +522,7 @@ export function QuestionEnvelopeModal({
                   type="text"
                   value={customSubtitle}
                   onChange={(e) => handleSubtitleChange(e.target.value)}
-                  placeholder="اتركه فارغاً للنص الأصلي (1447 هـ)"
+                  placeholder="اتركه فارغاً لاستخدام الفصل والعام أعلاه"
                   className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
                 />
               </div>
@@ -495,11 +532,11 @@ export function QuestionEnvelopeModal({
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
               <p>
                 <strong className="text-slate-800 dark:text-slate-200">تُعبّأ تلقائياً:</strong>{' '}
-                المادة، الصف، اليوم، التاريخ، الفترة (في الجدولين).
+                المادة، الصف، اليوم، التاريخ، الفترة، ومعلم المادة.
               </p>
               <p>
                 <strong className="text-slate-800 dark:text-slate-200">تُترك فارغة:</strong>{' '}
-                معلم المادة (1 و2)، الساعة، والتوقيع.
+                الساعة والتوقيع، ومعلم المادة (2).
               </p>
             </div>
 
@@ -537,6 +574,7 @@ export function QuestionEnvelopeModal({
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        {item.teacherName ? `${item.teacherName} · ` : ''}
                         {item.dayName}
                         {item.dateText ? ` · ${item.dateText}` : ''} · الفترة {item.periodLabel}
                       </div>
@@ -681,6 +719,12 @@ export function QuestionEnvelopeModal({
                 تصدير هذا المظروف فقط
               </button>
             )}
+
+            <PagePreviewButton
+              title="مظروف فتح الأسئلة"
+              disabled={!currentItem}
+              render={(canvas) => renderQuestionEnvelopeCanvas(canvas, currentItem!, renderOptions, 2000)}
+            />
 
             <button
               type="button"

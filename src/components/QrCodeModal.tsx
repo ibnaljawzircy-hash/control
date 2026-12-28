@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Copy, Download, ExternalLink, Loader2, Printer, RefreshCw, X } from 'lucide-react';
@@ -6,6 +7,7 @@ import {
   COMMITTEE_QR_TEMPLATE_URL,
   exportCommitteesQrPdf,
   printCommitteesQrSheets,
+  renderCommitteeQrPosterCanvas,
 } from '../utils/committeeQrPdf';
 import { toLatinDigits } from '../utils/digits';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -199,6 +201,16 @@ export function QrCodeModal({
                   : 'تصدير PDF'}
               </span>
             </button>
+            <PagePreviewButton
+              title="باركود قاعات اللجان"
+              disabled={isBusy || !hasToken(items[0].id)}
+              render={(canvas) => {
+                const [first] = collectPrintableItems(items.slice(0, 1));
+                if (!first) throw new Error('QR not ready');
+                return renderCommitteeQrPosterCanvas(canvas, first.committee, first.svgEl);
+              }}
+            />
+
             <button
               type="button"
               disabled={isBusy}

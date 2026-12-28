@@ -30,7 +30,7 @@ export interface CheatingReportData {
   principalName: string;
 }
 
-export const DEFAULT_CHEATING_CONTROL_HEAD = 'حسن محمد الزهراني';
+export const DEFAULT_CHEATING_CONTROL_HEAD = '';
 export const DEFAULT_CHEATING_PRINCIPAL = 'عبدالعزيز الشهري';
 
 export function createDefaultCheatingReportData(
@@ -647,10 +647,10 @@ export async function renderCheatingReportCanvas(
   ctx.restore();
 
   // === SIGNATURE SECTION 1: الطالب (Right-aligned half-width card) ===
-  const sigTopY = bodyTopY + bodyBoxH + height * 0.024;
+  const sigTopY = bodyTopY + bodyBoxH + height * 0.018;
   const colGap = width * 0.04;
   const cardW = (contentW - colGap) / 2;
-  const cardH = height * 0.112;
+  const cardH = height * 0.092;
   const rightCardX = width - marginX - cardW;
   const leftCardX = marginX;
 
@@ -666,8 +666,8 @@ export async function renderCheatingReportCanvas(
     fontFamily
   );
 
-  // === SIGNATURE SECTION 2: اسم الملاحظ (Right) & رئيس لجنة النظام والمراقبة (Left) ===
-  const sigRow2Y = sigTopY + cardH + height * 0.022;
+  // === SIGNATURE SECTION 2: اسم الملاحظ (Right) & رئيس لجنة الاختبارات (Left) ===
+  const sigRow2Y = sigTopY + cardH + height * 0.016;
 
   drawLabeledSignatureCard(
     ctx,
@@ -684,17 +684,17 @@ export async function renderCheatingReportCanvas(
   drawLabeledSignatureCard(
     ctx,
     leftCardX,
-    sigRow2Y,
+    sigTopY,
     cardW,
     cardH,
-    'رئيس لجنة النظام والمراقبة',
+    'رئيس لجنة الاختبارات',
     data.controlHeadName,
     height,
     fontFamily
   );
 
   // === BOTTOM LEFT: مدير المدرسة ===
-  const principalTopY = Math.min(sigRow2Y + cardH + height * 0.018, height - height * 0.135);
+  const principalTopY = sigRow2Y + height * 0.014;
   const principalCenterX = leftCardX + cardW / 2;
 
   ctx.save();

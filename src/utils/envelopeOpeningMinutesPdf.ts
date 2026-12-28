@@ -22,6 +22,7 @@ export interface EnvelopeOpeningMinutesData {
   subject: string;
   gradeLabel: string;
   semester: string;
+  academicYear?: string;
   roundLabel: string;
   integrity: EnvelopeIntegrityState;
   members: OpeningCommitteeMember[];
@@ -31,7 +32,7 @@ export interface EnvelopeOpeningMinutesData {
   principalName: string;
 }
 
-export const DEFAULT_CONTROL_HEAD_NAME = 'حسن محمد الزهراني';
+export const DEFAULT_CONTROL_HEAD_NAME = '';
 export const DEFAULT_PRINCIPAL_NAME = 'عبدالعزيز محمد الشهري';
 
 export function createDefaultOpeningMembers(): OpeningCommitteeMember[] {
@@ -56,7 +57,7 @@ export function createDefaultMinutesData(
     roundLabel: 'الأول',
     integrity: 'none',
     members: createDefaultOpeningMembers(),
-    controlHeadTitle: 'رئيس لجنة النظام والمراقبة',
+    controlHeadTitle: 'رئيس لجنة الاختبارات',
     controlHeadName: DEFAULT_CONTROL_HEAD_NAME,
     principalTitle: 'يعتمد ... مدير المدرسة',
     principalName: DEFAULT_PRINCIPAL_NAME,
@@ -297,7 +298,7 @@ export async function renderEnvelopeOpeningMinutesCanvas(
   const t2Specs = [
     { label: 'المادة', value: toLatinDigits(data.subject.trim()), ratio: 0.30 },
     { label: 'الصف', value: toLatinDigits(data.gradeLabel.trim()), ratio: 0.28 },
-    { label: 'الفصل الدراسي', value: toLatinDigits(data.semester.trim()), ratio: 0.23 },
+    { label: 'الفصل الدراسي', value: toLatinDigits(`${data.semester} ${data.academicYear || ''}`.trim()), ratio: 0.23 },
     { label: 'الدور', value: toLatinDigits(data.roundLabel.trim()), ratio: 0.19 },
   ];
 
@@ -408,7 +409,7 @@ export async function renderEnvelopeOpeningMinutesCanvas(
   const membersList =
     data.members.length > 0 ? data.members : createDefaultOpeningMembers();
   const maxMembersAreaH = height * 0.28;
-  const t3RowH = Math.min(height * 0.058, maxMembersAreaH / Math.max(4, membersList.length));
+  const t3RowH = Math.min(height * 0.058, (height * 0.775 - t3TopY - t3HdrH) / Math.max(4, membersList.length));
 
   const t3Cols = [
     { key: 'index', label: 'م', ratio: 0.075, align: 'center' as const },
@@ -533,11 +534,11 @@ export async function renderEnvelopeOpeningMinutesCanvas(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Right Side: رئيس لجنة النظام والمراقبة + Name
+  // Right Side: رئيس لجنة الاختبارات + Name
   ctx.fillStyle = PURPLE_ACCENT;
   ctx.font = `700 ${Math.round(height * 0.0165)}px ${fontFamily}`;
   ctx.fillText(
-    toLatinDigits(data.controlHeadTitle.trim() || 'رئيس لجنة النظام والمراقبة'),
+    'رئيس لجنة الاختبارات',
     rightCenterX,
     footerTopY + footerBoxH * 0.18
   );
@@ -611,7 +612,7 @@ export async function renderEnvelopeOpeningMinutesCanvas(
  * Exports the Envelope Opening Minutes Form as a crisp A4 Portrait PDF.
  */
 export async function exportEnvelopeOpeningMinutesPdf(
-  data: EnvelopeOpeningMinutesData,
+  data: EnvelopeOpeningMinutesData | EnvelopeOpeningMinutesData[],
   fileName = 'محضر_فتح_المظاريف.pdf'
 ): Promise<void> {
   const logoSource = await loadRcjyLogoSourceImage();
@@ -623,19 +624,21 @@ export async function exportEnvelopeOpeningMinutesPdf(
   });
 
   const offscreen = document.createElement('canvas');
-  await renderEnvelopeOpeningMinutesCanvas(offscreen, data, 1950, logoSource);
-  const imgData = offscreen.toDataURL('image/jpeg', 0.95);
-
-  pdf.addImage(
-    imgData,
-    'JPEG',
-    0,
-    0,
-    MINUTES_A4_WIDTH_MM,
-    MINUTES_A4_HEIGHT_MM,
-    undefined,
-    'FAST'
-  );
+  const pages = Array.isArray(data) ? data : [data];
+  for (let i = 0; i < pages.length; i++) {
+    await renderEnvelopeOpeningMinutesCanvas(offscreen, pages[i], 1950, logoSource);
+    if (i > 0) pdf.addPage('a4', 'portrait');
+    pdf.addImage(
+      offscreen.toDataURL('image/jpeg', 0.95),
+      'JPEG',
+      0,
+      0,
+      MINUTES_A4_WIDTH_MM,
+      MINUTES_A4_HEIGHT_MM,
+      undefined,
+      'FAST'
+    );
+  }
 
   pdf.save(fileName);
 }

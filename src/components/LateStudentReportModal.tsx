@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   createEmptyLateReportData,
@@ -20,11 +22,12 @@ import {
 } from '../utils/lateStudentReportPdf';
 import { getTodayHijriShort, loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
 import {
-  computeLiveScheduleState,
   getSessionStages,
-  resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
 import { resolveControlProfile } from '../utils/controlProfile';
+import { buildQuestionEnvelopeItems } from '../utils/questionEnvelopePdf';
+import { buildStudentOptions, defaultExamDayId, getExamSlot, getScheduledProctor, listExamDays, StudentOption } from '../utils/formAutofill';
+import { AutoFillBar } from './AutoFillBar';
 
 const STORAGE_KEY = 'control_room_late_student_report_v1';
 
@@ -73,6 +76,12 @@ export function LateStudentReportModal({
   });
 
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  // Everything below is read from the exam schedule, committees and teachers tables
+  const examItems = useMemo(() => buildQuestionEnvelopeItems(session, committees), [session, committees]);
+  const examDays = useMemo(() => listExamDays(examItems), [examItems]);
+  const todayExamDayId = defaultExamDayId(session, examDays);
+  const students = useMemo(() => buildStudentOptions(session, committees), [session, committees]);
+
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -168,28 +177,35 @@ export function LateStudentReportModal({
     setData((prev) => ({ ...prev, ...patch }));
   };
 
+  const applySelection = (dayId: string, student: StudentOption | null) => {
+    const day = examDays.find((d) => d.id === dayId);
+    const patch: Partial<LateStudentReportData> = day
+      ? { decisionDate: day.dateText, guardianAckDate: day.dateText }
+      : {};
+    if (student) {
+      const exam = examItems.find(
+        (it) => it.dayId === dayId && it.gradeLabel === student.gradeLabel
+      );
+      Object.assign(patch, {
+        studentName: student.name,
+        gradeLabel: student.gradeLabel,
+        subject: exam?.subject || '',
+        examStartTime: (exam && getExamSlot(session, exam).slot?.startTime) || '',
+        proctorName: getScheduledProctor(session, student.committee, dayId, exam?.periodNumber ?? 1),
+      });
+    }
+    update(patch);
+  };
+
   const handleStudentChange = (val: string) => {
     const matched = studentDirectory.get(val.trim());
-    if (!matched) {
+    const option = students.find((s) => s.name === val.trim());
+    if (!matched || !option) {
       update({ studentName: val });
       return;
     }
-
-    const patch: Partial<LateStudentReportData> = { studentName: val };
-    if (matched.grade) patch.gradeLabel = matched.grade;
-
-    // Resolve today's active exam subject & start time for this student's stage
-    const liveSched = computeLiveScheduleState(session, Date.now(), matched.stageId);
-    const periodInfo = resolveScheduledPeriodForDisplay(liveSched);
-    if (periodInfo.subject && periodInfo.subject !== 'بدون اختبار' && !data.subject.trim()) {
-      patch.subject = periodInfo.subject;
-    }
-    const slot =
-      periodInfo.periodNumber === 2 ? liveSched.day.period2 : liveSched.day.period1;
-    if (slot?.enabled && slot.startTime && !data.examStartTime.trim()) {
-      patch.examStartTime = slot.startTime;
-    }
-    update(patch);
+    const day = examDays.find((d) => d.dateText === toLatinDigits(data.decisionDate));
+    applySelection(day?.id || todayExamDayId, option);
   };
 
   const handleResetBlank = () => {
@@ -376,6 +392,13 @@ export function LateStudentReportModal({
                 {localError}
               </div>
             )}
+
+            <AutoFillBar
+              days={examDays}
+              defaultDayId={todayExamDayId}
+              students={students}
+              onApply={applySelection}
+            />
 
             {/* Section 1: Student & Exam Info */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4 space-y-3">
@@ -589,7 +612,7 @@ export function LateStudentReportModal({
                 </label>
                 <input
                   type="text"
-                  value={data.decisionDate}
+                  value={toLatinDigits(data.decisionDate)}
                   onChange={(e) => update({ decisionDate: e.target.value })}
                   placeholder="مثال: 25-11-1447هـ"
                   className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
@@ -601,7 +624,7 @@ export function LateStudentReportModal({
                 </label>
                 <input
                   type="text"
-                  value={data.guardianAckDate}
+                  value={toLatinDigits(data.guardianAckDate)}
                   onChange={(e) => update({ guardianAckDate: e.target.value })}
                   placeholder="مثال: 25-11-1447هـ"
                   className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
@@ -618,6 +641,11 @@ export function LateStudentReportModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="محضر تأخر طالب"
+              render={(canvas) => renderLateStudentReportCanvas(canvas, data, 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}

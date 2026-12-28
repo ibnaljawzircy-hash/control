@@ -34,7 +34,7 @@ export interface AnswerSheetsReceiptData {
   principalName: string;
 }
 
-export const DEFAULT_RECEIPT_CONTROL_HEAD = 'حسن محمد الزهراني';
+export const DEFAULT_RECEIPT_CONTROL_HEAD = '';
 export const DEFAULT_RECEIPT_PRINCIPAL = 'عبدالعزيز بن محمد الشهري';
 
 export function createDefaultReceiptRows(count = 11): AnswerSheetReceiptRow[] {
@@ -417,8 +417,8 @@ export async function renderAnswerSheetsReceiptCanvas(
     { key: 'absent', label: 'الغائبون', ratio: 0.09, align: 'center' as const },
     { key: 'total', label: 'المجموع', ratio: 0.09, align: 'center' as const },
     { key: 'cheating', label: 'عدد محاضر\nالغش', ratio: 0.105, align: 'center' as const },
-    { key: 'notes', label: 'ملاحظات عامة', ratio: 0.175, align: 'right' as const },
-    { key: 'receiver', label: 'المستلم', ratio: 0.15, align: 'center' as const },
+    { key: 'notes', label: 'ملاحظات\nعامة', ratio: 0.085, align: 'right' as const },
+    { key: 'receiver', label: 'المستلم', ratio: 0.24, align: 'center' as const },
   ];
 
   const colEdges: Array<{
@@ -624,10 +624,10 @@ export async function renderAnswerSheetsReceiptCanvas(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Right: رئيس لجنة النظام والمراقبة
+  // Right: رئيس لجنة الاختبارات
   ctx.fillStyle = PURPLE_ACCENT;
   ctx.font = `700 ${Math.round(height * 0.0145)}px ${fontFamily}`;
-  ctx.fillText('رئيس لجنة النظام والمراقبة', rightCenterX, footerTopY);
+  ctx.fillText('رئيس لجنة الاختبارات', rightCenterX, footerTopY);
 
   const chName = toLatinDigits(data.controlHeadName.trim() || DEFAULT_RECEIPT_CONTROL_HEAD);
   ctx.fillStyle = NAVY_DARK;

@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -790,6 +791,12 @@ export function CommitteeStickersModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PagePreviewButton
+              title="استكرات اللجان"
+              disabled={currentPageItems.length === 0}
+              render={(canvas) => renderA4StickerPageCanvas(canvas, currentPageItems, renderOptions, 170)}
+            />
+
             <button
               type="button"
               disabled={stickerItems.length === 0 || exporting || printing}

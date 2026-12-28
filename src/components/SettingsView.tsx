@@ -2047,6 +2047,7 @@ export function SettingsView({
         open={envelopeModalOpen}
         session={session}
         committees={committees}
+        teachers={teachers}
         onClose={() => setEnvelopeModalOpen(false)}
         onSuccess={(msg) => showToast(msg)}
       />

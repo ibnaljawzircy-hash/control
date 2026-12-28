@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
@@ -12,6 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   AnswerSheetHandoverData,
@@ -614,7 +616,7 @@ export function AnswerSheetHandoverModal({
                 </label>
                 <input
                   type="text"
-                  value={manualData.dateText}
+                  value={toLatinDigits(manualData.dateText)}
                   onChange={(e) => updateManual({ dateText: e.target.value })}
                   placeholder="25-11-1447هـ"
                   className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
@@ -737,6 +739,12 @@ export function AnswerSheetHandoverModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="كشف تسليم أوراق الإجابة"
+              disabled={!currentSheet}
+              render={(canvas) => renderAnswerSheetHandoverCanvas(canvas, currentSheet, 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}

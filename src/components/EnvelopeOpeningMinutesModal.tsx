@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
@@ -11,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   createDefaultMinutesData,
@@ -27,9 +29,11 @@ import {
 } from '../utils/envelopeOpeningMinutesPdf';
 import { buildQuestionEnvelopeItems } from '../utils/questionEnvelopePdf';
 import { loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
-import { getSessionStages } from '../utils/schedule';
 import { resolveControlProfile } from '../utils/controlProfile';
+import { defaultExamDayId, getExamSlot, getTeachersForItem, listExamDays } from '../utils/formAutofill';
+import { AutoFillBar } from './AutoFillBar';
 
+const TEACHER_ROLE = 'معلم المادة';
 const STORAGE_KEY = 'control_room_envelope_opening_minutes_v1';
 
 interface EnvelopeOpeningMinutesModalProps {
@@ -91,14 +95,15 @@ export function EnvelopeOpeningMinutesModal({
   }, [data]);
 
   useEffect(() => {
-    if (!session.controlProfile) return;
     const profile = resolveControlProfile(session);
     setData((prev) => ({
       ...prev,
-      controlHeadName: profile.controlHead || prev.controlHeadName,
+      semester: profile.semester || prev.semester,
+      academicYear: profile.academicYear || prev.academicYear,
+      controlHeadName: profile.examCommitteeChair,
       principalName: profile.schoolPrincipal || prev.principalName,
     }));
-  }, [session.controlProfile]);
+  }, [JSON.stringify(resolveControlProfile(session))]);
 
   useEffect(() => {
     if (!open) return;
@@ -114,17 +119,52 @@ export function EnvelopeOpeningMinutesModal({
   // Scheduled envelope presets from the live exam schedule for 1-click autofill
   const schedulePresets = useMemo(() => {
     const items = buildQuestionEnvelopeItems(session, committees);
-    const stages = getSessionStages(session);
-    return items.map((it) => {
-      const st = stages.find((s) => s.id === it.stageId);
-      const day = st?.scheduleDays.find((d) => d.id === it.dayId);
-      const slot = it.periodNumber === 2 ? day?.period2 : day?.period1;
-      return {
-        ...it,
-        startTime: slot?.startTime || '',
-      };
-    });
-  }, [session, committees]);
+    return items.map((it) => ({
+      ...it,
+      startTime: getExamSlot(session, it).slot?.startTime || '',
+      teacherNames: getTeachersForItem(teachers, it),
+    }));
+  }, [session, committees, teachers]);
+
+  const examDays = useMemo(() => listExamDays(schedulePresets), [schedulePresets]);
+  const todayExamDayId = defaultExamDayId(session, examDays);
+  const [pickedDayId, setPickedDayId] = useState('');
+  const selectedDayId = pickedDayId || todayExamDayId;
+  const dayPresets = schedulePresets.filter((p) => p.dayId === selectedDayId);
+
+  type Preset = (typeof schedulePresets)[number];
+  const fillFromPreset = (
+    prev: EnvelopeOpeningMinutesData,
+    preset: Preset
+  ): EnvelopeOpeningMinutesData => {
+    // Keep typed committee members, replace the previous subject teachers with this subject's
+    const others = prev.members.filter((m) => m.role !== TEACHER_ROLE);
+    const [chair, ...rest] = others;
+    const required = [
+      ...(chair ? [chair] : []),
+      ...rest.filter((m) => m.name.trim()),
+      ...preset.teacherNames.map((name, i) => ({ id: `mem-t-${i}`, name, role: TEACHER_ROLE })),
+    ];
+    const members = [...required, ...rest.filter((m) => !m.name.trim())];
+    return {
+      ...prev,
+      dayName: preset.dayName,
+      dateText: preset.dateText,
+      timeText: preset.startTime,
+      subject: preset.subject,
+      gradeLabel: preset.gradeLabel,
+      members: members.slice(0, Math.max(4, required.length)),
+    };
+  };
+
+  // Start on today's first subject as soon as the form opens
+  useEffect(() => {
+    const first = schedulePresets.find((p) => p.dayId === todayExamDayId);
+    if (!open || !first) return;
+    setData((prev) =>
+      prev.subject && toLatinDigits(prev.dateText) === first.dateText ? prev : fillFromPreset(prev, first)
+    );
+  }, [open, todayExamDayId]);
 
   const teacherNames = useMemo(() => {
     const set = new Set<string>();
@@ -156,13 +196,7 @@ export function EnvelopeOpeningMinutesModal({
   const handleApplySchedulePreset = (presetId: string) => {
     const found = schedulePresets.find((p) => p.id === presetId);
     if (!found) return;
-    update({
-      dayName: found.dayName,
-      dateText: found.dateText,
-      timeText: found.startTime,
-      subject: found.subject,
-      gradeLabel: found.gradeLabel,
-    });
+    setData((prev) => fillFromPreset(prev, found));
   };
 
   const updateMember = (id: string, patch: Partial<OpeningCommitteeMember>) => {
@@ -196,6 +230,7 @@ export function EnvelopeOpeningMinutesModal({
     setData((prev) =>
       createDefaultMinutesData({
         semester: prev.semester,
+        academicYear: prev.academicYear,
         roundLabel: prev.roundLabel,
         controlHeadName: prev.controlHeadName,
         principalName: prev.principalName,
@@ -203,19 +238,22 @@ export function EnvelopeOpeningMinutesModal({
     );
   };
 
-  const handleExportPdf = async () => {
+  const wholeDayForms = () => dayPresets.map((p) => fillFromPreset(data, p));
+
+  const handleExportPdf = async (wholeDay = false) => {
     if (exporting || printing) return;
     setExporting(true);
     setLocalError(null);
     try {
-      const slug =
-        data.subject.trim() && data.gradeLabel.trim()
+      const slug = wholeDay
+        ? `محاضر_فتح_المظاريف_${dayPresets[0]?.dayName || ''}.pdf`
+        : data.subject.trim() && data.gradeLabel.trim()
           ? `محضر_فتح_مظروف_${data.subject.trim()}_${data.gradeLabel.trim()}.pdf`.replace(
               /\s+/g,
               '_'
             )
           : 'محضر_فتح_المظاريف.pdf';
-      await exportEnvelopeOpeningMinutesPdf(data, slug);
+      await exportEnvelopeOpeningMinutesPdf(wholeDay ? wholeDayForms() : data, slug);
       onSuccess?.('تم تصدير نموذج محضر فتح المظاريف بصيغة PDF بنجاح.');
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'تعذر تصدير ملف PDF');
@@ -224,15 +262,19 @@ export function EnvelopeOpeningMinutesModal({
     }
   };
 
-  const handleDirectPrint = async () => {
+  const handleDirectPrint = async (wholeDay = false) => {
     if (exporting || printing) return;
     setPrinting(true);
     setLocalError(null);
     try {
       const logoSource = await loadRcjyLogoSourceImage();
       const offscreen = document.createElement('canvas');
-      await renderEnvelopeOpeningMinutesCanvas(offscreen, data, 1850, logoSource);
-      const url = offscreen.toDataURL('image/jpeg', 0.95);
+      const sheets: string[] = [];
+      for (const form of wholeDay ? wholeDayForms() : [data]) {
+        await renderEnvelopeOpeningMinutesCanvas(offscreen, form, 1850, logoSource);
+        const url = offscreen.toDataURL('image/jpeg', 0.95);
+        sheets.push(`<div class="sheet"><img src="${url}" alt="محضر فتح المظاريف" /></div>`);
+      }
 
       const iframe = document.createElement('iframe');
       iframe.style.position = 'fixed';
@@ -259,11 +301,12 @@ export function EnvelopeOpeningMinutesModal({
     @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: #fff; }
-    .sheet { width: ${MINUTES_A4_WIDTH_MM}mm; height: ${MINUTES_A4_HEIGHT_MM}mm; overflow: hidden; }
+    .sheet { width: ${MINUTES_A4_WIDTH_MM}mm; height: ${MINUTES_A4_HEIGHT_MM}mm; overflow: hidden; break-after: page; }
+    .sheet:last-child { break-after: auto; }
     .sheet img { width: 100%; height: 100%; display: block; object-fit: fill; }
   </style>
 </head>
-<body><div class="sheet"><img src="${url}" alt="محضر فتح المظاريف" /></div></body>
+<body>${sheets.join('')}</body>
 </html>`);
       doc.close();
 
@@ -377,6 +420,68 @@ export function EnvelopeOpeningMinutesModal({
               </div>
             )}
 
+            <AutoFillBar
+              days={examDays}
+              defaultDayId={todayExamDayId}
+              onApply={(dayId) => {
+                setPickedDayId(dayId);
+                const first = schedulePresets.find((p) => p.dayId === dayId);
+                if (first) handleApplySchedulePreset(first.id);
+              }}
+            />
+
+            {dayPresets.length > 0 && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    مواد {dayPresets[0].dayName} ومعلموها ({dayPresets.length} محضر)
+                  </h3>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={exporting || printing}
+                      onClick={() => handleDirectPrint(true)}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 text-[11px] font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] rounded-lg cursor-pointer disabled:opacity-40"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      طباعة كامل اليوم
+                    </button>
+                    <button
+                      type="button"
+                      disabled={exporting || printing}
+                      onClick={() => handleExportPdf(true)}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 text-[11px] font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 border border-[#0A2A66]/20 rounded-lg cursor-pointer disabled:opacity-40"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      PDF كامل اليوم
+                    </button>
+                  </div>
+                </div>
+                <ul className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  {dayPresets.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleApplySchedulePreset(p.id)}
+                        className={`w-full text-right flex flex-wrap gap-x-3 px-2 py-2 rounded-md cursor-pointer ${
+                          data.subject === p.subject && data.gradeLabel === p.gradeLabel
+                            ? 'bg-[#E8EEF8] dark:bg-[#0A2A66]/45'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <strong>{p.subject}</strong>
+                        <span>{p.gradeLabel}</span>
+                        <span className="font-mono">{p.startTime}</span>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {p.teacherNames.join('، ') || 'لم يُحدد معلم لهذا الصف في جدول المعلمين'}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* Quick Autofill Bar from Exam Schedule */}
             <div className="rounded-xl border border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-[#F0F4FA] dark:bg-[#0A2A66]/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex-1 min-w-0">
@@ -433,9 +538,9 @@ export function EnvelopeOpeningMinutesModal({
                   </label>
                   <input
                     type="text"
-                    value={data.dateText}
+                    value={toLatinDigits(data.dateText)}
                     onChange={(e) => update({ dateText: e.target.value })}
-                    placeholder="مثال: 25/7/1448 هـ"
+                    placeholder={toLatinDigits('مثال: 25/7/1448 هـ')}
                     className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                   />
                 </div>
@@ -460,7 +565,18 @@ export function EnvelopeOpeningMinutesModal({
                 إنه في اليوم المذكور أعلاه تم بحمد الله فتح مظروف أسئلة :
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    العام الدراسي
+                  </label>
+                  <input
+                    type="text"
+                    value={data.academicYear || ''}
+                    onChange={(e) => update({ academicYear: e.target.value })}
+                    className="w-full h-9 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                     المادة
@@ -615,7 +731,7 @@ export function EnvelopeOpeningMinutesModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
-                  رئيس لجنة النظام والمراقبة
+                  رئيس لجنة الاختبارات
                 </label>
                 <input
                   type="text"
@@ -650,10 +766,15 @@ export function EnvelopeOpeningMinutesModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="محضر فتح المظاريف"
+              render={(canvas) => renderEnvelopeOpeningMinutesCanvas(canvas, data, 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}
-              onClick={handleDirectPrint}
+              onClick={() => handleDirectPrint()}
               className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {printing ? (
@@ -667,7 +788,7 @@ export function EnvelopeOpeningMinutesModal({
             <button
               type="button"
               disabled={exporting || printing}
-              onClick={handleExportPdf}
+              onClick={() => handleExportPdf()}
               className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer disabled:opacity-40"
             >
               {exporting ? (

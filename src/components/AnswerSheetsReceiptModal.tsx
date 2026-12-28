@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClipboardList,
@@ -12,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { AttendanceStatus, Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   AnswerSheetReceiptRow,
@@ -30,6 +32,8 @@ import { buildQuestionEnvelopeItems } from '../utils/questionEnvelopePdf';
 import { loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
 import { getSessionStages } from '../utils/schedule';
 import { resolveControlProfile } from '../utils/controlProfile';
+import { buildStudentOptions, defaultExamDayId, getScheduledProctor, isActiveExamDay, listExamDays } from '../utils/formAutofill';
+import { AutoFillBar } from './AutoFillBar';
 
 const STORAGE_KEY = 'control_room_answer_sheets_receipt_v1';
 
@@ -84,14 +88,15 @@ export function AnswerSheetsReceiptModal({
   }, [data]);
 
   useEffect(() => {
-    if (!session.controlProfile) return;
     const profile = resolveControlProfile(session);
     setData((prev) => ({
       ...prev,
-      controlHeadName: profile.controlHead || prev.controlHeadName,
+      semester: profile.semester || prev.semester,
+      academicYear: profile.academicYear || prev.academicYear,
+      controlHeadName: profile.examCommitteeChair,
       principalName: profile.schoolPrincipal || prev.principalName,
     }));
-  }, [session.controlProfile]);
+  }, [JSON.stringify(resolveControlProfile(session))]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,6 +116,17 @@ export function AnswerSheetsReceiptModal({
     () => buildQuestionEnvelopeItems(session, committees),
     [session, committees]
   );
+  const examDays = useMemo(() => listExamDays(schedulePresets), [schedulePresets]);
+  const todayExamDayId = defaultExamDayId(session, examDays);
+  const students = useMemo(() => buildStudentOptions(session, committees), [session, committees]);
+
+  // Load today's first exam once per day; later edits on the same day are kept
+  useEffect(() => {
+    const first = schedulePresets.find((p) => p.dayId === todayExamDayId);
+    if (open && first && !(data.subject && toLatinDigits(data.dateText) === first.dateText)) {
+      handleApplySchedulePreset(first.id);
+    }
+  }, [open, todayExamDayId]);
 
   const teacherNames = useMemo(() => {
     const set = new Set<string>();
@@ -135,8 +151,6 @@ export function AnswerSheetsReceiptModal({
     };
   }, [open, viewMode, data]);
 
-  if (!open) return null;
-
   const update = (patch: Partial<AnswerSheetsReceiptData>) => {
     setData((prev) => ({ ...prev, ...patch }));
   };
@@ -144,22 +158,28 @@ export function AnswerSheetsReceiptModal({
   const buildRowsFromCommittees = (
     targetCommittees: Committee[],
     dayId?: string,
-    periodNumber?: 1 | 2
+    periodNumber?: 1 | 2,
+    gradeLabel?: string
   ): AnswerSheetReceiptRow[] => {
     const sorted = [...targetCommittees].sort((a, b) => a.number - b.number);
-    const periodKey = periodNumber === 2 ? 'period2' : 'period1';
+    const receiver = resolveControlProfile(session).controlHead;
 
     const mapped: AnswerSheetReceiptRow[] = sorted.map((c) => {
-      const stId = c.stageId || defaultStageId;
-      const scheduledProctor =
-        dayId && session.proctorSchedule?.[dayId]?.[stId]?.[periodKey]?.[c.id]?.proctor;
-      const proctorName = (scheduledProctor || c.proctorName || '').trim();
+      const proctorName = dayId
+        ? getScheduledProctor(session, c, dayId, periodNumber ?? 1)
+        : (c.proctorName || '').trim();
 
-      const students = c.students ?? [];
-      const totalNum = students.length || c.studentCount || 0;
-      const absentNum = students.filter((s) => s.status === AttendanceStatus.ABSENT).length;
-      const presentNum = students.filter((s) => s.status === AttendanceStatus.PRESENT).length;
-      const hasAttendance = students.some((s) => s.status !== AttendanceStatus.UNMARKED);
+      // Count only this grade's students when the committee mixes several grades
+      const gradeNames = new Set(
+        students.filter((s) => s.committee === c && s.gradeLabel === gradeLabel).map((s) => s.name)
+      );
+      const members = (c.students ?? []).filter((s) => !gradeLabel || gradeNames.has(s.name.trim()));
+      const totalNum = members.length || (gradeLabel ? 0 : c.studentCount) || 0;
+      const absentNum = members.filter((s) => s.status === AttendanceStatus.ABSENT).length;
+      const presentNum = members.filter((s) => s.status === AttendanceStatus.PRESENT).length;
+      const hasAttendance =
+        (!dayId || isActiveExamDay(session, dayId)) &&
+        members.some((s) => s.status !== AttendanceStatus.UNMARKED);
 
       return {
         id: `rec-c-${c.id}`,
@@ -170,12 +190,12 @@ export function AnswerSheetsReceiptModal({
         totalCount: totalNum > 0 ? String(totalNum) : '',
         cheatingReportsCount: '',
         notes: '',
-        receiver: '',
+        receiver,
       };
     });
 
     // Pad up to 11 rows if fewer than 11 committees exist
-    while (mapped.length < 11) {
+    while (!gradeLabel && mapped.length < 11) {
       const nextNum = mapped.length + 1;
       mapped.push({
         id: `rec-pad-${nextNum}`,
@@ -201,16 +221,31 @@ export function AnswerSheetsReceiptModal({
     const stageCommittees = committees.filter(
       (c) => (c.stageId || defaultStageId) === found.stageId
     );
-    const listToUse = stageCommittees.length > 0 ? stageCommittees : committees;
+    const gradeCommittees = committees.filter((c) =>
+      students.some((s) => s.committee === c && s.gradeLabel === found.gradeLabel)
+    );
+    const listToUse =
+      gradeCommittees.length > 0
+        ? gradeCommittees
+        : stageCommittees.length > 0
+          ? stageCommittees
+          : committees;
 
     update({
       gradeLabel: found.gradeLabel,
       subject: found.subject,
       dayName: found.dayName,
       dateText: found.dateText,
-      rows: buildRowsFromCommittees(listToUse, found.dayId, found.periodNumber),
+      rows: buildRowsFromCommittees(
+        listToUse,
+        found.dayId,
+        found.periodNumber,
+        gradeCommittees.length > 0 ? found.gradeLabel : undefined
+      ),
     });
   };
+
+  if (!open) return null;
 
   const handleFillAllCommittees = () => {
     if (committees.length === 0) return;
@@ -445,6 +480,18 @@ export function AnswerSheetsReceiptModal({
               </div>
             )}
 
+            <AutoFillBar
+              days={examDays}
+              defaultDayId={todayExamDayId}
+              onApply={(dayId) => {
+                const first =
+                  schedulePresets.find(
+                    (p) => p.dayId === dayId && p.gradeLabel === data.gradeLabel
+                  ) || schedulePresets.find((p) => p.dayId === dayId);
+                if (first) handleApplySchedulePreset(first.id);
+              }}
+            />
+
             {/* Section 1: Quick Autofill & Metadata */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -582,7 +629,7 @@ export function AnswerSheetsReceiptModal({
                   </label>
                   <input
                     type="text"
-                    value={data.dateText}
+                    value={toLatinDigits(data.dateText)}
                     onChange={(e) => update({ dateText: e.target.value })}
                     placeholder="25-11-1447هـ"
                     className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
@@ -630,10 +677,10 @@ export function AnswerSheetsReceiptModal({
                       <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-24 text-center">
                         محاضر الغش
                       </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-24">
                         ملاحظات عامة
                       </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-32">
+                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[230px]">
                         المستلم
                       </th>
                       <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-10" />
@@ -777,7 +824,7 @@ export function AnswerSheetsReceiptModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  رئيس لجنة النظام والمراقبة
+                  رئيس لجنة الاختبارات
                 </label>
                 <input
                   type="text"
@@ -810,6 +857,11 @@ export function AnswerSheetsReceiptModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="سجل استلام أوراق الإجابة من الملاحظين"
+              render={(canvas) => renderAnswerSheetsReceiptCanvas(canvas, data, 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}

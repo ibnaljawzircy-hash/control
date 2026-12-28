@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
@@ -10,7 +11,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { AttendanceStatus, Committee, ExamSession, TeacherRecord } from '../types/control';
+import { toLatinDigits } from '../utils/digits';
+import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   ABSENCE_REPORT_A4_HEIGHT_MM,
   ABSENCE_REPORT_A4_WIDTH_MM,
@@ -30,14 +32,18 @@ import {
   renderAttendanceAbsenceReportCanvas,
 } from '../utils/attendanceAbsenceReportPdf';
 import { loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
+import { getSessionStages } from '../utils/schedule';
+import { mapSemesterToChoice, resolveControlProfile } from '../utils/controlProfile';
+import { buildQuestionEnvelopeItems } from '../utils/questionEnvelopePdf';
 import {
-  computeDateFromSunday,
-  computeLiveScheduleState,
-  getDefaultSundayISO,
-  getSchoolDayOffset,
-  getSessionStages,
-} from '../utils/schedule';
-import { resolveControlProfile } from '../utils/controlProfile';
+  buildStudentOptions,
+  defaultExamDayId,
+  getScheduledProctor,
+  isActiveExamDay,
+  listExamDays,
+  listGrades,
+} from '../utils/formAutofill';
+import { AutoFillBar } from './AutoFillBar';
 
 const STORAGE_KEY = 'control_room_attendance_absence_report_v1';
 
@@ -82,6 +88,22 @@ export function AttendanceAbsenceReportModal({
   });
 
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  // Everything below is read from the exam schedule, committees and teachers tables
+  const examItems = useMemo(() => buildQuestionEnvelopeItems(session, committees), [session, committees]);
+  const examDays = useMemo(() => listExamDays(examItems), [examItems]);
+  const todayExamDayId = defaultExamDayId(session, examDays);
+  const students = useMemo(() => buildStudentOptions(session, committees), [session, committees]);
+  const grades = listGrades(students);
+  const [pickedDayId, setPickedDayId] = useState('');
+  const reportDayId = pickedDayId || todayExamDayId;
+  const [rowGrades, setRowGrades] = useState<Record<number, string>>({});
+  const absentKey = students.filter((s) => s.absent).map((s) => s.key).join('|');
+
+  // Day data, committee statistics and absentees follow the schedule and live attendance
+  useEffect(() => {
+    if (open && todayExamDayId) fillFromSchedule(reportDayId, data.statsGradeLabel);
+  }, [open, todayExamDayId, absentKey]);
+
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -96,14 +118,15 @@ export function AttendanceAbsenceReportModal({
   }, [data]);
 
   useEffect(() => {
-    if (!session.controlProfile) return;
     const profile = resolveControlProfile(session);
+    const mappedSemester = mapSemesterToChoice(profile.semester);
     setData((prev) => ({
       ...prev,
-      controlHeadName: profile.controlHead || prev.controlHeadName,
+      semester: mappedSemester !== 'none' ? mappedSemester : prev.semester,
+      controlHeadName: profile.examCommitteeChair,
       principalName: profile.schoolPrincipal || prev.principalName,
     }));
-  }, [session.controlProfile]);
+  }, [JSON.stringify(resolveControlProfile(session))]);
 
   useEffect(() => {
     if (!open) return;
@@ -168,63 +191,91 @@ export function AttendanceAbsenceReportModal({
     };
   }, [open, viewMode, data]);
 
-  if (!open) return null;
-
   const update = (patch: Partial<AttendanceAbsenceReportData>) => {
     setData((prev) => ({ ...prev, ...patch }));
   };
 
-  // Pull live absent students, today's schedule subjects, and committee registered counts in 1 click
-  const handleAutoPullLiveData = () => {
-    const liveSched = computeLiveScheduleState(session, Date.now(), session.activeStageId);
-    const sundayIso = session.weekStartDate || getDefaultSundayISO();
-    const offset = Number.isFinite(liveSched.day.weekdayIndex)
-      ? liveSched.day.weekdayIndex
-      : getSchoolDayOffset(0);
-    const computedDate = computeDateFromSunday(sundayIso, offset);
+  const fillFromSchedule = (dayId: string, gradeLabel: string) => {
+    const day = examDays.find((d) => d.id === dayId);
+    if (!day) return;
+    const isGrade = grades.includes(gradeLabel);
+    const scope = isGrade ? students.filter((s) => s.gradeLabel === gradeLabel) : students;
+    // Attendance is live for the current exam day only
+    const live = isActiveExamDay(session, dayId);
+    const absentees = live ? scope.filter((s) => s.absent) : [];
+    const scopeCommittees = committees
+      .filter((c) => scope.some((s) => s.committee === c))
+      .sort((a, b) => a.number - b.number);
+    const subjectsOf = (period: 1 | 2) =>
+      Array.from(
+        new Set(
+          examItems
+            .filter(
+              (it) =>
+                it.dayId === dayId &&
+                it.periodNumber === period &&
+                (!isGrade || it.gradeLabel === gradeLabel)
+            )
+            .map((it) => it.subject)
+        )
+      ).join(' / ');
+    const proctorOf = (period: 1 | 2) =>
+      scopeCommittees.length === 1 && subjectsOf(period)
+        ? getScheduledProctor(session, scopeCommittees[0], dayId, period)
+        : '';
 
-    // Collect all currently marked absent students across all committees
-    const absentStudents: Array<{ name: string; phone: string }> = [];
-    const sortedCommittees = [...committees].sort((a, b) => a.number - b.number);
-    for (const c of sortedCommittees) {
-      for (const s of c.students ?? []) {
-        if (s.status === AttendanceStatus.ABSENT && s.name?.trim()) {
-          absentStudents.push({
-            name: s.name.trim(),
-            phone: s.guardianPhone?.trim() || '',
-          });
-        }
-      }
-    }
-
-    const nextCallRows: AbsenteeCallRow[] = createDefaultAbsenteeCallRows(10).map((row, idx) => {
-      const abs = absentStudents[idx];
-      if (!abs) return row;
+    setData((prev) => {
+      const sameDay = toLatinDigits(prev.dateText) === day.dateText;
+      const previousRows = sameDay ? prev.callRows : [];
+      const manualRows = previousRows.filter(
+        (r) => r.studentName.trim() && !students.some((s) => s.name === r.studentName.trim())
+      );
+      const rows = [
+        ...absentees.map(
+          (s) =>
+            previousRows.find((r) => r.studentName === s.name) ?? {
+              ...createDefaultAbsenteeCallRows(1)[0],
+              studentName: s.name,
+              phone: s.phone,
+            }
+        ),
+        ...manualRows,
+      ];
       return {
-        ...row,
-        studentName: abs.name,
-        phone: abs.phone,
+        ...prev,
+        dayName: day.dayName,
+        dateText: day.dateText,
+        period1Subject: subjectsOf(1),
+        period1AbsenceCount: live ? String(absentees.length) : '',
+        period1Proctor: proctorOf(1) || (sameDay ? prev.period1Proctor : ''),
+        period2Subject: subjectsOf(2),
+        period2Proctor: proctorOf(2) || (sameDay ? prev.period2Proctor : ''),
+        statsGradeLabel: gradeLabel,
+        callRows: createDefaultAbsenteeCallRows(10).map((empty, i) => ({
+          ...(rows[i] ?? empty),
+          id: empty.id,
+        })),
+        committeeStats: scopeCommittees.map((c) => {
+          const members = scope.filter((s) => s.committee === c);
+          return {
+            committeeNumber: String(c.number),
+            registeredCount: String(members.length),
+            absentCount: live ? String(members.filter((s) => s.absent).length) : '',
+          };
+        }),
       };
     });
-
-    const statsList: CommitteeStatCell[] =
-      sortedCommittees.length > 0
-        ? sortedCommittees.slice(0, 12).map((c) => ({
-            committeeNumber: String(c.number),
-            registeredCount: String(c.students?.length || c.studentCount || 0),
-          }))
-        : createDefaultCommitteeStats(11);
-
-    update({
-      dayName: liveSched.day.dayName || data.dayName,
-      dateText: computedDate?.hijri || data.dateText,
-      period1Subject: liveSched.day.period1?.enabled ? liveSched.day.period1.subject : '',
-      period1AbsenceCount: absentStudents.length > 0 ? String(absentStudents.length) : '',
-      period2Subject: liveSched.day.period2?.enabled ? liveSched.day.period2.subject : '',
-      callRows: nextCallRows,
-      committeeStats: statsList,
-    });
+    setRowGrades({});
+    setLocalError(
+      absentees.length > 10
+        ? `عدد الغائبين ${absentees.length}، والنموذج يتسع لأول 10 فقط في جدول الاتصال. اختر صفاً محدداً لتقسيمهم.`
+        : null
+    );
   };
+
+  const handleAutoPullLiveData = () => fillFromSchedule(reportDayId, data.statsGradeLabel);
+
+  if (!open) return null;
 
   const updateCallRow = (idx: number, patch: Partial<AbsenteeCallRow>) => {
     setData((prev) => ({
@@ -436,6 +487,15 @@ export function AttendanceAbsenceReportModal({
               </div>
             )}
 
+            <AutoFillBar
+              days={examDays}
+              defaultDayId={todayExamDayId}
+              onApply={(dayId) => {
+                setPickedDayId(dayId);
+                fillFromSchedule(dayId, data.statsGradeLabel);
+              }}
+            />
+
             {/* Section 1: Metadata & Quick Pull */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -481,7 +541,7 @@ export function AttendanceAbsenceReportModal({
                   </label>
                   <input
                     type="text"
-                    value={data.dateText}
+                    value={toLatinDigits(data.dateText)}
                     onChange={(e) => update({ dateText: e.target.value })}
                     placeholder="25-11-1447هـ"
                     className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
@@ -636,8 +696,8 @@ export function AttendanceAbsenceReportModal({
                       <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-10 text-center">
                         م
                       </th>
-                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[180px]">
-                        اسم الطالب
+                      <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[300px]">
+                        الصف ثم اسم الطالب
                       </th>
                       <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-36">
                         رقم الهاتف
@@ -663,14 +723,49 @@ export function AttendanceAbsenceReportModal({
                           {idx + 1}
                         </td>
                         <td className="p-1 border border-slate-200 dark:border-slate-700">
-                          <input
-                            type="text"
-                            list="absence-report-students"
-                            value={row.studentName}
-                            onChange={(e) => handleRowStudentChange(idx, e.target.value)}
-                            placeholder="اختر الطالب أو اكتب الاسم"
-                            className="w-full h-8 px-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                          />
+                          <div className="flex gap-1">
+                            <select
+                              aria-label="الصف"
+                              value={rowGrades[idx] || ''}
+                              onChange={(e) =>
+                                setRowGrades((prev) => ({ ...prev, [idx]: e.target.value }))
+                              }
+                              className="w-28 shrink-0 h-8 px-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                            >
+                              <option value="">الصف</option>
+                              {grades.map((g) => (
+                                <option key={g} value={g}>
+                                  {g}
+                                </option>
+                              ))}
+                            </select>
+                            {rowGrades[idx] ? (
+                              <select
+                                aria-label="اسم الطالب"
+                                value={row.studentName}
+                                onChange={(e) => handleRowStudentChange(idx, e.target.value)}
+                                className="flex-1 min-w-0 h-8 px-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                              >
+                                <option value="">— اختر الطالب —</option>
+                                {students
+                                  .filter((s) => s.gradeLabel === rowGrades[idx])
+                                  .map((s) => (
+                                    <option key={s.key} value={s.name}>
+                                      {s.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                list="absence-report-students"
+                                value={row.studentName}
+                                onChange={(e) => handleRowStudentChange(idx, e.target.value)}
+                                placeholder="حدد الصف أو اكتب الاسم"
+                                className="flex-1 min-w-0 h-8 px-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                              />
+                            )}
+                          </div>
                         </td>
                         <td className="p-1 border border-slate-200 dark:border-slate-700">
                           <input
@@ -748,13 +843,19 @@ export function AttendanceAbsenceReportModal({
                 <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
                   إحصائية عامة عن لجان الصف:
                 </h3>
-                <input
-                  type="text"
-                  value={data.statsGradeLabel}
-                  onChange={(e) => update({ statsGradeLabel: e.target.value })}
-                  placeholder="مثال: الابتدائي والمتوسط (أو اتركه فارغاً)"
+                <select
+                  aria-label="صف الإحصائية"
+                  value={grades.includes(data.statsGradeLabel) ? data.statsGradeLabel : ''}
+                  onChange={(e) => fillFromSchedule(reportDayId, e.target.value)}
                   className="h-8 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-64"
-                />
+                >
+                  <option value="">جميع الصفوف</option>
+                  {grades.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="overflow-x-auto">
@@ -801,6 +902,25 @@ export function AttendanceAbsenceReportModal({
                         </td>
                       ))}
                     </tr>
+                    <tr>
+                      <th className="p-1.5 font-bold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        الغائبون
+                      </th>
+                      {data.committeeStats.map((cell, idx) => (
+                        <td
+                          key={`abs-${idx}`}
+                          className="p-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        >
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={cell.absentCount || ''}
+                            onChange={(e) => updateStatCell(idx, { absentCount: e.target.value })}
+                            className="w-11 h-7 text-center font-mono text-xs text-red-700 dark:text-red-400 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950"
+                          />
+                        </td>
+                      ))}
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -834,7 +954,7 @@ export function AttendanceAbsenceReportModal({
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  رئيس لجنة النظام والمراقبة
+                  رئيس لجنة الاختبارات
                 </label>
                 <input
                   type="text"
@@ -866,6 +986,11 @@ export function AttendanceAbsenceReportModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="تقرير حضور وغياب الطلاب"
+              render={(canvas) => renderAttendanceAbsenceReportCanvas(canvas, data, 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}

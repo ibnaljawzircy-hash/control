@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
@@ -19,6 +20,7 @@ import {
   EnvelopeStickerItem,
   EnvelopeStickerRenderOptions,
   exportEnvelopeStickersPdf,
+  getStickerGradeLabel,
   inferDefaultAcademicYear,
   loadEnvelopeStickerTemplates,
   renderEnvelopeStickerA4PageCanvas,
@@ -26,17 +28,20 @@ import {
   STICKER_SHEET_WIDTH_MM,
   SUBJECTS_PER_A4_PAGE,
 } from '../utils/envelopeStickerPdf';
+import { resolveControlProfile } from '../utils/controlProfile';
 
-const STORAGE_ITEMS_KEY = 'control_room_envelope_stickers_items_v1';
+const STORAGE_ITEMS_KEY = 'control_room_envelope_stickers_items_v3';
+const STORAGE_SOURCE_KEY = 'control_room_envelope_stickers_source_v1';
+const PREVIOUS_ITEMS_KEY = 'control_room_envelope_stickers_items_v2';
 const STORAGE_PREFS_KEY = 'control_room_envelope_stickers_prefs_v1';
 
 const COMMON_GRADE_SUGGESTIONS = [
   'الصف الرابع',
   'الصف الخامس',
   'الصف السادس',
-  'الصف الأول المتوسط',
-  'الصف الثاني المتوسط',
-  'الصف الثالث المتوسط',
+  'أول متوسط',
+  'ثاني متوسط',
+  'ثالث متوسط',
 ];
 
 interface StoredPrefs {
@@ -44,6 +49,23 @@ interface StoredPrefs {
   academicYear: string;
   subtitleText: string;
   showCutGuides: boolean;
+}
+
+/** Current schedule stickers with the saved edits, followed by the stickers added by hand. */
+function mergeWithSchedule(
+  saved: EnvelopeStickerItem[],
+  fromSchedule: EnvelopeStickerItem[]
+): EnvelopeStickerItem[] {
+  const existingById = new Map(saved.map((it) => [it.id, it]));
+  const refreshed = fromSchedule.map((def) => {
+    const old = existingById.get(def.id);
+    return {
+      ...def,
+      teacherName: old?.teacherName?.trim() ? old.teacherName : def.teacherName,
+      included: old ? old.included : true,
+    };
+  });
+  return [...refreshed, ...saved.filter((it) => it.isCustom)];
 }
 
 interface EnvelopeStickersModalProps {
@@ -109,6 +131,15 @@ export function EnvelopeStickersModal({
           return parsed as EnvelopeStickerItem[];
         }
       }
+      // Rebuild the list with the current grade names, keeping stickers added by hand
+      const previous = JSON.parse(window.localStorage.getItem(PREVIOUS_ITEMS_KEY) || '[]');
+      if (Array.isArray(previous)) {
+        const custom = (previous as EnvelopeStickerItem[]).filter((it) => it.isCustom);
+        return [
+          ...defaultItems,
+          ...custom.map((it) => ({ ...it, gradeLabel: getStickerGradeLabel(it.gradeLabel) })),
+        ];
+      }
     } catch {
       // ignore storage errors
     }
@@ -123,6 +154,29 @@ export function EnvelopeStickersModal({
       setItems(defaultItems);
     }
   }, [defaultItems]);
+
+  // Follow the schedule and teachers tables automatically whenever they change
+  const sourceKey = teachers.length > 0 ? defaultItems.map((it) => it.id).join('|') : '';
+  useEffect(() => {
+    if (!sourceKey) return;
+    try {
+      if (window.localStorage.getItem(STORAGE_SOURCE_KEY) === sourceKey) return;
+      window.localStorage.setItem(STORAGE_SOURCE_KEY, sourceKey);
+    } catch {
+      // ignore storage errors
+    }
+    setItems((prev) => mergeWithSchedule(prev, defaultItems));
+  }, [sourceKey]);
+
+  // Sync academic year and semester from controlProfile
+  useEffect(() => {
+    const profile = resolveControlProfile(session);
+    setPrefs((prev) => ({
+      ...prev,
+      semester: profile.semester || prev.semester,
+      academicYear: profile.academicYear || prev.academicYear,
+    }));
+  }, [JSON.stringify(resolveControlProfile(session))]);
 
   // Persist prefs and items locally
   useEffect(() => {
@@ -265,20 +319,7 @@ export function EnvelopeStickersModal({
   };
 
   const handleResyncFromSchedule = () => {
-    // Preserve custom added items while rebuilding schedule-based items
-    setItems((prev) => {
-      const existingById = new Map(prev.map((it) => [it.id, it]));
-      const customItems = prev.filter((it) => it.isCustom);
-      const refreshedDefaults = defaultItems.map((def) => {
-        const old = existingById.get(def.id);
-        return {
-          ...def,
-          teacherName: old?.teacherName?.trim() ? old.teacherName : def.teacherName,
-          included: old ? old.included : true,
-        };
-      });
-      return [...refreshedDefaults, ...customItems];
-    });
+    setItems((prev) => mergeWithSchedule(prev, defaultItems));
     flashNotice('تم تحديث القائمة من الجدول والمعلمين مع الاحتفاظ بالتعديلات والملصقات المضافة.');
   };
 
@@ -810,6 +851,12 @@ export function EnvelopeStickersModal({
                 جاري التجهيز ({progress.current} / {progress.total})...
               </span>
             )}
+
+            <PagePreviewButton
+              title="ملصق مظروف الأسئلة"
+              disabled={includedItems.length === 0}
+              render={(canvas) => renderEnvelopeStickerA4PageCanvas(canvas, currentPageSubjects, renderOptions, 2000)}
+            />
 
             <button
               type="button"

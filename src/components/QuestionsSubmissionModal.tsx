@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -14,6 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { Committee, ExamSession, StageSchedule, TeacherRecord } from '../types/control';
 import {
   buildDefaultSubmissionRows,
@@ -29,6 +31,7 @@ import {
   SUBMISSION_A4_WIDTH_MM,
   SUBMISSION_ROWS_PER_PAGE,
 } from '../utils/questionsSubmissionPdf';
+import { resolveControlProfile } from '../utils/controlProfile';
 
 const STORAGE_ROWS_KEY = 'control_room_questions_submission_rows_v1';
 const STORAGE_META_KEY = 'control_room_questions_submission_meta_v1';
@@ -140,6 +143,17 @@ export function QuestionsSubmissionModal({
       setRows(defaultRows);
     }
   }, [defaultRows]);
+
+  useEffect(() => {
+    if (!session.controlProfile) return;
+    const profile = resolveControlProfile(session);
+    if (profile.semester || profile.academicYear) {
+      const nextTerm = `الفصل الدراسي ${profile.semester || ''} ${profile.academicYear || ''}`.trim();
+      if (nextTerm) {
+        setMeta((prev) => ({ ...prev, termSubtitle: nextTerm }));
+      }
+    }
+  }, [session.controlProfile]);
 
   useEffect(() => {
     try {
@@ -448,8 +462,8 @@ export function QuestionsSubmissionModal({
       المادة: r.subject,
       الصف: r.gradeLabel,
       'اسم المعلم المكلف': r.teacherName,
-      'تاريخ التكليف': r.assignedDate,
-      'تاريخ التسليم': r.deliveryDate,
+      'تاريخ التكليف': toLatinDigits(r.assignedDate),
+      'تاريخ التسليم': toLatinDigits(r.deliveryDate),
       'أسئلة الاختبار': r.examQuestions ? 1 : 0,
       'نموذج الإجابة': r.answerKey ? 1 : 0,
       'كرت الإجابة': r.bubbleSheet ? 1 : 0,
@@ -584,7 +598,7 @@ export function QuestionsSubmissionModal({
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
-                  value={meta.defaultAssignedDate}
+                  value={toLatinDigits(meta.defaultAssignedDate)}
                   onChange={(e) =>
                     setMeta((m) => ({ ...m, defaultAssignedDate: e.target.value }))
                   }
@@ -703,7 +717,7 @@ export function QuestionsSubmissionModal({
               />
               <input
                 type="text"
-                value={newAssignedDate}
+                value={toLatinDigits(newAssignedDate)}
                 onChange={(e) => setNewAssignedDate(e.target.value)}
                 placeholder="تاريخ التكليف"
                 className="sm:col-span-2 h-8 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
@@ -810,7 +824,7 @@ export function QuestionsSubmissionModal({
                       <td className="py-1.5 px-1.5">
                         <input
                           type="text"
-                          value={row.assignedDate}
+                          value={toLatinDigits(row.assignedDate)}
                           onChange={(e) => updateRow(row.id, { assignedDate: e.target.value })}
                           placeholder="19-11-1447هـ"
                           className="w-full h-8 px-1.5 text-center text-[11px] font-mono rounded-md border border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 focus:outline-none focus:border-[#0A2A66]"
@@ -819,7 +833,7 @@ export function QuestionsSubmissionModal({
                       <td className="py-1.5 px-1.5">
                         <input
                           type="text"
-                          value={row.deliveryDate}
+                          value={toLatinDigits(row.deliveryDate)}
                           onChange={(e) => updateRow(row.id, { deliveryDate: e.target.value })}
                           placeholder="—"
                           className="w-full h-8 px-1.5 text-center text-[11px] font-mono rounded-md border border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 text-emerald-700 dark:text-emerald-300 font-semibold focus:outline-none focus:border-[#0A2A66]"
@@ -905,6 +919,12 @@ export function QuestionsSubmissionModal({
               <FileSpreadsheet className="w-4 h-4 text-[#0A2A66] dark:text-[#8FB0EC]" />
               تصدير إكسل
             </button>
+
+            <PagePreviewButton
+              title="متابعة تسليم أسئلة الاختبارات"
+              disabled={filteredRows.length === 0}
+              render={(canvas) => renderSubmissionPageCanvas(canvas, filteredRows.slice(0, SUBMISSION_ROWS_PER_PAGE), filteredRows, 0, Math.max(1, Math.ceil(filteredRows.length / SUBMISSION_ROWS_PER_PAGE)), pdfOptions, 2000)}
+            />
 
             <button
               type="button"

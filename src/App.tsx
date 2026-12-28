@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Archive,
   ArrowUpDown,
+  BarChart3,
   BellRing,
   CalendarDays,
   Check,
@@ -65,9 +66,10 @@ import { RequestsLogView } from './components/RequestsLogView';
 import { ExamPapersTrackingView } from './components/ExamPapersTrackingView';
 import { ProctorPortalView } from './components/ProctorPortalView';
 import { SettingsSubTab, SettingsView } from './components/SettingsView';
+import { ReportsView } from './components/ReportsView';
 import { QrCodeModal } from './components/QrCodeModal';
 
-type ActiveTab = 'board' | 'log' | 'papers' | 'proctor' | 'settings';
+type ActiveTab = 'board' | 'log' | 'papers' | 'proctor' | 'settings' | 'reports';
 type BoardFilter = 'all' | 'alerts' | 'normal' | RequestType;
 
 function getInitialTeacherFromUrl(): string | null {
@@ -1204,7 +1206,7 @@ export default function App() {
             {/* Zone 2: Clean Single-Line Navigation Links (Desktop) */}
             <nav
               aria-label="التنقل الرئيسي"
-              className="hidden md:flex items-center gap-5 lg:gap-7"
+              className="hidden md:flex items-center gap-3 lg:gap-7"
             >
               {(
                 [
@@ -1213,6 +1215,7 @@ export default function App() {
                   ['papers', 'سجل سير أوراق الاختبارات'],
                   ['proctor', 'شاشة المعلم'],
                   ['settings', 'الإعدادات'],
+                  ['reports', 'التقارير'],
                 ] as const
               ).map(([tab, label]) => {
                 const isActive = activeTab === tab;
@@ -1221,7 +1224,7 @@ export default function App() {
                     key={tab}
                     type="button"
                     onClick={() => setActiveTab(tab)}
-                    className={`relative py-5 font-display text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`relative py-5 font-display text-xs lg:text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
                         ? 'text-[#0A2A66] dark:text-white font-semibold'
                         : 'text-slate-600 dark:text-slate-300 font-medium hover:text-[#0A2A66] dark:hover:text-slate-100'
@@ -1981,6 +1984,17 @@ export default function App() {
             onUpdatePaperClasses={updatePaperClasses}
             onUpdatePaperTracking={updatePaperTracking}
           />
+        ) : activeTab === 'reports' ? (
+          <ReportsView
+            session={state.session}
+            committees={state.committees}
+            stages={stages}
+            paperClasses={state.paperClasses ?? {}}
+            paperTracking={state.paperTracking ?? {}}
+            dayArchives={state.dayArchives ?? {}}
+            liveDayId={liveDayId}
+            onUpdateSession={updateSession}
+          />
         ) : activeTab === 'settings' ? (
           <SettingsView
             initialSubTab={settingsSubTabTarget?.tab}
@@ -2061,7 +2075,7 @@ export default function App() {
           aria-label="التنقل السريع للجوال"
           className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#0A2A66]/10 dark:border-slate-800/80 shadow-[0_-2px_10px_rgba(10,42,102,0.05)] pb-safe print:hidden"
         >
-          <div className="grid grid-cols-5 h-[62px]">
+          <div className="grid grid-cols-6 h-[62px]">
             {(
               [
                 ['board', 'اللجان', LayoutGrid],
@@ -2069,6 +2083,7 @@ export default function App() {
                 ['papers', 'الأوراق', FileCheck2],
                 ['proctor', 'المعلم', Send],
                 ['settings', 'الإعدادات', Settings],
+                ['reports', 'التقارير', BarChart3],
               ] as const
             ).map(([tab, label, Icon]) => {
               const active = activeTab === tab;

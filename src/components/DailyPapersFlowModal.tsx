@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
@@ -13,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   createDefaultDailyPapersFlowData,
@@ -30,8 +32,9 @@ import {
 import { loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
 import { getSessionStages } from '../utils/schedule';
 import { resolveControlProfile } from '../utils/controlProfile';
+import { defaultExamDayId, getTeachersForItem, isExamFinished } from '../utils/formAutofill';
 
-const STORAGE_KEY = 'control_room_daily_papers_flow_v2';
+const STORAGE_KEY = 'control_room_daily_papers_flow_v3';
 const CUSTOM_SENTINEL = '__CUSTOM_MANUAL_ENTRY__';
 
 interface DailyPapersFlowModalProps {
@@ -50,6 +53,7 @@ interface SelectOrCustomProps {
   onChange: (next: string) => void;
   className?: string;
   allowCustom?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -63,6 +67,7 @@ function SelectOrCustom({
   onChange,
   className = '',
   allowCustom = true,
+  disabled = false,
 }: SelectOrCustomProps) {
   const [manualMode, setManualMode] = useState(false);
 
@@ -76,6 +81,7 @@ function SelectOrCustom({
         <input
           type="text"
           value={value}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           className={`flex-1 min-w-0 h-8 px-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 ${className}`}
@@ -99,6 +105,7 @@ function SelectOrCustom({
   return (
     <select
       value={optionValues.has(value) ? value : ''}
+      disabled={disabled}
       onChange={(e) => {
         if (allowCustom && e.target.value === CUSTOM_SENTINEL) {
           setManualMode(true);
@@ -178,12 +185,11 @@ export function DailyPapersFlowModal({
 
   const defaultDayId = useMemo(() => {
     if (dayGroups.length === 0) return '';
-    if (session.activeDayId && session.activeDayId !== 'auto') {
-      const matched = dayGroups.find((g) => g.dayId === session.activeDayId);
-      if (matched) return matched.dayId;
-    }
-    return dayGroups[0].dayId;
-  }, [dayGroups, session.activeDayId]);
+    return defaultExamDayId(
+      session,
+      dayGroups.map((g) => ({ id: g.dayId, dayName: g.dayName, dateText: g.dateText }))
+    );
+  }, [dayGroups, session]);
 
   const [selectedDayId, setSelectedDayId] = useState<string>(defaultDayId);
   const [selectedStageId, setSelectedStageId] = useState<string>('all');
@@ -224,22 +230,18 @@ export function DailyPapersFlowModal({
         const prev = prevByKey.get(makeRowLookupKey(it.subject, it.gradeLabel));
         const countVal =
           prev?.papersCount?.trim() || getDefaultPapersCountForGrade(it.gradeLabel);
-        const subj = it.subject.trim();
-        const matchedTeacher = teachers.find((t) => {
-          const spec = (t.specialty || '').trim();
-          return spec && (spec.includes(subj) || subj.includes(spec));
-        });
+        const controlHead = resolveControlProfile(session).controlHead;
 
         return {
           id: `flow-sched-${it.id}-${idx}`,
           subject: it.subject,
           grade: it.gradeLabel,
           papersCount: countVal,
-          afterCommitteeName: prev?.afterCommitteeName || '',
-          gradingName: prev?.gradingName || matchedTeacher?.name || '',
+          afterCommitteeName: prev?.afterCommitteeName || controlHead,
+          gradingName: prev?.gradingName || getTeachersForItem(teachers, it).join(' / '),
           auditingName: prev?.auditingName || '',
           recordingName: prev?.recordingName || '',
-          archivingName: prev?.archivingName || '',
+          archivingName: prev?.archivingName || controlHead,
           notes: prev?.notes || '',
         };
       });
@@ -252,8 +254,15 @@ export function DailyPapersFlowModal({
         rows,
       };
     },
-    [dayGroups, getDefaultPapersCountForGrade, stages, teachers]
+    [dayGroups, getDefaultPapersCountForGrade, stages, teachers, session.controlProfile]
   );
+
+  // A subject's track opens after its exam ends, or earlier when opened by hand
+  const [openedRows, setOpenedRows] = useState<Record<string, boolean>>({});
+  const isRowActive = (row: DailyPapersFlowRow) => {
+    const item = envelopeItems.find((it) => row.id.startsWith(`flow-sched-${it.id}-`));
+    return !item || Boolean(openedRows[row.id]) || isExamFinished(session, item);
+  };
 
   const [data, setData] = useState<DailyPapersFlowData>(() => {
     const profile = resolveControlProfile(session);
@@ -263,7 +272,7 @@ export function DailyPapersFlowModal({
         const parsed = JSON.parse(raw) as Partial<DailyPapersFlowData>;
         return createDefaultDailyPapersFlowData({
           ...parsed,
-          controlHeadName: profile.controlHead || parsed.controlHeadName,
+          controlHeadName: profile.examCommitteeChair,
           principalName: profile.schoolPrincipal || parsed.principalName,
           rows: Array.isArray(parsed.rows) ? (parsed.rows as DailyPapersFlowRow[]) : [],
         });
@@ -272,7 +281,7 @@ export function DailyPapersFlowModal({
       // ignore storage errors
     }
     return createDefaultDailyPapersFlowData({
-      controlHeadName: profile.controlHead,
+      controlHeadName: profile.examCommitteeChair,
       principalName: profile.schoolPrincipal,
       rows: [],
     });
@@ -324,14 +333,18 @@ export function DailyPapersFlowModal({
   }, [data]);
 
   useEffect(() => {
-    if (!session.controlProfile) return;
     const profile = resolveControlProfile(session);
+    const syncedExamType =
+      profile.semester && profile.academicYear
+        ? `نهاية الفصل ${profile.semester} ${profile.academicYear}`
+        : '';
     setData((prev) => ({
       ...prev,
-      controlHeadName: profile.controlHead || prev.controlHeadName,
+      examType: syncedExamType || prev.examType,
+      controlHeadName: profile.examCommitteeChair,
       principalName: profile.schoolPrincipal || prev.principalName,
     }));
-  }, [session.controlProfile]);
+  }, [JSON.stringify(resolveControlProfile(session))]);
 
   useEffect(() => {
     if (!open) return;
@@ -739,7 +752,7 @@ export function DailyPapersFlowModal({
                   </label>
                   <input
                     type="text"
-                    value={data.dateText}
+                    value={toLatinDigits(data.dateText)}
                     onChange={(e) => update({ dateText: e.target.value })}
                     placeholder="25-11-1447هـ"
                     className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
@@ -808,7 +821,7 @@ export function DailyPapersFlowModal({
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-right border-collapse text-xs min-w-[1060px]">
+                  <table className="w-full text-right border-collapse text-xs min-w-[1360px]">
                     <thead>
                       <tr className="bg-[#F4F7FC] dark:bg-slate-800 text-[#0A2A66] dark:text-slate-200">
                         <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[130px]">
@@ -820,19 +833,19 @@ export function DailyPapersFlowModal({
                         <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-24 text-center">
                           عدد الأوراق
                         </th>
-                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[190px]">
                           المستلم بعد اللجنة
                         </th>
-                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[190px]">
                           المستلم للتصحيح
                         </th>
-                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[190px]">
                           المستلم للتدقيق
                         </th>
-                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[190px]">
                           المستلم للرصد
                         </th>
-                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[140px]">
+                        <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 min-w-[190px]">
                           المستلم للحفظ
                         </th>
                         <th className="p-2 font-bold border border-slate-200 dark:border-slate-700 w-10" />
@@ -849,6 +862,19 @@ export function DailyPapersFlowModal({
                               allowCustom={false}
                               onChange={(next) => updateRow(idx, { subject: next })}
                             />
+                            {isRowActive(row) ? (
+                              <span className="block mt-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                                انتهى الاختبار — بدأ المسار
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setOpenedRows((p) => ({ ...p, [row.id]: true }))}
+                                className="block mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 underline cursor-pointer"
+                              >
+                                بانتظار نهاية الاختبار — تفعيل الآن
+                              </button>
+                            )}
                           </td>
                           <td className="p-1 border border-slate-200 dark:border-slate-700">
                             <SelectOrCustom
@@ -872,6 +898,7 @@ export function DailyPapersFlowModal({
                             <SelectOrCustom
                               value={row.afterCommitteeName}
                               options={teacherSelectOptions}
+                              disabled={!isRowActive(row)}
                               placeholder="اختر المعلم"
                               onChange={(next) =>
                                 updateRow(idx, { afterCommitteeName: next })
@@ -882,6 +909,7 @@ export function DailyPapersFlowModal({
                             <SelectOrCustom
                               value={row.gradingName}
                               options={teacherSelectOptions}
+                              disabled={!isRowActive(row)}
                               placeholder="اختر المعلم"
                               onChange={(next) => updateRow(idx, { gradingName: next })}
                             />
@@ -890,6 +918,7 @@ export function DailyPapersFlowModal({
                             <SelectOrCustom
                               value={row.auditingName}
                               options={teacherSelectOptions}
+                              disabled={!isRowActive(row)}
                               placeholder="اختر المعلم"
                               onChange={(next) => updateRow(idx, { auditingName: next })}
                             />
@@ -898,6 +927,7 @@ export function DailyPapersFlowModal({
                             <SelectOrCustom
                               value={row.recordingName}
                               options={teacherSelectOptions}
+                              disabled={!isRowActive(row)}
                               placeholder="اختر المعلم"
                               onChange={(next) => updateRow(idx, { recordingName: next })}
                             />
@@ -906,6 +936,7 @@ export function DailyPapersFlowModal({
                             <SelectOrCustom
                               value={row.archivingName}
                               options={teacherSelectOptions}
+                              disabled={!isRowActive(row)}
                               placeholder="اختر المعلم"
                               onChange={(next) => updateRow(idx, { archivingName: next })}
                             />
@@ -933,7 +964,7 @@ export function DailyPapersFlowModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  رئيس لجنة النظام والمراقبة
+                  رئيس لجنة الاختبارات
                 </label>
                 <SelectOrCustom
                   value={data.controlHeadName}
@@ -966,6 +997,11 @@ export function DailyPapersFlowModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="حركة سير أوراق إجابات الطلاب"
+              render={(canvas) => renderDailyPapersFlowCanvas(canvas, data, 2000)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing || data.rows.length === 0}

@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   CHEATING_REPORT_A4_HEIGHT_MM,
@@ -23,14 +25,18 @@ import {
 } from '../utils/cheatingReportPdf';
 import { getTodayHijriShort, loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
 import {
-  computeDateFromSunday,
-  computeLiveScheduleState,
-  getDefaultSundayISO,
-  getSchoolDayOffset,
   getSessionStages,
-  resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
-import { resolveControlProfile } from '../utils/controlProfile';
+import { mapSemesterToChoice, resolveControlProfile } from '../utils/controlProfile';
+import { buildQuestionEnvelopeItems } from '../utils/questionEnvelopePdf';
+import {
+  buildStudentOptions,
+  defaultExamDayId,
+  getScheduledProctor,
+  listExamDays,
+  StudentOption,
+} from '../utils/formAutofill';
+import { AutoFillBar } from './AutoFillBar';
 
 const STORAGE_KEY = 'control_room_cheating_report_v1';
 
@@ -78,6 +84,28 @@ export function CheatingReportModal({
   });
 
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  // Everything below is read from the exam schedule, committees and teachers tables
+  const examItems = useMemo(() => buildQuestionEnvelopeItems(session, committees), [session, committees]);
+  const examDays = useMemo(() => listExamDays(examItems), [examItems]);
+  const todayExamDayId = defaultExamDayId(session, examDays);
+  const students = useMemo(() => buildStudentOptions(session, committees), [session, committees]);
+
+  // Year, exam type, day and date default to the schedule; an already started report is kept
+  useEffect(() => {
+    const day = examDays.find((d) => d.id === todayExamDayId);
+    if (!open || !day) return;
+    setData((prev) =>
+      prev.studentName.trim()
+        ? prev
+        : {
+            ...prev,
+            examType: prev.examType === 'none' ? 'final' : prev.examType,
+            dayName: day.dayName,
+            dateText: day.dateText,
+          }
+    );
+  }, [open, todayExamDayId]);
+
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -92,14 +120,16 @@ export function CheatingReportModal({
   }, [data]);
 
   useEffect(() => {
-    if (!session.controlProfile) return;
     const profile = resolveControlProfile(session);
+    const mappedSemester = mapSemesterToChoice(profile.semester);
     setData((prev) => ({
       ...prev,
-      controlHeadName: profile.controlHead || prev.controlHeadName,
+      academicYear: profile.academicYear || prev.academicYear,
+      semester: mappedSemester !== 'none' ? mappedSemester : prev.semester,
+      controlHeadName: profile.examCommitteeChair,
       principalName: profile.schoolPrincipal || prev.principalName,
     }));
-  }, [session.controlProfile]);
+  }, [JSON.stringify(resolveControlProfile(session))]);
 
   useEffect(() => {
     if (!open) return;
@@ -184,44 +214,36 @@ export function CheatingReportModal({
     setData((prev) => ({ ...prev, ...patch }));
   };
 
+  const applySelection = (dayId: string, student: StudentOption | null) => {
+    const day = examDays.find((d) => d.id === dayId);
+    const patch: Partial<CheatingReportData> = day
+      ? { dayName: day.dayName, dateText: day.dateText }
+      : {};
+    if (student) {
+      const exam = examItems.find(
+        (it) => it.dayId === dayId && it.gradeLabel === student.gradeLabel
+      );
+      Object.assign(patch, {
+        studentName: student.name,
+        seatNumber: student.seatNumber,
+        gradeAndClass: [student.gradeLabel, student.section].filter(Boolean).join(' / '),
+        subject: exam?.subject || '',
+        periodLabel: exam?.periodLabel || '',
+        proctorName: getScheduledProctor(session, student.committee, dayId, exam?.periodNumber ?? 1),
+      });
+    }
+    update(patch);
+  };
+
   const handleStudentChange = (val: string) => {
     const matched = studentDirectory.get(val.trim());
-    if (!matched) {
+    const option = students.find((s) => s.name === val.trim());
+    if (!matched || !option) {
       update({ studentName: val });
       return;
     }
-
-    const patch: Partial<CheatingReportData> = { studentName: val };
-    if (matched.seatNumber) patch.seatNumber = matched.seatNumber;
-    if (matched.gradeAndClass) patch.gradeAndClass = matched.gradeAndClass;
-    if (matched.proctorName && !data.proctorName.trim()) {
-      patch.proctorName = matched.proctorName;
-    }
-
-    // Resolve active exam schedule info for student's stage
-    const liveSched = computeLiveScheduleState(session, Date.now(), matched.stageId);
-    const periodInfo = resolveScheduledPeriodForDisplay(liveSched);
-    if (periodInfo.subject && periodInfo.subject !== 'بدون اختبار') {
-      patch.subject = periodInfo.subject;
-    }
-    if (periodInfo.periodNumber === 2) {
-      patch.periodLabel = 'الثانية';
-    } else if (periodInfo.periodNumber === 1) {
-      patch.periodLabel = 'الأولى';
-    }
-    if (liveSched.day?.dayName) {
-      patch.dayName = liveSched.day.dayName;
-    }
-    const sundayIso = session.weekStartDate || getDefaultSundayISO();
-    const offset = Number.isFinite(liveSched.day.weekdayIndex)
-      ? liveSched.day.weekdayIndex
-      : getSchoolDayOffset(0);
-    const computed = computeDateFromSunday(sundayIso, offset);
-    if (computed?.hijri) {
-      patch.dateText = computed.hijri;
-    }
-
-    update(patch);
+    const day = examDays.find((d) => d.dateText === toLatinDigits(data.dateText));
+    applySelection(day?.id || todayExamDayId, option);
   };
 
   const handleResetBlank = () => {
@@ -409,6 +431,13 @@ export function CheatingReportModal({
               </div>
             )}
 
+            <AutoFillBar
+              days={examDays}
+              defaultDayId={todayExamDayId}
+              students={students}
+              onApply={applySelection}
+            />
+
             {/* Section 1: Header Metadata Table */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -493,7 +522,7 @@ export function CheatingReportModal({
                   </label>
                   <input
                     type="text"
-                    value={data.dateText}
+                    value={toLatinDigits(data.dateText)}
                     onChange={(e) => update({ dateText: e.target.value })}
                     placeholder="/   / 14هـ"
                     className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
@@ -650,14 +679,14 @@ export function CheatingReportModal({
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  رئيس لجنة النظام والمراقبة
+                  رئيس لجنة الاختبارات
                 </label>
                 <input
                   type="text"
                   list="cheating-report-teachers"
                   value={data.controlHeadName}
                   onChange={(e) => update({ controlHeadName: e.target.value })}
-                  placeholder="رئيس لجنة النظام والمراقبة"
+                  placeholder="رئيس لجنة الاختبارات"
                   className="w-full h-9 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                 />
               </div>
@@ -681,10 +710,15 @@ export function CheatingReportModal({
         {/* Footer Actions */}
         <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            مقاس الصفحة: <strong>A4 طولي (210 × 297 مم)</strong> — يشمل خانات توقيع الطالب والملاحظ ورئيس لجنة النظام والمراقبة واعتماد مدير المدرسة.
+            مقاس الصفحة: <strong>A4 طولي (210 × 297 مم)</strong> — يشمل خانات توقيع الطالب والملاحظ ورئيس لجنة الاختبارات واعتماد مدير المدرسة.
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="محضر غش طالب"
+              render={(canvas) => renderCheatingReportCanvas(canvas, data, 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}

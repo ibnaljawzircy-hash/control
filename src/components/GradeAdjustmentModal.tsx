@@ -1,3 +1,4 @@
+import { PagePreviewButton } from './PagePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import {
   createDefaultGradeRows,
@@ -28,6 +30,9 @@ import {
 import { getTodayHijriShort, loadRcjyLogoSourceImage } from '../utils/questionsSubmissionPdf';
 import { getSessionStages } from '../utils/schedule';
 import { resolveControlProfile } from '../utils/controlProfile';
+import { buildQuestionEnvelopeItems } from '../utils/questionEnvelopePdf';
+import { buildStudentOptions, defaultExamDayId, listExamDays, StudentOption } from '../utils/formAutofill';
+import { AutoFillBar } from './AutoFillBar';
 
 const STORAGE_KEY = 'control_room_grade_adjustment_form_v1';
 
@@ -91,6 +96,12 @@ export function GradeAdjustmentModal({
   });
 
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  // Everything below is read from the exam schedule, committees and teachers tables
+  const examItems = useMemo(() => buildQuestionEnvelopeItems(session, committees), [session, committees]);
+  const examDays = useMemo(() => listExamDays(examItems), [examItems]);
+  const todayExamDayId = defaultExamDayId(session, examDays);
+  const students = useMemo(() => buildStudentOptions(session, committees), [session, committees]);
+
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -209,6 +220,24 @@ export function GradeAdjustmentModal({
     updateRow(row.id, {
       studentName: value,
       ...(matched && matched.grade && !row.gradeLabel.trim() ? { gradeLabel: matched.grade } : {}),
+    });
+  };
+
+  // Put the chosen student and that day's subject in the first empty row
+  const handleAddStudent = (dayId: string, student: StudentOption | null) => {
+    if (!student) return;
+    const exam = examItems.find((it) => it.dayId === dayId && it.gradeLabel === student.gradeLabel);
+    setFormData((prev) => {
+      const at = prev.rows.findIndex((r) => !r.studentName.trim() && !r.subject.trim());
+      const index = at >= 0 ? at : prev.rows.length;
+      const rows = [...prev.rows];
+      rows[index] = {
+        ...(rows[index] ?? createEmptyGradeRow(index)),
+        studentName: student.name,
+        gradeLabel: student.gradeLabel,
+        subject: exam?.subject || '',
+      };
+      return { ...prev, rows };
     });
   };
 
@@ -456,6 +485,14 @@ export function GradeAdjustmentModal({
               </div>
             )}
 
+            <AutoFillBar
+              days={examDays}
+              defaultDayId={todayExamDayId}
+              students={students}
+              actionLabel="إضافة إلى الجدول"
+              onApply={handleAddStudent}
+            />
+
             {/* Official Letter Header + Applicant Info */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
               <div className="space-y-1 text-right">
@@ -492,7 +529,7 @@ export function GradeAdjustmentModal({
                   </label>
                   <input
                     type="text"
-                    value={formData.requestDate}
+                    value={toLatinDigits(formData.requestDate)}
                     onChange={(e) =>
                       setFormData((p) => ({ ...p, requestDate: e.target.value }))
                     }
@@ -654,7 +691,7 @@ export function GradeAdjustmentModal({
                         <td className="p-1 border-l border-slate-200 dark:border-slate-800">
                           <input
                             type="text"
-                            value={row.editDate}
+                            value={toLatinDigits(row.editDate)}
                             onChange={(e) => updateRow(row.id, { editDate: e.target.value })}
                             placeholder="التاريخ"
                             className="w-full h-8 px-1.5 text-[11px] text-center font-mono rounded border border-transparent hover:border-slate-200 focus:border-[#0A2A66] bg-transparent focus:bg-white dark:focus:bg-slate-950 focus:outline-none"
@@ -759,6 +796,11 @@ export function GradeAdjustmentModal({
           </p>
 
           <div className="flex items-center gap-2">
+            <PagePreviewButton
+              title="نموذج تعديل درجة"
+              render={(canvas) => renderGradeAdjustmentPageCanvas(canvas, formData, formData.rows.slice(0, DEFAULT_GRADE_FORM_ROWS), 1, 0, Math.max(1, Math.ceil(formData.rows.length / DEFAULT_GRADE_FORM_ROWS)), 1600)}
+            />
+
             <button
               type="button"
               disabled={exporting || printing}

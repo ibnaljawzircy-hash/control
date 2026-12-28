@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import { Committee, ExamSession, TeacherRecord } from '../types/control';
 import { getActiveArabicFontFamily } from './brandFont';
 import { toLatinDigits } from './digits';
-import { buildQuestionEnvelopeItems } from './questionEnvelopePdf';
+import { buildQuestionEnvelopeItems, resolveUnifiedGradeForStage } from './questionEnvelopePdf';
 import { computeDateFromSunday } from './schedule';
 
 // Standard A4 Landscape dimensions in millimeters (matching the 2x2 official template)
@@ -70,59 +70,62 @@ function specialtiesMatchSubject(specialty: string, subject: string): boolean {
   return false;
 }
 
-function getGradeTokenMatchers(gradeLabel: string, stageId?: string): string[] {
-  const g = normalizeArabicText(gradeLabel);
-  if (g.includes('رابع')) return ['رابع', '4'];
-  if (g.includes('خامس')) return ['خامس', '5'];
-  if (g.includes('سادس')) return ['سادس', '6'];
-  if (g.includes('اول') && (g.includes('متوسط') || stageId === 'stage-middle')) {
-    return ['اول متوسط', '1م', 'م1', 'اول', '1'];
-  }
-  if (g.includes('ثاني') && (g.includes('متوسط') || stageId === 'stage-middle')) {
-    return ['ثاني متوسط', '2م', 'م2', 'ثاني', '2'];
-  }
-  if (g.includes('ثالث') && (g.includes('متوسط') || stageId === 'stage-middle')) {
-    return ['ثالث متوسط', '3م', 'م3', 'ثالث', '3'];
-  }
-  if (g.includes('اول')) return ['اول', '1'];
-  if (g.includes('ثاني')) return ['ثاني', '2'];
-  if (g.includes('ثالث')) return ['ثالث', '3'];
-  return [g];
+/** Grade number (1-9) taught in a class segment such as "رابع1", "4/2", "ثاني متوسط1" or "2م". */
+function classSegmentGrade(segment: string): number {
+  if (segment.includes('رابع')) return 4;
+  if (segment.includes('خامس')) return 5;
+  if (segment.includes('سادس')) return 6;
+  if (segment.includes('اول')) return 1;
+  if (segment.includes('ثاني')) return 2;
+  if (segment.includes('ثالث')) return 3;
+  const digit = Number(segment.match(/\d/)?.[0] ?? 0);
+  return digit >= 7 ? digit - 6 : digit;
 }
 
-function matchTeacherForSubjectGrade(
+/**
+ * All teachers of a subject in a grade. Shared subjects return every teacher, so each one gets
+ * his own envelope and sticker. With no match, a teacher without listed classes is used only when
+ * he is the single candidate; otherwise the name stays blank rather than guessed.
+ */
+export function matchTeachersForSubjectGrade(
   teachers: TeacherRecord[],
   subject: string,
   gradeLabel: string,
   stageId?: string
-): string {
-  if (!subject.trim() || teachers.length === 0) return '';
-
-  const subjectMatches = teachers.filter(
-    (t) => t.specialty && specialtiesMatchSubject(t.specialty, subject)
+): string[] {
+  if (!subject.trim()) return [];
+  const pool = teachers.filter(
+    (t) => t.name?.trim() && t.specialty && specialtiesMatchSubject(t.specialty, subject)
   );
-  if (subjectMatches.length === 0) return '';
+  const rank = resolveUnifiedGradeForStage(gradeLabel, stageId || '')?.rank ?? 0;
+  const grade = rank % 10;
+  const matched = pool.filter((t) =>
+    normalizeArabicText(t.teachingClasses || '')
+      .split(/[،,\n]+/)
+      .some((seg) => seg.trim() && classSegmentGrade(seg) === grade)
+  );
+  const unassigned = pool.filter((t) => !t.teachingClasses?.trim());
+  const result = matched.length > 0 ? matched : unassigned.length === 1 ? unassigned : [];
+  return Array.from(new Set(result.map((t) => t.name.trim())));
+}
 
-  const gradeTokens = getGradeTokenMatchers(gradeLabel, stageId);
+/** Short middle-school names used on the stickers: أول متوسط / ثاني متوسط / ثالث متوسط. */
+export function getStickerGradeLabel(gradeLabel: string): string {
+  const names: Record<string, string> = {
+    'الصف الأول المتوسط': 'أول متوسط',
+    'الصف الثاني المتوسط': 'ثاني متوسط',
+    'الصف الثالث المتوسط': 'ثالث متوسط',
+  };
+  return names[gradeLabel.trim()] ?? gradeLabel;
+}
 
-  // Prefer teachers whose teachingClasses explicitly reference this grade
-  const gradeMatched = subjectMatches.filter((t) => {
-    if (!t.teachingClasses) return false;
-    const classesNorm = normalizeArabicText(t.teachingClasses);
-    const segments = classesNorm.split(/[،,/\n-]+/).map((s) => s.trim()).filter(Boolean);
-    return gradeTokens.some((tok) => {
-      if (tok.length === 1 && /^\d$/.test(tok)) {
-        return segments.some((seg) => new RegExp(`(^|\\D)${tok}(\\D|$)`).test(seg));
-      }
-      return classesNorm.includes(tok);
-    });
-  });
-
-  const pool = gradeMatched.length > 0 ? gradeMatched : subjectMatches;
-  if (pool.length === 1) return pool[0].name;
-
-  // If 1-2 teachers share this exact grade, return first (user can edit freely)
-  return pool[0]?.name || '';
+/** The alternative envelope never contains the answer card (كرت الإجابة). */
+export function getAlternativeSubtitle(subtitle: string): string {
+  return subtitle
+    .split('،')
+    .map((part) => part.trim())
+    .filter((part) => part && !part.includes('كرت'))
+    .join(' ، ');
 }
 
 export function inferDefaultAcademicYear(session: ExamSession): string {
@@ -153,24 +156,26 @@ export function buildDefaultEnvelopeStickerItems(
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
-    const matchedTeacher = matchTeacherForSubjectGrade(
+    const names = matchTeachersForSubjectGrade(
       teachers,
       env.subject,
       env.gradeLabel,
       env.stageId
     );
 
-    items.push({
-      id: `auto::${env.stageId}::${env.gradeRank}::${env.subject}`,
-      subject: env.subject,
-      gradeLabel: env.gradeLabel,
-      teacherName: matchedTeacher,
-      stageId: env.stageId,
-      stageName: env.stageName,
-      dayName: env.dayName,
-      included: true,
-      isCustom: false,
-    });
+    for (const teacherName of names.length > 0 ? names : ['']) {
+      items.push({
+        id: `auto::${env.stageId}::${env.gradeRank}::${env.subject}::${teacherName}`,
+        subject: env.subject,
+        gradeLabel: getStickerGradeLabel(env.gradeLabel),
+        teacherName,
+        stageId: env.stageId,
+        stageName: env.stageName,
+        dayName: env.dayName,
+        included: true,
+        isCustom: false,
+      });
+    }
   }
 
   return items;
@@ -261,7 +266,8 @@ function drawSingleEnvelopeStickerCell(
   const semesterVal = toLatinDigits(options.semester.trim());
   const yearVal = toLatinDigits(options.academicYear.trim());
   const teacherVal = toLatinDigits(item.teacherName.trim());
-  const subtitleVal = toLatinDigits(options.subtitleText.trim() || DEFAULT_STICKER_SUBTITLE);
+  const fullSubtitle = toLatinDigits(options.subtitleText.trim() || DEFAULT_STICKER_SUBTITLE);
+  const subtitleVal = isAlternative ? getAlternativeSubtitle(fullSubtitle) : fullSubtitle;
 
   // Line 1: المادة / ....
   const line1Text = subjectVal ? `المادة / ${subjectVal}` : 'المادة / ....................................';

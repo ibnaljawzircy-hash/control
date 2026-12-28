@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
+  Eye,
   FileCheck2,
   FileEdit,
   FileSpreadsheet,
@@ -16,7 +17,40 @@ import {
   StickyNote,
   Tags,
 } from 'lucide-react';
+import { requestPagePreview } from './PagePreview';
 import { Committee, ExamSession, StageSchedule, TeacherRecord } from '../types/control';
+
+/** Forms in the order they are used: before, during, then after the exams. */
+const FORM_PHASES = [
+  {
+    title: 'قبل الاختبارات',
+    hint: 'تجهيز اللجان والأسئلة والمظاريف',
+    formIds: [
+      'questions-submission',
+      'envelope-stickers',
+      'question-envelope',
+      'committee-stickers',
+      'committee-qrcodes',
+    ],
+  },
+  {
+    title: 'أثناء الاختبارات',
+    hint: 'محاضر وتقارير يوم الاختبار',
+    formIds: [
+      'envelope-opening-minutes',
+      'attendance-absence-report',
+      'late-student-report',
+      'question-error-report',
+      'cheating-report',
+      'answer-sheet-handover',
+    ],
+  },
+  {
+    title: 'بعد الاختبارات',
+    hint: 'استلام الأوراق والتصحيح والرصد',
+    formIds: ['answer-sheets-receipt', 'daily-papers-flow', 'grade-adjustment'],
+  },
+];
 
 interface ExamFormsViewProps {
   session: ExamSession;
@@ -151,7 +185,7 @@ export function ExamFormsView({
       id: 'cheating-report',
       title: 'نموذج محضر غش طالب',
       description:
-        'محضر ضبط مخالفة غش أو محاولة غش أو إساءة في ورقة الإجابة مع بيانات الطالب ورقم الجلوس وتوقيع الطالب والملاحظ ورئيس لجنة النظام والمراقبة ومدير المدرسة.',
+        'محضر ضبط مخالفة غش أو محاولة غش أو إساءة في ورقة الإجابة مع بيانات الطالب ورقم الجلوس وتوقيع الطالب والملاحظ ورئيس لجنة الاختبارات ومدير المدرسة.',
       meta: 'A4 طولي · PDF / طباعة',
       icon: AlertTriangle,
       iconTone:
@@ -260,12 +294,23 @@ export function ExamFormsView({
       </div>
 
       {/* Ready Forms Grid */}
-      <div className="space-y-3.5">
-        <h3 className="font-display text-sm font-bold text-[#0A2A66] dark:text-slate-200">
-          النماذج المفعّلة حالياً
-        </h3>
+      {FORM_PHASES.map((phase, phaseIdx) => (
+      <section key={phase.title} className="space-y-3.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="w-7 h-7 rounded-lg bg-[#0A2A66] dark:bg-[#1B428A] text-white text-xs font-bold inline-flex items-center justify-center tabular-nums">
+            {phaseIdx + 1}
+          </span>
+          <h3 className="font-display text-base font-bold text-[#0A2A66] dark:text-slate-200">
+            {phase.title}
+          </h3>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {phase.hint} · {phase.formIds.length} نماذج
+          </span>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {builtInForms.map((form) => {
+          {phase.formIds.map((formId) => {
+            const form = builtInForms.find((f) => f.id === formId);
+            if (!form) return null;
             const Icon = form.icon;
             return (
               <div
@@ -294,19 +339,34 @@ export function ExamFormsView({
                   </div>
                 </div>
 
+                <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={form.onOpen}
-                  className="w-full inline-flex items-center justify-center gap-2 h-10 px-3.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer"
+                  className="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-10 px-3.5 text-xs font-bold text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3] rounded-xl transition-colors cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   {form.buttonLabel}
                 </button>
+                <button
+                  type="button"
+                  aria-label={`معاينة ${form.title}`}
+                  onClick={() => {
+                    requestPagePreview();
+                    form.onOpen();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 text-xs font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/70 border border-[#0A2A66]/20 dark:border-[#3A60A8]/50 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285] rounded-xl transition-colors cursor-pointer shrink-0"
+                >
+                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                  معاينة
+                </button>
+                </div>
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
+      ))}
 
       {/* Upcoming Custom Forms Slot */}
       <div className="rounded-2xl border border-dashed border-slate-300/90 dark:border-slate-700/90 bg-white/60 dark:bg-slate-900/40 p-6 sm:p-8 text-center space-y-2.5">

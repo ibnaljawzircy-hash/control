@@ -142,6 +142,8 @@ export interface ControlMemberEntry {
 }
 
 export interface ControlBasicProfile {
+  academicYear?: string; // العام الدراسي (تلقائي ويمكن التعديل)
+  semester?: string; // الفصل الدراسي (ويمكن التعديل)
   schoolPrincipal: string; // مدير المدرسة
   examCommitteeChair: string; // رئيس لجنة الاختبارات
   controlHead: string; // رئيس الكنترول (رئيس لجنة النظام والمراقبة)
@@ -163,6 +165,7 @@ export interface ExamSession {
   morningBlocks: MorningBlock[];
   scheduleDays: ExamDaySchedule[];
   proctorSchedule?: ProctorScheduleTable;
+  lateStudents?: Record<string, string[]>; // exam date (YYYY-MM-DD) -> 'committeeId::studentId'
   controlProfile?: ControlBasicProfile;
   scheduleDefaultVersion?: number;
   simulationTime: string | null; // HH:MM:SS when previewing, null for live clock

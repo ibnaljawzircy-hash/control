@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useMemo, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, FileSpreadsheet, Shuffle, Upload, X } from 'lucide-react';
 import { Committee, StageSchedule } from '../types/control';
 import {
@@ -29,6 +29,15 @@ interface AutoDistributeCommitteesCardProps {
   actionsBelowGenerate?: ReactNode;
 }
 
+/** Faded while the count is 0, fully active once a number is entered. */
+function countInputClass(count: number): string {
+  const state =
+    count > 0
+      ? 'border-[#0A2A66]/50 dark:border-[#3A60A8] bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white'
+      : 'border-dashed border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 opacity-60 focus:opacity-100';
+  return `w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66] transition-all ${state}`;
+}
+
 export function AutoDistributeCommitteesCard({
   committees,
   stages,
@@ -43,37 +52,15 @@ export function AutoDistributeCommitteesCard({
   hidePreviewGrid = false,
   actionsBelowGenerate,
 }: AutoDistributeCommitteesCardProps) {
-  const initialElemCount = useMemo(() => {
-    const n = committees.filter((c) => c.stageId !== 'stage-middle').length;
-    return n > 0 ? n : 5;
-  }, [committees]);
-
-  const initialMidCount = useMemo(() => {
-    const n = committees.filter((c) => c.stageId === 'stage-middle').length;
-    return n > 0 ? n : 5;
-  }, [committees]);
-
-  const [elementaryCount, setElementaryCount] = useState<number>(initialElemCount);
-  const [middleCount, setMiddleCount] = useState<number>(initialMidCount);
+  const [elementaryCount, setElementaryCount] = useState<number>(0);
+  const [middleCount, setMiddleCount] = useState<number>(0);
   const [showPreview, setShowPreview] = useState<boolean>(!hidePreviewGrid);
   const [generating, setGenerating] = useState<boolean>(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [localNotice, setLocalNotice] = useState<string | null>(null);
 
-  // Keep committee counts aligned whenever halls are added or removed
-  useEffect(() => {
-    setElementaryCount(initialElemCount);
-  }, [initialElemCount]);
-
-  useEffect(() => {
-    setMiddleCount(initialMidCount);
-  }, [initialMidCount]);
-
   const usingUploadedFile = Boolean(uploadedRows && uploadedRows.length > 0);
-  const hasPendingChange =
-    usingUploadedFile ||
-    elementaryCount !== initialElemCount ||
-    middleCount !== initialMidCount;
+  const hasPendingChange = usingUploadedFile || elementaryCount > 0 || middleCount > 0;
 
   const sourcePool = useMemo<DistributableStudentInput[]>(() => {
     if (uploadedRows && uploadedRows.length > 0) {
@@ -131,6 +118,15 @@ export function AutoDistributeCommitteesCard({
       setLocalError('لا يوجد طلاب متاحون للتوزيع. ارفع ملف الطلاب أو أضف طلاباً أولاً.');
       return;
     }
+    // Generating replaces every committee, so a stage left at 0 would lose its students
+    const skipped = preview.stages.find((s) => s.committeeCount === 0 && s.studentCount > 0);
+    if (skipped) {
+      setLocalNotice(null);
+      setLocalError(
+        `أدخل عدد لجان ${skipped.stageName} أيضاً: فيها ${skipped.studentCount} طالب، وتركها 0 يحذفهم من اللجان.`
+      );
+      return;
+    }
     setGenerating(true);
     setLocalError(null);
     setLocalNotice(null);
@@ -142,7 +138,8 @@ export function AutoDistributeCommitteesCard({
       });
       const msg = `تم توليد وتوزيع ${res.distribution.totalCommittees} لجنة تلقائياً (${elementaryCount} ابتدائي · ${middleCount} متوسط) وتوزيع ${res.distribution.totalStudents} طالب بنجاح.`;
       setLocalNotice(msg);
-      setShowPreview(true);
+      setElementaryCount(0);
+      setMiddleCount(0);
       onSuccess?.(msg);
     } catch (err) {
       setLocalError(formatActionError(err, 'تعذر تنفيذ التوليد التلقائي'));
@@ -235,11 +232,13 @@ export function AutoDistributeCommitteesCard({
             dir="ltr"
             lang="en"
             value={String(elementaryCount)}
+            onFocus={(e) => e.target.select()}
             onChange={(e) => {
               const v = Math.max(0, Math.min(60, parseLatinInt(e.target.value, 0)));
               setElementaryCount(v);
+              setLocalError(null);
             }}
-            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66] transition-colors"
+            className={countInputClass(elementaryCount)}
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
             {elemSummary && elemSummary.studentCount > 0 ? (
@@ -275,11 +274,13 @@ export function AutoDistributeCommitteesCard({
             dir="ltr"
             lang="en"
             value={String(middleCount)}
+            onFocus={(e) => e.target.select()}
             onChange={(e) => {
               const v = Math.max(0, Math.min(60, parseLatinInt(e.target.value, 0)));
               setMiddleCount(v);
+              setLocalError(null);
             }}
-            className="w-full h-11 px-3 py-0 text-lg font-display tabular-nums font-bold text-center leading-none rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/25 focus:border-[#0A2A66] transition-colors"
+            className={countInputClass(middleCount)}
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
             {midSummary && midSummary.studentCount > 0 ? (

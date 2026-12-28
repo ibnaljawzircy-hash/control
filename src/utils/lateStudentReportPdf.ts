@@ -245,7 +245,7 @@ export async function renderLateStudentReportCanvas(
 
   // === SECTION 1: STUDENT & EXAM INFO TABLE (4 rows × 2 pairs) ===
   const table1TopY = ruleY + height * 0.022;
-  const infoRowH = height * 0.047;
+  const infoRowH = height * 0.043;
   const labelW = contentW * 0.185;
   const valW = contentW * 0.315;
 
@@ -388,7 +388,7 @@ export async function renderLateStudentReportCanvas(
   const reasonsTopY = table1TopY + infoRows.length * infoRowH + height * 0.026;
   const reasonsHdrH = height * 0.048;
   const ruledLinesCount = 6;
-  const ruledLineStep = height * 0.036;
+  const ruledLineStep = height * 0.026;
   const reasonsBodyH = ruledLinesCount * ruledLineStep + height * 0.016;
   const reasonsTotalH = reasonsHdrH + reasonsBodyH;
 
@@ -505,7 +505,7 @@ export async function renderLateStudentReportCanvas(
 
   // 2×2 Decision Table
   const decTableTopY = decHeadingY + height * 0.022;
-  const decRowH = height * 0.056;
+  const decRowH = height * 0.047;
   const halfW = contentW / 2;
   const cbColW = contentW * 0.075;
   const textColW = halfW - cbColW;
@@ -598,7 +598,7 @@ export async function renderLateStudentReportCanvas(
 
   // === SECTION 4: PRINCIPAL SIGNATURE & STAMP + GUARDIAN ACKNOWLEDGMENT ===
   const footerTopY = decTableTopY + decRows.length * decRowH + height * 0.018;
-  const principalBoxH = height * 0.112;
+  const principalBoxH = height * 0.104;
 
   ctx.save();
   ctx.beginPath();

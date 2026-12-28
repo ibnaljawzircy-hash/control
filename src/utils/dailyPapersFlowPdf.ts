@@ -35,7 +35,7 @@ export interface DailyPapersFlowData {
 
 export const DEFAULT_FLOW_FORM_CODE = 'RC.S.0.P00.F00';
 export const DEFAULT_FLOW_DEPARTMENT = 'ابن الجوزي للموهوبين';
-export const DEFAULT_FLOW_CONTROL_HEAD = 'حسن محمد الزهراني';
+export const DEFAULT_FLOW_CONTROL_HEAD = '';
 export const DEFAULT_FLOW_PRINCIPAL = 'عبدالعزيز بن محمد الشهري';
 
 export function createEmptyFlowRows(count = 6): DailyPapersFlowRow[] {
@@ -327,14 +327,14 @@ export async function renderDailyPapersFlowCanvas(
 
   // 8 spacious columns (RTL right to left), sum of ratios = 1.00 (no الملاحظات column)
   const cols = [
-    { key: 'subject', label: 'المادة', ratio: 0.115, isStacked: false },
-    { key: 'grade', label: 'الصف', ratio: 0.100, isStacked: false },
-    { key: 'count', label: 'عدد أوراق\nالإجابة', ratio: 0.085, isStacked: false },
-    { key: 'afterCommittee', label: 'المستلم بعد اللجنة', ratio: 0.140, isStacked: true },
-    { key: 'grading', label: 'المستلم للتصحيح', ratio: 0.140, isStacked: true },
-    { key: 'auditing', label: 'المستلم للتدقيق', ratio: 0.140, isStacked: true },
-    { key: 'recording', label: 'المستلم للرصد', ratio: 0.140, isStacked: true },
-    { key: 'archiving', label: 'المستلم للحفظ', ratio: 0.140, isStacked: true },
+    { key: 'subject', label: 'المادة', ratio: 0.085, isStacked: false },
+    { key: 'grade', label: 'الصف', ratio: 0.110, isStacked: false },
+    { key: 'count', label: 'عدد أوراق\nالإجابة', ratio: 0.055, isStacked: false },
+    { key: 'afterCommittee', label: 'المستلم بعد اللجنة', ratio: 0.150, isStacked: true },
+    { key: 'grading', label: 'المستلم للتصحيح', ratio: 0.150, isStacked: true },
+    { key: 'auditing', label: 'المستلم للتدقيق', ratio: 0.150, isStacked: true },
+    { key: 'recording', label: 'المستلم للرصد', ratio: 0.150, isStacked: true },
+    { key: 'archiving', label: 'المستلم للحفظ', ratio: 0.150, isStacked: true },
   ];
 
   interface ColRect {
@@ -508,19 +508,24 @@ export async function renderDailyPapersFlowCanvas(
       else if (col.key === 'archiving') personName = toLatinDigits(row.archivingName.trim());
 
       if (personName) {
-        const availNameW = col.w - padR * 2 - prefixW;
-        const nameFont = fitFontSize(
-          ctx,
-          personName,
-          Math.max(40, availNameW),
-          height * 0.0165,
-          height * 0.0105,
-          '700',
-          fontFamily
-        );
+        // Teachers sharing the subject are stacked, each with his full name
+        const names = personName.split(' / ').filter(Boolean);
+        const lineH = Math.min(height * 0.018, (rowH * 0.46) / names.length);
         ctx.fillStyle = TEXT_MAIN;
-        ctx.font = `700 ${nameFont}px ${fontFamily}`;
-        ctx.fillText(personName, rightX - prefixW, topHalfMidY);
+        names.forEach((name, i) => {
+          const nameFont = fitFontSize(
+            ctx,
+            name,
+            Math.max(40, col.w - padR * 2 - prefixW),
+            Math.min(height * 0.0165, lineH * 1.05),
+            height * 0.008,
+            '700',
+            fontFamily
+          );
+          ctx.font = `700 ${nameFont}px ${fontFamily}`;
+          const y = topHalfMidY + (i - (names.length - 1) / 2) * lineH;
+          ctx.fillText(name, rightX - prefixW, y);
+        });
       }
     });
   });
@@ -543,10 +548,10 @@ export async function renderDailyPapersFlowCanvas(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Right: رئيس لجنة النظام والمراقبة
+  // Right: رئيس لجنة الاختبارات
   ctx.fillStyle = PURPLE_ACCENT;
   ctx.font = `700 ${Math.round(height * 0.0185)}px ${fontFamily}`;
-  ctx.fillText('رئيس لجنة النظام والمراقبة', rightCenterX, footerTopY);
+  ctx.fillText('رئيس لجنة الاختبارات', rightCenterX, footerTopY);
 
   const chName = toLatinDigits(data.controlHeadName.trim() || DEFAULT_FLOW_CONTROL_HEAD);
   ctx.fillStyle = NAVY_DARK;

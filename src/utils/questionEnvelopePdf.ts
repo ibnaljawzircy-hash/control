@@ -25,6 +25,7 @@ export interface QuestionEnvelopeItem {
   gradeLabel: string; // Unified grade: الصف الرابع / الصف الخامس / ...
   gradeRank: number;
   subject: string;
+  teacherName?: string;
 }
 
 export interface QuestionEnvelopeRenderOptions {
@@ -61,6 +62,15 @@ export function resolveUnifiedGradeForStage(
   const trimmed = rawGrade?.trim() || '';
   if (!trimmed) return null;
   const g = normalizeArabic(trimmed);
+
+  // Committees mix both stages, so the grade itself decides the stage (school grades: 4-6 and 7-9)
+  if (stageId === 'stage-elementary' || stageId === 'stage-middle') {
+    if (/رابع|خامس|سادس|ابتدا/.test(g) || /^0?[456](30)?(\D|$)/.test(g)) {
+      stageId = 'stage-elementary';
+    } else if (/متوسط|اول|ثاني|ثالث|[123]م|م[123]/.test(g) || /^0?([123]|[789](30)?)(\D|$)/.test(g)) {
+      stageId = 'stage-middle';
+    }
+  }
 
   if (stageId === 'stage-elementary') {
     if (/^0?1$/.test(g) || g.includes('اول')) return { label: 'الصف الأول الابتدائي', rank: 1 };
@@ -201,14 +211,19 @@ export function getUnifiedGradesByStage(
 
   for (const stage of stages) {
     const seen = new Map<string, UnifiedGradeInfo>();
-    const stageCommittees = committees.filter(
-      (c) => (c.stageId || defaultStageId) === stage.id
-    );
 
-    for (const c of stageCommittees) {
+    for (const c of committees) {
+      const committeeStage = c.stageId || defaultStageId;
       for (const student of c.students ?? []) {
-        const resolved = resolveUnifiedGradeForStage(student.grade, stage.id);
-        if (resolved && !seen.has(resolved.label)) {
+        const resolved = resolveUnifiedGradeForStage(student.grade, committeeStage);
+        const gradeStage = !resolved
+          ? ''
+          : resolved.rank < 9
+            ? 'stage-elementary'
+            : resolved.rank > 10 && resolved.rank < 19
+              ? 'stage-middle'
+              : committeeStage;
+        if (resolved && gradeStage === stage.id && !seen.has(resolved.label)) {
           seen.set(resolved.label, resolved);
         }
       }
@@ -435,9 +450,9 @@ export async function renderQuestionEnvelopeCanvas(
   const customSub = options.customSubtitle?.trim();
   if (customSub) {
     const maskX = width * 0.272;
-    const maskY = height * 0.244;
+    const maskY = height * 0.2575;
     const maskW = width * 0.502;
-    const maskH = height * 0.065;
+    const maskH = height * 0.0515;
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(maskX, maskY, maskW, maskH);
 
@@ -528,7 +543,18 @@ export async function renderQuestionEnvelopeCanvas(
     '700'
   );
 
-  // Rows 4 & 5 (معلم المادة 1/2 و التوقيع) remain completely blank
+  // Row 4: معلم المادة (1); signatures and teacher (2) stay blank
+  const teacherName = item.teacherName || '';
+  drawRightAlignedInBox(
+    ctx,
+    teacherName,
+    width * 0.726,
+    width * 0.436,
+    height * 0.5015,
+    topFont,
+    topMinFont,
+    '700'
+  );
 
   // === BOTTOM TABLE (فتح المظروف) ===
   // Row 1: المادة
@@ -567,7 +593,17 @@ export async function renderQuestionEnvelopeCanvas(
     '700'
   );
 
-  // Row 2 Left (الساعة) & Row 3 (معلم المادة / التوقيع) remain completely blank
+  // Row 3: معلم المادة; الساعة and التوقيع stay blank
+  drawRightAlignedInBox(
+    ctx,
+    teacherName,
+    width * 0.483,
+    width * 0.346,
+    height * 0.7665,
+    botFont * 0.9,
+    height * 0.0115,
+    '700'
+  );
 }
 
 /**

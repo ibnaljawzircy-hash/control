@@ -3,10 +3,13 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  BookOpen,
+  Calendar,
   CheckCircle2,
   ClipboardCheck,
   Loader2,
   Plus,
+  RotateCcw,
   Save,
   ShieldCheck,
   Trash2,
@@ -21,6 +24,9 @@ import {
 } from '../types/control';
 import {
   CONTROL_MEMBER_ROLE_PRESETS,
+  CONTROL_SEMESTER_PRESETS,
+  DEFAULT_SEMESTER,
+  getAutoAcademicYear,
   resolveControlProfile,
   sanitizeControlProfile,
 } from '../utils/controlProfile';
@@ -55,7 +61,12 @@ export function ControlMembersPanel({
   onError,
 }: ControlMembersPanelProps) {
   const resolvedFromSession = useMemo(() => resolveControlProfile(session), [session]);
+  const autoAcademicYear = useMemo(() => getAutoAcademicYear(session), [session]);
 
+  const [academicYear, setAcademicYear] = useState(
+    resolvedFromSession.academicYear || autoAcademicYear
+  );
+  const [semester, setSemester] = useState(resolvedFromSession.semester || DEFAULT_SEMESTER);
   const [schoolPrincipal, setSchoolPrincipal] = useState(resolvedFromSession.schoolPrincipal);
   const [examCommitteeChair, setExamCommitteeChair] = useState(
     resolvedFromSession.examCommitteeChair
@@ -71,13 +82,15 @@ export function ControlMembersPanel({
   const [newMemberPhone, setNewMemberPhone] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Sync local draft when session.controlProfile updates from Firestore
+  // Sync local draft when session.controlProfile updates
   useEffect(() => {
+    setAcademicYear(resolvedFromSession.academicYear || autoAcademicYear);
+    setSemester(resolvedFromSession.semester || DEFAULT_SEMESTER);
     setSchoolPrincipal(resolvedFromSession.schoolPrincipal);
     setExamCommitteeChair(resolvedFromSession.examCommitteeChair);
     setControlHead(resolvedFromSession.controlHead);
     setControlMembers(resolvedFromSession.controlMembers);
-  }, [resolvedFromSession]);
+  }, [resolvedFromSession, autoAcademicYear]);
 
   const sortedTeachers = useMemo(() => {
     return [...teachers]
@@ -95,12 +108,14 @@ export function ControlMembersPanel({
 
   const currentDraft: ControlBasicProfile = useMemo(
     () => ({
+      academicYear,
+      semester,
       schoolPrincipal,
       examCommitteeChair,
       controlHead,
       controlMembers,
     }),
-    [schoolPrincipal, examCommitteeChair, controlHead, controlMembers]
+    [academicYear, semester, schoolPrincipal, examCommitteeChair, controlHead, controlMembers]
   );
 
   const hasUnsavedChanges = useMemo(() => {
@@ -231,6 +246,97 @@ export function ControlMembersPanel({
             )}
             {saving ? 'جارٍ الحفظ...' : 'حفظ البيانات الأساسية'}
           </button>
+        </div>
+
+        {/* Academic Year (Auto & Editable) + Semester (Editable) */}
+        <div className="mt-4 pt-4 border-t border-[#0A2A66]/10 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="rounded-xl border border-[#0A2A66]/12 dark:border-slate-800 bg-[#F7F9FD] dark:bg-slate-950/60 p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="control-academic-year"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A2A66] dark:text-slate-100"
+              >
+                <Calendar className="w-3.5 h-3.5 text-[#0A2A66] dark:text-[#8FB0EC]" aria-hidden="true" />
+                العام الدراسي
+              </label>
+              <div className="flex items-center gap-1.5">
+                {academicYear.trim() !== autoAcademicYear && (
+                  <button
+                    type="button"
+                    onClick={() => setAcademicYear(autoAcademicYear)}
+                    title={`استعادة العام التلقائي (${autoAcademicYear})`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-[#0A2A66] dark:text-slate-100 bg-[#E8EEF8] dark:bg-[#16346B]/60 hover:bg-[#D8E3F4] rounded-md transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+                    تلقائي
+                  </button>
+                )}
+                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  تلقائي · قابل للتعديل
+                </span>
+              </div>
+            </div>
+            <input
+              id="control-academic-year"
+              type="text"
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              maxLength={40}
+              placeholder={autoAcademicYear}
+              className="w-full h-9 px-3 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/20 focus:border-[#0A2A66]"
+            />
+          </div>
+
+          <div className="rounded-xl border border-[#0A2A66]/12 dark:border-slate-800 bg-[#F7F9FD] dark:bg-slate-950/60 p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="control-semester"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A2A66] dark:text-slate-100"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#0A2A66] dark:text-[#8FB0EC]" aria-hidden="true" />
+                الفصل الدراسي
+              </label>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                قابل للتعديل
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                id="control-semester"
+                type="text"
+                list="control-semester-presets"
+                value={semester}
+                onChange={(e) => setSemester(e.target.value)}
+                maxLength={40}
+                placeholder="مثال: الثاني"
+                className="flex-1 min-w-0 h-9 px-3 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/20 focus:border-[#0A2A66]"
+              />
+              <div className="inline-flex items-center gap-1 shrink-0">
+                {CONTROL_SEMESTER_PRESETS.map((preset) => {
+                  const active = semester.trim() === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setSemester(preset)}
+                      className={`h-9 px-2.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white'
+                          : 'bg-[#E8EEF8] dark:bg-[#16346B]/60 text-[#0A2A66] dark:text-slate-100 hover:bg-[#D8E3F4] dark:hover:bg-[#1D4285]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <datalist id="control-semester-presets">
+              {CONTROL_SEMESTER_PRESETS.map((preset) => (
+                <option key={preset} value={preset} />
+              ))}
+            </datalist>
+          </div>
         </div>
       </div>
 

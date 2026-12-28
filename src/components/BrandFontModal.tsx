@@ -8,6 +8,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { toLatinDigits } from '../utils/digits';
 import {
   BrandFontStatus,
   getBrandFontStatus,
@@ -342,7 +343,7 @@ export function BrandFontModal({ open, onClose, onSuccess }: BrandFontModalProps
               مدرسة ابن الجوزي للموهوبين — كنترول الاختبارات
             </p>
             <p className="text-sm font-normal text-slate-700 dark:text-slate-300">
-              المادة: الرياضيات · الصف الرابع · الأحد · الفترة الأولى (27/7/1448 هـ)
+              المادة: الرياضيات · الصف الرابع · الأحد · الفترة الأولى ({toLatinDigits('27/7/1448 هـ')})
             </p>
           </div>
         </div>

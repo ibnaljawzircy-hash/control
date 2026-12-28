@@ -163,7 +163,7 @@ export function getTodayHijriShort(): string {
     const m = toLatinDigits(parts.find((p) => p.type === 'month')?.value || '');
     const y = toLatinDigits(parts.find((p) => p.type === 'year')?.value || '');
     if (d && m && y) {
-      return `${d}-${m}-${y}هـ`;
+      return toLatinDigits(`${d}-${m}-${y}هـ`);
     }
   } catch {
     // fallback below
