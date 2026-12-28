@@ -36,6 +36,7 @@ import {
   loadLocalState,
   localAutoDistributeCommittees,
   localImportCommitteesStudents,
+  localUpdateStudentPhones,
   localImportTeachers,
   saveLocalState,
 } from '../utils/localControlStore';
@@ -1862,10 +1863,16 @@ export function useControlRoom(soundEnabled: boolean) {
   );
 
   const importCommitteesStudents = useCallback(
-    async (rows: ImportedStudentRow[], mode: 'replace' | 'merge', stageId?: string) => {
+    async (rows: ImportedStudentRow[], mode: 'replace' | 'merge' | 'phones', stageId?: string) => {
       const uid = requireUid();
       const curr = stateRef.current;
       if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+
+      if (mode === 'phones') {
+        const { committees, updatedCount } = localUpdateStudentPhones(curr.committees, rows);
+        if (updatedCount > 0) await syncReplacedCommittees(uid, curr, committees);
+        return { committeesCount: committees.length, studentsCount: updatedCount };
+      }
 
       const { next, committeesCount, studentsCount } = localImportCommitteesStudents(
         curr,

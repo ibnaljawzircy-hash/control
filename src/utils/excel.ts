@@ -1,5 +1,8 @@
 import * as XLSX from 'xlsx';
+import { Committee } from '../types/control';
 import { getNoorGradeCode, inferCommitteeStageFromRows } from './distribution';
+import { toLocalMobile } from './phone';
+import { resolveUnifiedGradeForStage } from './questionEnvelopePdf';
 
 export interface ImportedStudentRow {
   guardianPhone?: string; // الجوال
@@ -44,6 +47,16 @@ function cleanCell(raw: unknown): string {
   return String(raw).replace(/\uFEFF/g, '').trim();
 }
 
+/** Excel shows long numbers (966… mobiles, ids) as 9.66E+11; read their real digits instead. */
+function showLongNumbers(sheet: XLSX.WorkSheet): void {
+  for (const [address, cell] of Object.entries(sheet)) {
+    if (address[0] === '!') continue;
+    if (cell?.t === 'n' && Number.isInteger(cell.v) && Math.abs(cell.v) >= 1e8) {
+      cell.w = String(cell.v);
+    }
+  }
+}
+
 export function extractCommitteeNumber(label: string, fallbackIndex: number): number {
   const normalized = normalizeArabicDigits(label);
   const match = normalized.match(/\d+/);
@@ -72,6 +85,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
     throw new Error('ملف الإكسل فارغ ولا يحتوي على أوراق عمل.');
   }
   const sheet = workbook.Sheets[firstSheetName];
+  showLongNumbers(sheet);
   const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
     defval: '',
@@ -227,7 +241,7 @@ export async function parseCommitteesExcelFile(file: File): Promise<{
     }
 
     rows.push({
-      guardianPhone: phoneRaw || undefined,
+      guardianPhone: toLocalMobile(phoneRaw) || phoneRaw || undefined,
       section,
       grade,
       name,
@@ -333,6 +347,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
     if (!sheet) continue;
+    showLongNumbers(sheet);
     const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
       header: 1,
       defval: '',
@@ -505,7 +520,7 @@ export async function parsePreDistributedCommitteesExcelFile(file: File): Promis
       committeeStats.set(committeeNumber, stat);
 
       rows.push({
-        guardianPhone: phoneRaw || undefined,
+        guardianPhone: toLocalMobile(phoneRaw) || phoneRaw || undefined,
         section,
         grade,
         name,
@@ -641,30 +656,40 @@ export function downloadCommitteesExcelTemplate(): void {
   XLSX.writeFile(wb, 'قالب-أسماء-الطلاب.xlsx');
 }
 
-export function downloadPreDistributedCommitteesTemplate(): void {
-  const data = [
-    ['الصف', 'الاسم', 'الهوية', 'رقم الجلوس', 'اللجنة', 'المرحلة'],
-    ['الرابع', 'أحمد سعد العتيبي', '1123456789', '401', 'لجنة 1', 'المرحلة الابتدائية'],
-    ['الخامس', 'محمد فهد القحطاني', '1123456790', '501', 'لجنة 1', 'المرحلة الابتدائية'],
-    ['السادس', 'عبدالله خالد الشمري', '1123456791', '601', 'لجنة 1', 'المرحلة الابتدائية'],
-    ['الأول', 'سلمان ناصر الحربي', '1123456792', '101', 'لجنة 2', 'المرحلة المتوسطة'],
-    ['الثاني', 'خالد فيصل الدوسري', '1123456793', '201', 'لجنة 2', 'المرحلة المتوسطة'],
-    ['الثالث', 'فهد عبدالعزيز الزهراني', '1123456794', '301', 'لجنة 2', 'المرحلة المتوسطة'],
+/**
+ * The school's committees template: الصف | الاسم | الهوية | رقم الجلوس | اللجنة | المرحلة | رقم الجوال.
+ * Filled with the current students when they exist, so only the mobile column is left to complete.
+ */
+export function downloadPreDistributedCommitteesTemplate(committees: Committee[] = []): void {
+  const header = ['الصف', 'الاسم', 'الهوية', 'رقم الجلوس', 'اللجنة', 'المرحلة', 'رقم الجوال'];
+  const current = [...committees]
+    .sort((a, b) => a.number - b.number)
+    .flatMap((c) =>
+      (c.students ?? []).map((s) => {
+        const rank = resolveUnifiedGradeForStage(s.grade, c.stageId || '')?.rank;
+        const isMiddle = rank && rank !== 9 ? rank > 10 : c.stageId === 'stage-middle';
+        return [
+          s.grade || '',
+          s.name,
+          s.nationalId || '',
+          s.seatNumber,
+          c.number,
+          isMiddle ? 'متوسط' : 'ابتدائي',
+          toLocalMobile(s.guardianPhone) || s.guardianPhone || '',
+        ];
+      })
+    );
+  const sample = [
+    ['الرابع', 'أحمد سعد العتيبي', '1123456789', '401', 1, 'ابتدائي', '0501234567'],
+    ['الأول', 'سلمان ناصر الحربي', '1123456792', '101', 2, 'متوسط', '0564567890'],
   ];
-  const ws = XLSX.utils.aoa_to_sheet(data);
-  ws['!cols'] = [
-    { wch: 14 },
-    { wch: 28 },
-    { wch: 16 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 20 },
-  ];
+  const ws = XLSX.utils.aoa_to_sheet([header, ...(current.length > 0 ? current : sample)]);
+  ws['!cols'] = [10, 34, 14, 12, 8, 10, 16].map((wch) => ({ wch }));
   const wb = XLSX.utils.book_new();
   if (!wb.Workbook) wb.Workbook = {};
   wb.Workbook.Views = [{ RTL: true }];
-  XLSX.utils.book_append_sheet(wb, ws, 'اللجان');
-  XLSX.writeFile(wb, 'قالب-استيراد-اللجان.xlsx');
+  XLSX.utils.book_append_sheet(wb, ws, 'توزيع الطلاب على اللجان');
+  XLSX.writeFile(wb, 'قالب اللجان.xlsx');
 }
 
 export function downloadTeachersExcelTemplate(): void {

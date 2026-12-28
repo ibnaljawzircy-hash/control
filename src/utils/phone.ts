@@ -17,6 +17,56 @@ export function formatPhoneDisplay(raw?: string): string {
   return cleaned;
 }
 
+/** Saudi mobile as 05XXXXXXXX. Excel may give 9665XXXXXXXX or drop the leading zero. */
+export function toLocalMobile(raw?: string): string {
+  const digits = normalizeDigits(raw).replace(/\D/g, '').replace(/^00/, '');
+  const local = digits.replace(/^966/, '').replace(/^0/, '');
+  return /^5\d{8}$/.test(local) ? `0${local}` : '';
+}
+
+const plainName = (name?: string) =>
+  (name ?? '')
+    .replace(/[\u0640\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export interface StudentPhoneMatch {
+  /** 'committeeId::studentId' -> 05XXXXXXXX */
+  phones: Map<string, string>;
+  unmatched: string[];
+  invalid: string[];
+}
+
+/** Finds each file row among the current students by national id, or by a name that is not repeated. */
+export function matchStudentPhones(
+  committees: Committee[],
+  rows: Array<{ name: string; nationalId?: string; guardianPhone?: string }>
+): StudentPhoneMatch {
+  const byId = new Map<string, string>();
+  const byName = new Map<string, string | null>();
+  for (const c of committees) {
+    for (const s of c.students ?? []) {
+      const key = `${c.id}::${s.id}`;
+      if (s.nationalId?.trim()) byId.set(s.nationalId.trim(), key);
+      const name = plainName(s.name);
+      byName.set(name, byName.has(name) ? null : key);
+    }
+  }
+  const result: StudentPhoneMatch = { phones: new Map(), unmatched: [], invalid: [] };
+  for (const r of rows) {
+    if (!r.guardianPhone?.trim()) continue;
+    const key = byId.get(r.nationalId?.trim() || '-') ?? byName.get(plainName(r.name));
+    const phone = toLocalMobile(r.guardianPhone);
+    if (!key) result.unmatched.push(r.name);
+    else if (!phone) result.invalid.push(r.name);
+    else result.phones.set(key, phone);
+  }
+  return result;
+}
+
 export function getTelHref(raw?: string): string | null {
   const digits = normalizeDigits(raw).replace(/[^\d]/g, '');
   if (!digits || digits.length < 7) return null;

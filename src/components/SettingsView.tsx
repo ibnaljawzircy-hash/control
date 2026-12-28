@@ -40,6 +40,7 @@ import {
   parseCommitteesExcelFile,
   parsePreDistributedCommitteesExcelFile,
 } from '../utils/excel';
+import { matchStudentPhones } from '../utils/phone';
 import {
   buildAutoProctorSchedule,
   computeDateFromSunday,
@@ -107,7 +108,7 @@ interface SettingsViewProps {
   onOpenProctorView: (committeeId: string) => void;
   onImportCommitteesStudents: (
     rows: ImportedStudentRow[],
-    mode: 'replace' | 'merge',
+    mode: 'replace' | 'merge' | 'phones',
     stageId?: string
   ) => Promise<{ committeesCount: number; studentsCount: number }>;
   onAutoDistributeCommittees: (input: {
@@ -267,7 +268,16 @@ export function SettingsView({
       stageId: 'stage-elementary' | 'stage-middle';
     }>
   >([]);
-  const [preDistImportMode, setPreDistImportMode] = useState<'replace' | 'merge'>('replace');
+  const [preDistImportMode, setPreDistImportMode] = useState<'replace' | 'merge' | 'phones'>(
+    'replace'
+  );
+  const preDistPhones = useMemo(
+    () => matchStudentPhones(committees, preDistributedRows),
+    [committees, preDistributedRows]
+  );
+  const committeesToRemove = committees.filter(
+    (c) => !preDistributedSummary.some((item) => item.number === c.number)
+  );
   const [importingPreDistributed, setImportingPreDistributed] = useState(false);
   const [stickersModalOpen, setStickersModalOpen] = useState(false);
   const [envelopeModalOpen, setEnvelopeModalOpen] = useState(false);
@@ -749,6 +759,9 @@ export function SettingsView({
       const result = await parsePreDistributedCommitteesExcelFile(file);
       setPreDistributedRows(result.rows);
       setPreDistributedSummary(result.committeeSummary);
+      // A file of the current students with mobiles only needs the mobiles added
+      const phoneMatch = matchStudentPhones(committees, result.rows);
+      setPreDistImportMode(phoneMatch.phones.size > 0 ? 'phones' : 'replace');
       setShowHallSetupTools(true);
       showToast(
         `تمت قراءة ملف اللجان بنجاح: ${result.rows.length} طالب موزعين على ${result.committeeSummary.length} لجنة مع أرقام الجلوس والبيانات. راجع المعاينة ثم اضغط اعتماد.`
@@ -776,6 +789,10 @@ export function SettingsView({
       );
       setPreDistributedRows([]);
       setPreDistributedSummary([]);
+      if (preDistImportMode === 'phones') {
+        showToast(`تمت إضافة أرقام الجوال لـ ${res.studentsCount} طالب دون تغيير اللجان.`);
+        return;
+      }
       showToast(
         `تم استيراد ${res.committeesCount} لجنة (${elemCount} ابتدائي · ${midCount} متوسط) و ${res.studentsCount} طالب بأرقام جلوسهم وجميع بياناتهم بنجاح.`
       );
@@ -1720,7 +1737,7 @@ export function SettingsView({
                     uploadedRows={parsedStudentRows.length > 0 ? parsedStudentRows : undefined}
                     onAutoDistribute={onAutoDistributeCommittees}
                     onDownloadTemplate={downloadCommitteesExcelTemplate}
-                    onDownloadCommitteesTemplate={downloadPreDistributedCommitteesTemplate}
+                    onDownloadCommitteesTemplate={() => downloadPreDistributedCommitteesTemplate(committees)}
                     onTriggerImportCommittees={() => preDistributedFileInputRef.current?.click()}
                     onTriggerUpload={() => committeeFileInputRef.current?.click()}
                     onClearUploaded={() => {
@@ -1787,6 +1804,18 @@ export function SettingsView({
                           <div className="inline-flex rounded-lg border border-[#0A2A66]/25 dark:border-[#2C5299]/60 bg-white dark:bg-slate-900 p-0.5 text-[11px]">
                             <button
                               type="button"
+                              disabled={preDistPhones.phones.size === 0}
+                              onClick={() => setPreDistImportMode('phones')}
+                              className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-40 ${
+                                preDistImportMode === 'phones'
+                                  ? 'bg-[#0A2A66] dark:bg-[#1B428A] text-white'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              إضافة أرقام الجوال فقط
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => setPreDistImportMode('replace')}
                               className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                                 preDistImportMode === 'replace'
@@ -1829,10 +1858,41 @@ export function SettingsView({
                             <CheckCircle2 className="w-4 h-4" />
                             {importingPreDistributed
                               ? 'جاري الاستيراد...'
-                              : 'اعتماد استيراد اللجان وحفظها'}
+                              : preDistImportMode === 'phones'
+                                ? `إضافة ${preDistPhones.phones.size} رقم`
+                                : 'اعتماد استيراد اللجان وحفظها'}
                           </button>
                         </div>
                       </div>
+
+                      {preDistImportMode === 'phones' ? (
+                        <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200 space-y-1">
+                          <p>
+                            <strong>{preDistPhones.phones.size}</strong> رقم جاهز للإضافة. لن تتغير اللجان
+                            ولا أرقام الجلوس ولا الحضور.
+                          </p>
+                          {preDistPhones.unmatched.length > 0 && (
+                            <p className="text-amber-800 dark:text-amber-300">
+                              لم أجدهم بين الطلاب الحاليين ({preDistPhones.unmatched.length}):{' '}
+                              {preDistPhones.unmatched.join('، ')}
+                            </p>
+                          )}
+                          {preDistPhones.invalid.length > 0 && (
+                            <p className="text-amber-800 dark:text-amber-300">
+                              رقم الجوال غير صحيح ({preDistPhones.invalid.length}):{' '}
+                              {preDistPhones.invalid.join('، ')}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        preDistImportMode === 'replace' &&
+                        committeesToRemove.length > 0 && (
+                          <p role="alert" className="text-xs font-bold text-red-700 dark:text-red-400">
+                            تنبيه: الاستبدال سيحذف اللجان غير الموجودة في الملف:{' '}
+                            {committeesToRemove.map((c) => c.name).join('، ')}
+                          </p>
+                        )
+                      )}
 
                       {/* Committees summary chips */}
                       <div className="flex flex-wrap gap-1.5">

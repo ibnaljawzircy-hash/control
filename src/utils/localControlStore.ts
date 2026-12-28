@@ -22,6 +22,7 @@ import {
   inferCommitteeStageFromRows,
 } from './distribution';
 import { ImportedStudentRow, ImportedTeacherRow } from './excel';
+import { matchStudentPhones } from './phone';
 import { getDefaultSundayISO } from './schedule';
 import type { CommitteeInput, CreateRequestInput, PaperTrackingPatchInput } from '../hooks/useControlRoom';
 
@@ -592,6 +593,24 @@ export function localUpdateSession(
   return {
     next: { ...prev, session: updated },
     updated,
+  };
+}
+
+/** Adds mobiles to the current students only: committees, seats and attendance stay as they are. */
+export function localUpdateStudentPhones(
+  committees: Committee[],
+  rows: ImportedStudentRow[]
+): { committees: Committee[]; updatedCount: number } {
+  const { phones } = matchStudentPhones(committees, rows);
+  return {
+    updatedCount: phones.size,
+    committees: committees.map((c) => ({
+      ...c,
+      students: (c.students ?? []).map((s) => {
+        const guardianPhone = phones.get(`${c.id}::${s.id}`);
+        return guardianPhone ? { ...s, guardianPhone } : s;
+      }),
+    })),
   };
 }
 
