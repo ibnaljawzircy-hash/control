@@ -463,6 +463,27 @@ function toDayArchiveRow(uid: string, archive: CommitteeDayArchive) {
   };
 }
 
+type DbResult<T> = { data: T; error: { message?: string; code?: string } | null };
+
+/** Repeats a request that failed on a weak connection. Database refusals (they carry a code) are final. */
+async function withRetry<T>(run: () => PromiseLike<DbResult<T>>): Promise<DbResult<T>> {
+  let res = await run();
+  for (const waitMs of [500, 1200, 2500]) {
+    if (!res.error || res.error.code) break;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    res = await run();
+  }
+  return res;
+}
+
+/** Inserts requests; a repeat of an insert that had already arrived is a success */
+async function insertRequests(rows: Array<Record<string, unknown>>, context: string) {
+  if (!supabase) return;
+  const client = supabase;
+  const { error } = await withRetry(() => client.from('requests').insert(rows));
+  if (error && error.code !== '23505') throw formatSupabaseError(error, context);
+}
+
 async function loadBestSeedState(): Promise<ControlRoomState> {
   // 1. If local Node dev backend has existing saved data, carry it over once
   try {
@@ -547,6 +568,30 @@ export function useControlRoom(soundEnabled: boolean) {
     setState(next);
     if (!isTeacherRef.current) saveLocalState(next, false);
     return next;
+  }, []);
+
+  // Saves of one committee run one after another; different committees never wait for each other
+  const saveQueuesRef = useRef(new Map<string, Promise<unknown>>());
+  const pendingSavesRef = useRef(0);
+  const ownArchiveStampsRef = useRef(new Set<string>());
+  const lastSavedArchiveRef = useRef(new Map<string, CommitteeDayArchive>());
+  const resyncRef = useRef<() => void>(() => undefined);
+  // Committees whose attendance could not reach the server yet; sent again when the network returns
+  const unsentRef = useRef(new Set<string>());
+  const resendRef = useRef<(committeeId: string) => Promise<unknown>>(async () => undefined);
+
+  const enqueueSave = useCallback(<T,>(committeeId: string, save: () => Promise<T>): Promise<T> => {
+    const queues = saveQueuesRef.current;
+    pendingSavesRef.current += 1;
+    const result = (queues.get(committeeId) ?? Promise.resolve()).then(save);
+    const settled = result
+      .catch(() => undefined)
+      .then(() => {
+        pendingSavesRef.current -= 1;
+        if (queues.get(committeeId) === settled) queues.delete(committeeId);
+      });
+    queues.set(committeeId, settled);
+    return result;
   }, []);
 
   const refetch = useCallback(() => {
@@ -751,6 +796,84 @@ export function useControlRoom(soundEnabled: boolean) {
         // 4. Shared brand identity font sync across all devices
         cleanups.push(subscribeCloudBrandFonts(SHARED_WORKSPACE_ID));
 
+        // Reloads what this device missed while its connection was down or its screen was off
+        let resyncTimer = 0;
+        let resyncing = false;
+        const scheduleResync = (delayMs = 300) => {
+          window.clearTimeout(resyncTimer);
+          resyncTimer = window.setTimeout(() => void resync(), delayMs);
+        };
+        const resync = async () => {
+          if (cancelled || resyncing) return;
+          if (pendingSavesRef.current > 0) {
+            scheduleResync(1000);
+            return;
+          }
+          if (unsentRef.current.size > 0) {
+            resyncing = true;
+            await Promise.allSettled([...unsentRef.current].map((id) => resendRef.current(id)));
+            resyncing = false;
+            scheduleResync(5000);
+            return;
+          }
+          resyncing = true;
+          const before = stateRef.current;
+          const [coms, reqs, archs] = await Promise.all([
+            client.from('committees').select('*').eq('workspace_id', SHARED_WORKSPACE_ID).limit(100),
+            client
+              .from('requests')
+              .select('*')
+              .eq('workspace_id', SHARED_WORKSPACE_ID)
+              .order('created_at', { ascending: false })
+              .limit(300),
+            client.from('day_archives').select('*').eq('workspace_id', SHARED_WORKSPACE_ID).limit(400),
+          ]);
+          resyncing = false;
+          if (cancelled || coms.error || reqs.error || archs.error) return;
+          // Something newer arrived while loading: load again rather than show older data
+          if (stateRef.current !== before || pendingSavesRef.current > 0) {
+            scheduleResync(1000);
+            return;
+          }
+          const requests = reqs.data
+            .map((row) => mapRequestRow(row as Record<string, unknown>))
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          const known = knownRequestIdsRef.current;
+          for (const r of requests) {
+            if (!known || known.has(r.id)) continue;
+            known.add(r.id);
+            if (r.status !== RequestStatus.RESOLVED && soundRef.current) playAlertTone(r.type);
+          }
+          const dayArchives: CommitteeDayArchiveMap = {};
+          for (const row of archs.data) {
+            const mapped = mapDayArchiveRow(row as Record<string, unknown>);
+            if (mapped) dayArchives[mapped.id] = mapped;
+          }
+          commitState((prev) => ({
+            ...prev,
+            committees: coms.data
+              .map((row) => mapCommitteeRow(row as Record<string, unknown>))
+              .sort((a, b) => a.number - b.number),
+            requests,
+            dayArchives,
+          }));
+        };
+        resyncRef.current = scheduleResync;
+        const onBack = () => {
+          if (document.visibilityState === 'visible') scheduleResync();
+        };
+        document.addEventListener('visibilitychange', onBack);
+        window.addEventListener('online', onBack);
+        // Safety net if a live update is lost without the connection dropping
+        const resyncPoll = window.setInterval(onBack, 60_000);
+        cleanups.push(() => {
+          window.clearTimeout(resyncTimer);
+          window.clearInterval(resyncPoll);
+          document.removeEventListener('visibilitychange', onBack);
+          window.removeEventListener('online', onBack);
+          resyncRef.current = () => undefined;
+        });
+
         // 5. Supabase Realtime live subscription for all workspace tables
         const channel = client
           .channel(`control-room-${SHARED_WORKSPACE_ID}`)
@@ -930,6 +1053,12 @@ export function useControlRoom(soundEnabled: boolean) {
               }
               const mapped = mapDayArchiveRow(payload.new as Record<string, unknown>);
               if (!mapped) return;
+              // Echo of a save from this device: the screen already shows it, or something newer
+              if (ownArchiveStampsRef.current.has(mapped.savedAtIso)) return;
+              if (saveQueuesRef.current.has(mapped.committeeId)) {
+                resyncRef.current();
+                return;
+              }
               commitState((prev) => ({
                 ...prev,
                 dayArchives: {
@@ -942,6 +1071,7 @@ export function useControlRoom(soundEnabled: boolean) {
           .subscribe((status) => {
             if (!cancelled) {
               setConnected(status === 'SUBSCRIBED');
+              if (status === 'SUBSCRIBED') scheduleResync();
             }
           });
 
@@ -1003,6 +1133,45 @@ export function useControlRoom(soundEnabled: boolean) {
     [commitState]
   );
 
+  /**
+   * Saves only the given columns of a committee's day record, so attendance and paper hand-over
+   * saved from two devices at once never erase each other. Creates the record on first use.
+   */
+  const saveArchiveColumns = useCallback(
+    async (uid: string, archive: CommitteeDayArchive, columns: 'attendance' | 'papers') => {
+      if (!supabase) return;
+      const client = supabase;
+      const row = toDayArchiveRow(uid, archive);
+      const patch =
+        columns === 'attendance'
+          ? {
+              students: row.students,
+              student_count: row.student_count,
+              attendance_submitted_at: row.attendance_submitted_at,
+              saved_at_iso: row.saved_at_iso,
+            }
+          : {
+              papers_received_at: row.papers_received_at,
+              papers_returned_at: row.papers_returned_at,
+              completed_at: row.completed_at,
+              saved_at_iso: row.saved_at_iso,
+            };
+      const table = () => client.from('day_archives');
+      const updated = await withRetry(() =>
+        table()
+          .update(patch)
+          .eq('workspace_id', SHARED_WORKSPACE_ID)
+          .eq('id', archive.id)
+          .select('id')
+      );
+      if (updated.error) throw formatSupabaseError(updated.error, `day_archives/${archive.id}`);
+      if ((updated.data ?? []).length > 0) return;
+      const { error: upErr } = await withRetry(() => table().upsert(row, { onConflict: 'id' }));
+      if (upErr) throw formatSupabaseError(upErr, `day_archives/${archive.id}`);
+    },
+    []
+  );
+
   // ==================== MUTATIONS ====================
 
   const createRequest = useCallback(
@@ -1053,7 +1222,7 @@ export function useControlRoom(soundEnabled: boolean) {
       knownRequestIdsRef.current?.add(id);
 
       if (supabase) {
-        const { error: insErr } = await supabase.from('requests').insert({
+        const newRow = {
           id,
           workspace_id: SHARED_WORKSPACE_ID,
           owner_id: uid,
@@ -1067,10 +1236,12 @@ export function useControlRoom(soundEnabled: boolean) {
           notes: created.notes ?? null,
           exam_day_id: created.examDayId ?? null,
           created_at_iso: createdAtIso,
-        });
-        if (insErr) {
+        };
+        try {
+          await insertRequests([newRow], `requests/${id}`);
+        } catch (insErr) {
           knownRequestIdsRef.current?.delete(id);
-          throw formatSupabaseError(insErr, `requests/${id}`);
+          throw insErr;
         }
       }
 
@@ -1081,11 +1252,23 @@ export function useControlRoom(soundEnabled: boolean) {
 
       if (curr && activeDayId) {
         const dayScopedCommittee = projectCommitteeForDay(committee, activeDayId, curr.dayArchives);
-        void upsertDayArchive(uid, curr, dayScopedCommittee, { dayId: activeDayId }).catch(
-          (archiveErr) => {
-            console.warn('Non-fatal dayArchive sync after request:', archiveErr);
-          }
-        );
+        if (supabase) {
+          // Opens the day record if it is missing; never overwrites attendance already saved in it
+          void supabase
+            .from('day_archives')
+            .upsert(
+              toDayArchiveRow(
+                uid,
+                buildDayArchiveObject(curr, dayScopedCommittee, { dayId: activeDayId })
+              ),
+              { onConflict: 'id', ignoreDuplicates: true }
+            )
+            .then(({ error: archiveErr }) => {
+              if (archiveErr) console.warn('Non-fatal dayArchive sync after request:', archiveErr);
+            });
+        } else {
+          void upsertDayArchive(uid, curr, dayScopedCommittee, { dayId: activeDayId });
+        }
       }
 
       return created;
@@ -1405,21 +1588,6 @@ export function useControlRoom(soundEnabled: boolean) {
         attendanceSubmittedAt: nextSubmittedAt,
       };
 
-      if (supabase) {
-        const { error: comErr } = await supabase
-          .from('committees')
-          .update({
-            students: nextStudents,
-            student_count: nextStudents.length,
-            attendance_submitted_at: clampNullableString(nextSubmittedAt, 64),
-            papers_received_at: clampNullableString(dayScoped.papersReceivedAt, 64),
-            papers_returned_at: clampNullableString(dayScoped.papersReturnedAt, 64),
-          })
-          .eq('workspace_id', SHARED_WORKSPACE_ID)
-          .eq('id', committeeId);
-        if (comErr) throw formatSupabaseError(comErr, `committees/${committeeId}`);
-      }
-
       const createdAbsenceRequests: CommitteeRequest[] = [];
       const resolvedAbsenceRequests: CommitteeRequest[] = [];
       const resolveIds: string[] = [];
@@ -1451,21 +1619,8 @@ export function useControlRoom(soundEnabled: boolean) {
         }
       }
 
-      if (supabase && resolveIds.length > 0) {
-        const { error: resErr } = await supabase
-          .from('requests')
-          .update({
-            status: RequestStatus.RESOLVED,
-            resolved_at: nowIso,
-            handled_by: 'تحديث التحضير (حاضر)',
-          })
-          .eq('workspace_id', SHARED_WORKSPACE_ID)
-          .in('id', resolveIds);
-        if (resErr) throw formatSupabaseError(resErr, 'requests/resolveAbsence');
-      }
-
+      const newReqRows: Array<Record<string, unknown>> = [];
       if (payload.notifyAbsence) {
-        const newReqRows: Array<Record<string, unknown>> = [];
         for (const s of nextStudents) {
           if (s.status !== AttendanceStatus.ABSENT) continue;
           const alreadyOpen = curr.requests.some(
@@ -1510,12 +1665,14 @@ export function useControlRoom(soundEnabled: boolean) {
           });
         }
 
-        if (supabase && newReqRows.length > 0) {
-          const { error: insErr } = await supabase.from('requests').insert(newReqRows);
-          if (insErr) throw formatSupabaseError(insErr, 'requests/notifyAbsence');
-        }
       }
 
+      // A full pass made after a failed save also re-creates the alerts that did not arrive
+      const coversUnsent = Boolean(payload.notifyAbsence) && unsentRef.current.has(committeeId);
+      const nextArchive = buildDayArchiveObject(curr, updatedCommittee, { dayId: activeDayId });
+      ownArchiveStampsRef.current.add(nextArchive.savedAtIso);
+
+      // Show the change at once, so the next tap builds on it instead of on the older list
       const resolveIdSet = new Set(resolveIds);
       commitState((prev) => ({
         ...prev,
@@ -1534,13 +1691,81 @@ export function useControlRoom(soundEnabled: boolean) {
               : r
           ),
         ],
+        dayArchives: { ...(prev.dayArchives ?? {}), [nextArchive.id]: nextArchive },
       }));
 
-      await upsertDayArchive(uid, curr, updatedCommittee, { dayId: activeDayId }).catch(
-        (archiveErr) => {
-          console.warn('Non-fatal dayArchive sync after attendance:', archiveErr);
-        }
-      );
+      if (supabase) {
+        const client = supabase;
+        await enqueueSave(committeeId, async () => {
+          try {
+            // Send the newest list: quick taps made while waiting are covered by one save
+            const latest = stateRef.current?.dayArchives?.[nextArchive.id] ?? nextArchive;
+            if (lastSavedArchiveRef.current.get(nextArchive.id) !== latest) {
+              const now = stateRef.current ?? curr;
+              // Includes a student added while this save was waiting
+              const students = projectCommitteeForDay(
+                now.committees.find((c) => c.id === committeeId) ?? updatedCommittee,
+                activeDayId,
+                now.dayArchives
+              ).students;
+              await saveArchiveColumns(
+                uid,
+                { ...latest, students, studentCount: students.length },
+                'attendance'
+              );
+              const { error: comErr } = await withRetry(() =>
+                client
+                  .from('committees')
+                  .update({
+                    students,
+                    student_count: students.length,
+                    attendance_submitted_at: latest.attendanceSubmittedAt ?? null,
+                    papers_received_at: latest.papersReceivedAt ?? null,
+                    papers_returned_at: latest.papersReturnedAt ?? null,
+                  })
+                  .eq('workspace_id', SHARED_WORKSPACE_ID)
+                  .eq('id', committeeId)
+              );
+              if (comErr) throw formatSupabaseError(comErr, `committees/${committeeId}`);
+              lastSavedArchiveRef.current.set(nextArchive.id, latest);
+            }
+            if (resolveIds.length > 0) {
+              const { error: resErr } = await withRetry(() =>
+                client
+                  .from('requests')
+                  .update({
+                    status: RequestStatus.RESOLVED,
+                    resolved_at: nowIso,
+                    handled_by: 'تحديث التحضير (حاضر)',
+                  })
+                  .eq('workspace_id', SHARED_WORKSPACE_ID)
+                  .in('id', resolveIds)
+              );
+              if (resErr) throw formatSupabaseError(resErr, 'requests/resolveAbsence');
+            }
+            if (newReqRows.length > 0) await insertRequests(newReqRows, 'requests/notifyAbsence');
+            if (coversUnsent) unsentRef.current.delete(committeeId);
+          } catch (saveErr) {
+            const refused = /\[\w+\]$/.test(saveErr instanceof Error ? saveErr.message : '');
+            if (!refused) {
+              unsentRef.current.add(committeeId);
+              resyncRef.current();
+            }
+            // Undo the unsent alerts, so pressing اعتماد sends them again with the full list
+            const unsentIds = new Set(createdAbsenceRequests.map((r) => r.id));
+            const reopened = new Map(
+              curr.requests.filter((r) => resolveIdSet.has(r.id)).map((r) => [r.id, r])
+            );
+            commitState((prev) => ({
+              ...prev,
+              requests: prev.requests
+                .filter((r) => !unsentIds.has(r.id))
+                .map((r) => reopened.get(r.id) ?? r),
+            }));
+            throw saveErr;
+          }
+        });
+      }
 
       return {
         committee: updatedCommittee,
@@ -1548,11 +1773,13 @@ export function useControlRoom(soundEnabled: boolean) {
         resolvedAbsenceRequests,
       };
     },
-    [commitState, upsertDayArchive]
+    [commitState, enqueueSave, saveArchiveColumns]
   );
+  resendRef.current = (committeeId) => updateAttendance(committeeId, { notifyAbsence: true });
 
   const addStudent = useCallback(
-    async (committeeId: string, name: string, seatNumber?: string, guardianPhone?: string) => {
+    (committeeId: string, name: string, seatNumber?: string, guardianPhone?: string) =>
+      enqueueSave(committeeId, async () => {
       requireUid();
       const existing = stateRef.current?.committees.find((c) => c.id === committeeId);
       if (!existing) throw new Error('اللجنة غير موجودة');
@@ -1591,21 +1818,31 @@ export function useControlRoom(soundEnabled: boolean) {
         studentCount: nextStudents.length,
       };
 
+      // Attendance may have been tapped while this was saving: add the student to the current list
       commitState((prev) => ({
         ...prev,
-        committees: prev.committees.map((c) => (c.id === committeeId ? updated : c)),
+        committees: prev.committees.map((c) =>
+          c.id === committeeId
+            ? {
+                ...c,
+                students: [...c.students.filter((s) => s.id !== newStudent.id), newStudent],
+                studentCount: nextStudents.length,
+              }
+            : c
+        ),
       }));
 
       return updated;
-    },
-    [commitState]
+    }),
+    [commitState, enqueueSave]
   );
 
   const updateCommitteePapers = useCallback(
-    async (
+    (
       committeeId: string,
       payload: { papersReceivedAt?: string | null; papersReturnedAt?: string | null }
-    ): Promise<Committee> => {
+    ): Promise<Committee> =>
+      enqueueSave(committeeId, async () => {
       const uid = requireUid();
       const curr = stateRef.current;
       const existing = curr?.committees.find((c) => c.id === committeeId);
@@ -1633,33 +1870,46 @@ export function useControlRoom(soundEnabled: boolean) {
         papersReturnedAt: nextReturned,
       };
 
+      const nextArchive = buildDayArchiveObject(curr, updatedCommittee, {
+        dayId: activeDayId,
+        markCompleted: Boolean(nextReturned),
+      });
+      ownArchiveStampsRef.current.add(nextArchive.savedAtIso);
+
       if (supabase) {
-        const { error: upErr } = await supabase
-          .from('committees')
-          .update({
-            papers_received_at: nextReceived,
-            papers_returned_at: nextReturned,
-          })
-          .eq('workspace_id', SHARED_WORKSPACE_ID)
-          .eq('id', committeeId);
+        const client = supabase;
+        const { error: upErr } = await withRetry(() =>
+          client
+            .from('committees')
+            .update({
+              papers_received_at: nextReceived,
+              papers_returned_at: nextReturned,
+            })
+            .eq('workspace_id', SHARED_WORKSPACE_ID)
+            .eq('id', committeeId)
+        );
         if (upErr) throw formatSupabaseError(upErr, `committees/${committeeId}`);
+        await saveArchiveColumns(uid, nextArchive, 'papers');
       }
 
+      // Change the paper times only: attendance tapped meanwhile stays as it is
+      const papers = { papersReceivedAt: nextReceived, papersReturnedAt: nextReturned };
       commitState((prev) => ({
         ...prev,
-        committees: prev.committees.map((c) => (c.id === committeeId ? updatedCommittee : c)),
+        committees: prev.committees.map((c) => (c.id === committeeId ? { ...c, ...papers } : c)),
+        dayArchives: {
+          ...(prev.dayArchives ?? {}),
+          [nextArchive.id]: {
+            ...(prev.dayArchives?.[nextArchive.id] ?? nextArchive),
+            ...papers,
+            completedAt: nextArchive.completedAt,
+          },
+        },
       }));
 
-      await upsertDayArchive(uid, curr, updatedCommittee, {
-        dayId: activeDayId,
-        markCompleted: Boolean(updatedCommittee.papersReturnedAt),
-      }).catch((archiveErr) => {
-        console.warn('Non-fatal dayArchive sync after papers update:', archiveErr);
-      });
-
       return updatedCommittee;
-    },
-    [commitState, upsertDayArchive]
+    }),
+    [commitState, enqueueSave, saveArchiveColumns]
   );
 
   const saveCommitteeDaySnapshot = useCallback(
