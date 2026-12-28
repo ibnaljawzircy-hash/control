@@ -37,7 +37,7 @@ export function getTelHref(raw?: string): string | null {
 
 export function getWhatsAppHref(
   raw: string | undefined,
-  opts?: { studentName?: string; committeeName?: string; room?: string }
+  opts?: { studentName?: string; committeeName?: string; room?: string; absent?: boolean }
 ): string | null {
   const digits = normalizeDigits(raw).replace(/[^\d]/g, '');
   if (!digits || digits.length < 7) return null;
@@ -55,7 +55,10 @@ export function getWhatsAppHref(
   const committeePart = opts?.committeeName
     ? ` في ${opts.committeeName}${opts.room ? ` (${opts.room})` : ''}`
     : '';
-  const message = `السلام عليكم ورحمة الله وبركاته، نفيدكم من كنترول الاختبارات بأن ${studentPart} لم يحضر إلى لجنة الاختبار${committeePart}. نرجو التواصل معنا بشكل عاجل للاطمئنان واتخاذ اللازم.`;
+  const message =
+    opts?.absent === false
+      ? `السلام عليكم ورحمة الله وبركاته، معكم كنترول الاختبارات بخصوص ${studentPart}${committeePart}. نرجو التواصل معنا بشكل عاجل.`
+      : `السلام عليكم ورحمة الله وبركاته، نفيدكم من كنترول الاختبارات بأن ${studentPart} لم يحضر إلى لجنة الاختبار${committeePart}. نرجو التواصل معنا بشكل عاجل للاطمئنان واتخاذ اللازم.`;
 
   return `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`;
 }

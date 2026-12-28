@@ -7,6 +7,8 @@ interface QuickContactActionsProps {
   committeeName?: string;
   room?: string;
   variant?: 'onRed' | 'default' | 'compact';
+  /** False when the request is not about absence, so the WhatsApp text does not say he is absent. */
+  absent?: boolean;
 }
 
 export function QuickContactActions({
@@ -15,10 +17,11 @@ export function QuickContactActions({
   committeeName,
   room,
   variant = 'default',
+  absent = true,
 }: QuickContactActionsProps) {
   const displayPhone = formatPhoneDisplay(phone);
   const telHref = getTelHref(phone);
-  const waHref = getWhatsAppHref(phone, { studentName, committeeName, room });
+  const waHref = getWhatsAppHref(phone, { studentName, committeeName, room, absent });
 
   if (!displayPhone || !telHref || !waHref) {
     return null;

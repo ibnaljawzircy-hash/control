@@ -448,8 +448,9 @@ export function CommitteeDrawer({
                       </p>
                     </div>
 
-                    {(req.type === RequestType.ABSENCE || req.guardianPhone) && (
+                    {(req.studentName || req.seatNumber) && (
                       <QuickContactActions
+                        absent={req.type === RequestType.ABSENCE}
                         phone={resolveRequestPhone(req, committee)}
                         studentName={req.studentName}
                         committeeName={committee.name}

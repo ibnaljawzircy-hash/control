@@ -24,7 +24,7 @@ import {
   ResolvedProctorDuty,
   resolveScheduledPeriodForDisplay,
 } from '../utils/schedule';
-import { resolveRequestPhone } from '../utils/phone';
+import { getTelHref, resolveRequestPhone } from '../utils/phone';
 import { formatElapsed, formatTimeShort } from '../utils/time';
 import { CircularCountdown } from './CircularCountdown';
 import { QuickContactActions } from './QuickContactActions';
@@ -102,13 +102,15 @@ export function CommitteeCard({
   const resolvedPeriod = resolveScheduledPeriodForDisplay(schedule);
   const effectiveSubject = resolvedPeriod.subject || committee.subject;
 
+  // Requests about a student list his name with the guardian phone directly under it
+  const studentRequests = activeRequests.filter((r) => r.studentName || r.seatNumber);
+  const shownStudentRequests = studentRequests.slice(0, 3);
+  const hiddenRequestsCount =
+    activeRequests.length -
+    new Set([...shownStudentRequests, ...(primaryRequest ? [primaryRequest] : [])]).size;
+
   const getDetailSummary = (req: CommitteeRequest): string => {
     const parts: string[] = [];
-    if (req.studentName) {
-      parts.push(req.seatNumber ? `${req.studentName} (مقعد ${req.seatNumber})` : req.studentName);
-    } else if (req.seatNumber) {
-      parts.push(`مقعد ${req.seatNumber}`);
-    }
     if (req.items && req.items.length > 0) {
       parts.push(req.items.join('، '));
     }
@@ -182,26 +184,57 @@ export function CommitteeCard({
                 <span dir="ltr">{formatElapsed(primaryRequest.createdAt, nowMs)}</span>
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-800 dark:text-slate-200 line-clamp-2 leading-relaxed">
-              {getDetailSummary(primaryRequest)}
-            </p>
-            {activeRequests.length > 1 && (
-              <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                + {activeRequests.length - 1} طلب إضافي في نفس اللجنة
+            {!studentRequests.includes(primaryRequest) && (
+              <p className="mt-1 text-sm text-slate-800 dark:text-slate-200 line-clamp-2 leading-relaxed">
+                {getDetailSummary(primaryRequest)}
+              </p>
+            )}
+            {shownStudentRequests.map((req) => {
+              const phone = resolveRequestPhone(req, committee);
+              return (
+                <div
+                  key={req.id}
+                  className="mt-2 pt-2 border-t border-slate-900/10 dark:border-white/10 space-y-1.5"
+                >
+                  <p className={`font-bold text-slate-900 dark:text-white ${wallboardMode ? 'text-lg' : 'text-base'}`}>
+                    {req.studentName || 'طالب'}
+                    {req.seatNumber && (
+                      <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                        {' '}
+                        (مقعد {req.seatNumber})
+                      </span>
+                    )}
+                  </p>
+                  {getTelHref(phone) ? (
+                    <QuickContactActions
+                      phone={phone}
+                      studentName={req.studentName}
+                      committeeName={committee.name}
+                      room={committee.room}
+                      absent={req.type === RequestType.ABSENCE}
+                    />
+                  ) : (
+                    <p className="text-sm text-slate-600 dark:text-slate-300">لا يوجد رقم جوال مسجل</p>
+                  )}
+                  {(req.type !== RequestType.ABSENCE || req.type !== primaryRequest.type) && (
+                    <p className="text-sm text-slate-700 dark:text-slate-300 line-clamp-2">
+                      {[
+                        req.type !== primaryRequest.type && REQUEST_TYPE_META[req.type].label,
+                        req.type !== RequestType.ABSENCE && getDetailSummary(req),
+                      ]
+                        .filter(Boolean)
+                        .join(': ')}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+            {hiddenRequestsCount > 0 && (
+              <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
+                + {hiddenRequestsCount} طلب إضافي في نفس اللجنة
               </p>
             )}
           </div>
-
-          {(primaryRequest.type === RequestType.ABSENCE || primaryRequest.guardianPhone) && (
-            <div className="mt-2.5">
-              <QuickContactActions
-                phone={resolveRequestPhone(primaryRequest, committee)}
-                studentName={primaryRequest.studentName}
-                committeeName={committee.name}
-                room={committee.room}
-              />
-            </div>
-          )}
 
           {(committee.papersReturnedAt || committee.papersReceivedAt) && (
             <p className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-300 tabular-nums">

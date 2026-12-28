@@ -343,9 +343,9 @@ export function RequestsLogView({
                     </div>
                   )}
 
-                  {(req.type === RequestType.ABSENCE || req.guardianPhone) && (
+                  {(req.studentName || req.seatNumber) && (
                     <QuickContactActions
-                      phone={resolveRequestPhone(req, com)}
+                      absent={req.type === RequestType.ABSENCE} phone={resolveRequestPhone(req, com)}
                       studentName={req.studentName}
                       committeeName={com?.name}
                       room={com?.room}
@@ -471,10 +471,10 @@ export function RequestsLogView({
                             {req.notes}
                           </p>
                         )}
-                        {(req.type === RequestType.ABSENCE || req.guardianPhone) && (
+                        {(req.studentName || req.seatNumber) && (
                           <div className="mt-1.5">
                             <QuickContactActions
-                              phone={resolveRequestPhone(req, com)}
+                              absent={req.type === RequestType.ABSENCE} phone={resolveRequestPhone(req, com)}
                               studentName={req.studentName}
                               committeeName={com?.name}
                               room={com?.room}
