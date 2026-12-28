@@ -463,6 +463,23 @@ function toDayArchiveRow(uid: string, archive: CommitteeDayArchive) {
   };
 }
 
+const PAPERS_QUEUE = 'paper-tracking';
+
+const PAPER_STEP_COLUMNS = {
+  teacherName: 'teacher_name',
+  questionsCopiedAt: 'questions_copied_at',
+  receivedFromProctorsAt: 'received_from_proctors_at',
+  essayGradedAt: 'essay_graded_at',
+  autoGradedAt: 'auto_graded_at',
+  recordedAt: 'recorded_at',
+  auditedAt: 'audited_at',
+  printedAt: 'printed_at',
+  matchedAt: 'matched_at',
+  answerSheetsReceivedAt: 'answer_sheets_received_at',
+  archivedAt: 'archived_at',
+  notes: 'notes',
+} as const;
+
 type DbResult<T> = { data: T; error: { message?: string; code?: string } | null };
 
 /** Repeats a request that failed on a weak connection. Database refusals (they carry a code) are final. */
@@ -818,7 +835,7 @@ export function useControlRoom(soundEnabled: boolean) {
           }
           resyncing = true;
           const before = stateRef.current;
-          const [coms, reqs, archs] = await Promise.all([
+          const [coms, reqs, archs, papers] = await Promise.all([
             client.from('committees').select('*').eq('workspace_id', SHARED_WORKSPACE_ID).limit(100),
             client
               .from('requests')
@@ -827,9 +844,10 @@ export function useControlRoom(soundEnabled: boolean) {
               .order('created_at', { ascending: false })
               .limit(300),
             client.from('day_archives').select('*').eq('workspace_id', SHARED_WORKSPACE_ID).limit(400),
+            client.from('paper_tracking').select('*').eq('workspace_id', SHARED_WORKSPACE_ID).limit(400),
           ]);
           resyncing = false;
-          if (cancelled || coms.error || reqs.error || archs.error) return;
+          if (cancelled || coms.error || reqs.error || archs.error || papers.error) return;
           // Something newer arrived while loading: load again rather than show older data
           if (stateRef.current !== before || pendingSavesRef.current > 0) {
             scheduleResync(1000);
@@ -849,6 +867,11 @@ export function useControlRoom(soundEnabled: boolean) {
             const mapped = mapDayArchiveRow(row as Record<string, unknown>);
             if (mapped) dayArchives[mapped.id] = mapped;
           }
+          const paperTracking: PaperTrackingMap = {};
+          for (const row of papers.data) {
+            const mapped = mapPaperTrackingRow(row as Record<string, unknown>);
+            if (mapped) paperTracking[mapped.key] = mapped;
+          }
           commitState((prev) => ({
             ...prev,
             committees: coms.data
@@ -856,6 +879,7 @@ export function useControlRoom(soundEnabled: boolean) {
               .sort((a, b) => a.number - b.number),
             requests,
             dayArchives,
+            paperTracking,
           }));
         };
         resyncRef.current = scheduleResync;
@@ -1022,6 +1046,11 @@ export function useControlRoom(soundEnabled: boolean) {
               }
               const mapped = mapPaperTrackingRow(payload.new as Record<string, unknown>);
               if (!mapped) return;
+              // While this device is still saving, an echo can be older than what is on the screen
+              if (saveQueuesRef.current.has(PAPERS_QUEUE)) {
+                resyncRef.current();
+                return;
+              }
               commitState((prev) => ({
                 ...prev,
                 paperTracking: {
@@ -2397,64 +2426,75 @@ export function useControlRoom(soundEnabled: boolean) {
       const uid = requireUid();
       const curr = stateRef.current;
       if (!curr) throw new Error('لم يتم تحميل البيانات بعد');
+      if (records.length === 0) return curr.paperTracking ?? {};
 
       const nowIso = new Date().toISOString();
-      const nextMap: PaperTrackingMap = { ...(curr.paperTracking ?? {}) };
-      const upsertRows: Array<Record<string, unknown>> = [];
+      const before = curr.paperTracking ?? {};
+      const keyOf = (p: PaperTrackingPatchInput) =>
+        `${p.dayId}::p${p.periodNumber}::${p.stageId}::${p.classId}`;
+      const apply = (map: PaperTrackingMap, list: PaperTrackingPatchInput[]) => {
+        const next = { ...map };
+        for (const patch of list) {
+          const key = keyOf(patch);
+          next[key] = { ...next[key], ...patch, key, updatedAt: nowIso };
+        }
+        return next;
+      };
 
-      for (const patch of records) {
-        const key = `${patch.dayId}::p${patch.periodNumber}::${patch.stageId}::${patch.classId}`;
-        const existing = nextMap[key];
-        const merged: PaperTrackingRecord = {
-          ...(existing ?? {
-            key,
-            dayId: patch.dayId,
-            periodNumber: patch.periodNumber,
-            stageId: patch.stageId,
-            classId: patch.classId,
-          }),
-          ...patch,
-          key,
-          updatedAt: nowIso,
-        };
-        nextMap[key] = merged;
-
-        upsertRows.push({
-          id: toTrackingDocId(key),
+      // Only the changed columns are sent, so two devices marking different steps never erase each other
+      const rows = records.map((patch) => {
+        const row: Record<string, unknown> = {
+          id: toTrackingDocId(keyOf(patch)),
           workspace_id: SHARED_WORKSPACE_ID,
           owner_id: uid,
-          key: clampString(key, 200),
-          day_id: clampString(merged.dayId, 64),
-          period_number: merged.periodNumber === 2 ? 2 : 1,
-          stage_id: clampString(merged.stageId, 64),
-          class_id: clampString(merged.classId, 64),
-          teacher_name: clampNullableString(merged.teacherName, 120),
-          questions_copied_at: clampNullableString(merged.questionsCopiedAt, 64),
-          received_from_proctors_at: clampNullableString(merged.receivedFromProctorsAt, 64),
-          essay_graded_at: clampNullableString(merged.essayGradedAt, 64),
-          auto_graded_at: clampNullableString(merged.autoGradedAt, 64),
-          recorded_at: clampNullableString(merged.recordedAt, 64),
-          audited_at: clampNullableString(merged.auditedAt, 64),
-          printed_at: clampNullableString(merged.printedAt, 64),
-          matched_at: clampNullableString(merged.matchedAt, 64),
-          answer_sheets_received_at: clampNullableString(merged.answerSheetsReceivedAt, 64),
-          archived_at: clampNullableString(merged.archivedAt, 64),
-          notes: clampNullableString(merged.notes, 500),
+          key: clampString(keyOf(patch), 200),
+          day_id: clampString(patch.dayId, 64),
+          period_number: patch.periodNumber === 2 ? 2 : 1,
+          stage_id: clampString(patch.stageId, 64),
+          class_id: clampString(patch.classId, 64),
           updated_at_iso: nowIso,
-        });
-      }
+        };
+        for (const [field, column] of Object.entries(PAPER_STEP_COLUMNS)) {
+          if (field in patch) {
+            row[column] = clampNullableString(patch[field as keyof typeof PAPER_STEP_COLUMNS], 500);
+          }
+        }
+        return row;
+      });
 
-      if (supabase && upsertRows.length > 0) {
-        const { error: upErr } = await supabase
-          .from('paper_tracking')
-          .upsert(upsertRows, { onConflict: 'id' });
-        if (upErr) throw formatSupabaseError(upErr, 'paper_tracking/upsert');
+      // Show the mark at once, then save in the order of the taps
+      commitState((prev) => ({ ...prev, paperTracking: apply(prev.paperTracking ?? {}, records) }));
+      if (supabase) {
+        const client = supabase;
+        try {
+          await enqueueSave(PAPERS_QUEUE, async () => {
+            const { error: upErr } = await withRetry(() =>
+              client.from('paper_tracking').upsert(rows, { onConflict: 'id' })
+            );
+            if (upErr) throw formatSupabaseError(upErr, 'paper_tracking/upsert');
+          });
+        } catch (saveErr) {
+          // Put back only the steps of this tap
+          const undo = records.map((patch) => {
+            const old = before[keyOf(patch)];
+            const restored: PaperTrackingPatchInput = { ...patch };
+            for (const field of Object.keys(PAPER_STEP_COLUMNS) as Array<
+              keyof typeof PAPER_STEP_COLUMNS
+            >) {
+              if (field in patch) Object.assign(restored, { [field]: old?.[field] ?? null });
+            }
+            return restored;
+          });
+          commitState((prev) => ({
+            ...prev,
+            paperTracking: apply(prev.paperTracking ?? {}, undo),
+          }));
+          throw saveErr;
+        }
       }
-
-      commitState((prev) => ({ ...prev, paperTracking: nextMap }));
-      return nextMap;
+      return stateRef.current?.paperTracking ?? {};
     },
-    [commitState]
+    [commitState, enqueueSave]
   );
 
   return {

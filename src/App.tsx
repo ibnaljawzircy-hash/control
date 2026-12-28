@@ -187,7 +187,6 @@ export default function App() {
     addTeacher,
     updateTeacher,
     deleteTeacher,
-    updatePaperClasses,
     updatePaperTracking,
     saveCommitteeDaySnapshot,
     saveAllCommitteesDaySnapshot,
@@ -1982,13 +1981,10 @@ export default function App() {
         ) : activeTab === 'papers' ? (
           <ExamPapersTrackingView
             session={state.session}
-            committees={state.committees}
             stages={stages}
-            teachers={state.teachers ?? []}
             paperClasses={state.paperClasses ?? {}}
             paperTracking={state.paperTracking ?? {}}
             schedule={liveSchedule}
-            onUpdatePaperClasses={updatePaperClasses}
             onUpdatePaperTracking={updatePaperTracking}
           />
         ) : activeTab === 'reports' ? (
