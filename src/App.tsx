@@ -196,6 +196,8 @@ export default function App() {
 
   // Teacher devices are always locked to the single committee their barcode opened
   const isTeacherDevice = access?.kind === 'teacher';
+  // Opened by a screen link: that screen alone, without barcodes or a way to other screens
+  const isScreenLink = access?.kind === 'screen';
   const accessBlocked =
     access?.kind === 'none' || access?.kind === 'expired' || access?.kind === 'invalid';
   useEffect(() => {
@@ -1076,7 +1078,7 @@ export default function App() {
         ? 'مدة الدخول ساعة واحدة. امسح باركود اللجنة مرة أخرى للمتابعة.'
         : access?.kind === 'invalid'
           ? 'اطلب من الكنترول الباركود أو الرابط الجديد.'
-          : 'المعلم: امسح باركود لجنتك. الكنترول: أدخل الرقم السري.';
+          : 'المعلم: امسح باركود لجنتك. الكنترول: أدخل الرقم السري لفتح كل التبويبات.';
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
         <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-3">
@@ -2000,7 +2002,7 @@ export default function App() {
             liveDayId={liveDayId}
             onUpdateSession={updateSession}
           />
-        ) : activeTab === 'settings' ? (
+        ) : activeTab === 'settings' && !isScreenLink ? (
           <SettingsView
             initialSubTab={settingsSubTabTarget?.tab}
             initialSubTabNonce={settingsSubTabTarget?.nonce}
@@ -2050,7 +2052,7 @@ export default function App() {
               onUpdateAttendance={updateAttendance}
               onAddStudent={addStudent}
               onUpdatePapers={updateCommitteePapers}
-              onShowQr={handleShowSingleQr}
+              onShowQr={isScreenLink ? undefined : handleShowSingleQr}
               onBackToControl={singleScreen ? undefined : () => setActiveTab('board')}
             />
           );
@@ -2169,8 +2171,8 @@ export default function App() {
             }}
             onAcknowledge={handleAcknowledgeRequest}
             onResolve={handleResolveRequest}
-            onShowQr={handleShowSingleQr}
-            onOpenProctorView={handleOpenProctorView}
+            onShowQr={isScreenLink ? undefined : handleShowSingleQr}
+            onOpenProctorView={isScreenLink ? undefined : handleOpenProctorView}
             onArchiveCommittee={
               drawerMode === 'live'
                 ? (cid) =>

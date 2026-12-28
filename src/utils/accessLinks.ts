@@ -8,6 +8,7 @@ const PUBLIC_APP_URL =
 export type AccessInfo =
   | { kind: 'control' }
   | { kind: 'teacher'; committeeId: string; secondsLeft: number }
+  | { kind: 'screen'; screen: ScreenId }
   | { kind: 'none' | 'expired' | 'invalid' };
 
 export function getPublicOrigin(): string {
@@ -38,8 +39,24 @@ export const SCREEN_LABELS = {
 } as const;
 export type ScreenId = keyof typeof SCREEN_LABELS;
 
-export function buildScreenUrl(screen: ScreenId): string {
-  return `${getPublicOrigin()}/?screen=${screen}`;
+/** The key opens this one screen without a PIN; without a key the link asks for the PIN */
+export function buildScreenUrl(screen: ScreenId, key?: string): string {
+  const base = `${getPublicOrigin()}/?screen=${screen}`;
+  return key ? `${base}&key=${encodeURIComponent(key)}` : base;
+}
+
+export async function fetchScreenTokens(): Promise<Partial<Record<ScreenId, string>>> {
+  if (!isSupabaseConfigured || !supabase) return {};
+  const { data, error } = await supabase.from('screen_tokens').select('screen, token');
+  if (error) throw formatSupabaseError(error, 'screen_tokens');
+  return Object.fromEntries((data ?? []).map((r) => [String(r.screen), String(r.token)]));
+}
+
+export async function rotateScreenToken(screen: ScreenId): Promise<string> {
+  if (!supabase) throw new Error('غير متصل بقاعدة البيانات');
+  const { data, error } = await supabase.rpc('rotate_screen_token', { p_screen: screen });
+  if (error) throw formatSupabaseError(error, 'rotate_screen_token');
+  return String(data);
 }
 
 export function getScreenFromUrl(): ScreenId | null {
@@ -83,6 +100,18 @@ let pendingTokens: ReturnType<typeof takeUrlTokens> | null = null;
 
 export async function resolveAccess(): Promise<AccessInfo> {
   if (!supabase) return { kind: 'control' };
+  // The screen key stays in the address, so a saved or reloaded link keeps working
+  const screenKey = new URLSearchParams(window.location.search).get('key');
+  if (screenKey) {
+    const { data, error } = await supabase.rpc('claim_screen', { p_token: screenKey });
+    if (error) throw formatSupabaseError(error, 'claim_screen');
+    const screenInfo = data as AccessInfo;
+    // Each key opens its own screen only
+    if (screenInfo.kind === 'screen' && screenInfo.screen !== getScreenFromUrl()) {
+      return { kind: 'invalid' };
+    }
+    return screenInfo;
+  }
   pendingTokens = pendingTokens ?? takeUrlTokens();
   const { committeeToken, controlToken } = pendingTokens;
   const res = controlToken

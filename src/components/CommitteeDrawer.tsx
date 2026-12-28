@@ -46,8 +46,9 @@ interface CommitteeDrawerProps {
   onQuickRequest: (committee: Committee) => void;
   onAcknowledge: (requestId: string) => Promise<unknown> | void;
   onResolve: (requestId: string) => Promise<unknown> | void;
-  onShowQr: (committee: Committee) => void;
-  onOpenProctorView: (committeeId: string) => void;
+  /** Without these two the barcode and teacher-screen buttons are not shown */
+  onShowQr?: (committee: Committee) => void;
+  onOpenProctorView?: (committeeId: string) => void;
   onArchiveCommittee?: (committeeId: string) => Promise<void>;
 }
 
@@ -230,6 +231,7 @@ export function CommitteeDrawer({
                   <Plus className="w-4 h-4" />
                   تسجيل طلب
                 </button>
+                {onShowQr && (
                 <button
                   type="button"
                   onClick={() => onShowQr(committee)}
@@ -238,6 +240,8 @@ export function CommitteeDrawer({
                   <QrCode className="w-4 h-4" />
                   باركود القاعة
                 </button>
+                )}
+                {onShowQr && (
                 <button
                   type="button"
                   onClick={handleCopyLink}
@@ -246,6 +250,8 @@ export function CommitteeDrawer({
                   <Copy className="w-3.5 h-3.5" />
                   {copied ? 'تم النسخ' : 'نسخ الرابط'}
                 </button>
+                )}
+                {onOpenProctorView && (
                 <button
                   type="button"
                   onClick={() => onOpenProctorView(committee.id)}
@@ -254,6 +260,7 @@ export function CommitteeDrawer({
                   <ExternalLink className="w-3.5 h-3.5" />
                   شاشة المعلم
                 </button>
+                )}
                 {onArchiveCommittee && (
                   <button
                     type="button"

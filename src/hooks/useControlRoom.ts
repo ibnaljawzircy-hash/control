@@ -655,7 +655,7 @@ export function useControlRoom(soundEnabled: boolean) {
         const isTeacher = accessInfo.kind === 'teacher';
         isTeacherRef.current = accessInfo.kind !== 'control';
         setAccess(accessInfo);
-        if (accessInfo.kind !== 'control' && !isTeacher) {
+        if (accessInfo.kind !== 'control' && accessInfo.kind !== 'screen' && !isTeacher) {
           stateRef.current = null;
           setState(null);
           setLoading(false);
@@ -780,7 +780,7 @@ export function useControlRoom(soundEnabled: boolean) {
         setState(initialState);
         setConnected(true);
         setLoading(false);
-        if (!isTeacher) {
+        if (accessInfo.kind === 'control') {
           saveLocalState(initialState, false);
           if (didMigrateSchedule) {
             void client

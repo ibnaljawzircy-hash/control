@@ -1,6 +1,14 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Copy, Lock, MonitorSmartphone } from 'lucide-react';
-import { buildScreenUrl, SCREEN_LABELS, ScreenId, setControlPin } from '../utils/accessLinks';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Check, Copy, Lock, MonitorSmartphone, RefreshCw } from 'lucide-react';
+import {
+  buildScreenUrl,
+  fetchScreenTokens,
+  getPublicOrigin,
+  rotateScreenToken,
+  SCREEN_LABELS,
+  ScreenId,
+  setControlPin,
+} from '../utils/accessLinks';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { toLatinDigits } from '../utils/digits';
 
@@ -41,7 +49,7 @@ function ControlPinForm() {
         الرقم السري لدخول الكنترول
       </h3>
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        يفتح كل التبويبات على أي جهاز غير مسجل. لا تعطه للمعلمين.
+        يفتح الإعدادات وكل التبويبات على أي جهاز غير مسجل. لا تعطه للمعلمين.
       </p>
       <div className="flex flex-col sm:flex-row sm:items-end gap-2">
         <label className="flex-1 text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -65,15 +73,54 @@ function ControlPinForm() {
   );
 }
 
-/** الرقم السري، ورابط مستقل لكل شاشة يعرضها وحدها بدون تبويبات */
-export function ScreenLinksCard() {
-  const [copied, setCopied] = useState<ScreenId | null>(null);
+const BTN =
+  'inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 text-xs font-bold rounded-lg cursor-pointer disabled:opacity-50';
 
-  const handleCopy = async (screen: ScreenId) => {
-    if (!(await copyTextToClipboard(buildScreenUrl(screen)))) return;
-    setCopied(screen);
+/** الرقم السري، ورابط بمفتاح خاص لكل شاشة يفتحها وحدها بدون رقم سري */
+export function ScreenLinksCard() {
+  const [keys, setKeys] = useState<Partial<Record<ScreenId, string>>>({});
+  const [copied, setCopied] = useState<ScreenId | 'main' | null>(null);
+  const [confirmId, setConfirmId] = useState<ScreenId | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchScreenTokens()
+      .then(setKeys)
+      .catch(() => setMessage('تعذر تحميل مفاتيح الروابط. حدّث الصفحة.'));
+  }, []);
+
+  const handleCopy = async (id: ScreenId | 'main') => {
+    const url = id === 'main' ? getPublicOrigin() : buildScreenUrl(id, keys[id]);
+    if (!(await copyTextToClipboard(url))) return;
+    setCopied(id);
     window.setTimeout(() => setCopied(null), 2000);
   };
+
+  const handleRotate = async (screen: ScreenId) => {
+    if (confirmId !== screen) return setConfirmId(screen);
+    setConfirmId(null);
+    try {
+      const key = await rotateScreenToken(screen);
+      setKeys((prev) => ({ ...prev, [screen]: key }));
+      setMessage(`تم تجديد رابط ${SCREEN_LABELS[screen]}. الرابط القديم توقف، انسخ الجديد.`);
+    } catch {
+      setMessage('تعذر تجديد الرابط.');
+    }
+  };
+
+  const copyButton = (id: ScreenId | 'main', ready: boolean) => (
+    <button
+      type="button"
+      disabled={!ready}
+      onClick={() => void handleCopy(id)}
+      className={`${BTN} text-white bg-[#0A2A66] hover:bg-[#08204E] dark:bg-[#1B428A] dark:hover:bg-[#2350A3]`}
+    >
+      {copied === id ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+      {copied === id ? 'تم النسخ' : 'نسخ'}
+    </button>
+  );
+  const row =
+    'flex flex-wrap items-center justify-between gap-2 py-2.5 border-t border-slate-200/80 dark:border-slate-800';
 
   return (
     <>
@@ -81,24 +128,44 @@ export function ScreenLinksCard() {
       <div className={CARD}>
         <h3 className="flex items-center gap-2.5 font-display text-sm font-bold text-slate-950 dark:text-white">
           <MonitorSmartphone className="w-5 h-5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
-          روابط الشاشات بدون تبويبات
+          روابط الشاشات بدون رقم سري
         </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          كل رابط يعرض شاشة واحدة فقط. الجهاز غير المسجل يُطلب منه الرقم السري أول مرة.
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          كل رابط يفتح شاشة واحدة فقط لأي شخص يصله، وفيها أسماء الطلاب وأرقام الجوال. إذا وصل لغير
+          المقصود اضغط تجديد فيتوقف القديم.
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div>
           {(Object.keys(SCREEN_LABELS) as ScreenId[]).map((screen) => (
-            <button
-              key={screen}
-              type="button"
-              onClick={() => void handleCopy(screen)}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 text-xs font-bold text-[#0A2A66] dark:text-slate-100 border border-[#0A2A66]/30 dark:border-[#3A60A8]/60 hover:bg-[#EEF2F9] dark:hover:bg-[#16346B]/60 rounded-lg cursor-pointer"
-            >
-              {copied === screen ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {copied === screen ? 'تم النسخ' : SCREEN_LABELS[screen]}
-            </button>
+            <div key={screen} className={row}>
+              <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                {SCREEN_LABELS[screen]}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!keys[screen]}
+                  onClick={() => void handleRotate(screen)}
+                  className={`${BTN} text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  {confirmId === screen ? 'تأكيد التجديد' : 'تجديد'}
+                </button>
+                {copyButton(screen, Boolean(keys[screen]))}
+              </div>
+            </div>
           ))}
+          <div className={row}>
+            <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              الإعدادات وكل التبويبات (بالرقم السري)
+            </span>
+            {copyButton('main', true)}
+          </div>
         </div>
+        {message && (
+          <p role="status" className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            {message}
+          </p>
+        )}
       </div>
     </>
   );
