@@ -1211,7 +1211,7 @@ export default function App() {
             {/* Zone 2: Clean Single-Line Navigation Links (Desktop) */}
             <nav
               aria-label="التنقل الرئيسي"
-              className="hidden md:flex items-center gap-3 lg:gap-7"
+              className="hidden lg:flex items-center gap-5 xl:gap-7"
             >
               {(
                 [
@@ -1255,7 +1255,7 @@ export default function App() {
         className={`flex-1 w-full mx-auto ${qrModalMode ? 'print:hidden' : ''} ${
           wallboardMode
             ? 'max-w-none px-4 sm:px-5 py-4 pb-6'
-            : 'max-w-[1480px] px-4 sm:px-6 py-5 sm:py-6 pb-24 md:pb-8'
+            : 'max-w-[1480px] px-4 sm:px-6 py-5 sm:py-6 pb-24 lg:pb-8'
         }`}
       >
         {actionErrorToast && (
@@ -1331,7 +1331,7 @@ export default function App() {
                 {examDays.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <div
-                      className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5"
+                      className="inline-flex items-center max-w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5"
                       role="group"
                       aria-label="التنقل بين أيام الاختبارات"
                     >
@@ -1346,7 +1346,7 @@ export default function App() {
                         <ChevronRight className="w-4 h-4" />
                       </button>
 
-                      <div className="relative flex items-center">
+                      <div className="relative flex items-center min-w-0">
                         <CalendarDays
                           className="w-3.5 h-3.5 text-slate-400 mr-1.5 pointer-events-none shrink-0"
                           aria-hidden="true"
@@ -1358,7 +1358,7 @@ export default function App() {
                             const val = e.target.value;
                             setBoardDayId(val === liveDayId ? null : val);
                           }}
-                          className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 pl-2 pr-1 py-1 focus:outline-none cursor-pointer"
+                          className="min-w-0 max-w-full truncate bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 pl-2 pr-1 py-1 focus:outline-none cursor-pointer"
                         >
                           {examDays.map((d) => {
                             const meta = dayMetaByDayId.get(d.id);
@@ -2059,7 +2059,7 @@ export default function App() {
 
       {/* Subtle Official RCJY Footer (Desktop) */}
       {!wallboardMode && (
-        <footer className="hidden md:block border-t border-[#0A2A66]/10 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/50 print:hidden">
+        <footer className="hidden lg:block border-t border-[#0A2A66]/10 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/50 print:hidden">
           <div className="max-w-[1480px] mx-auto px-6 py-3 flex items-center justify-between text-xs">
             <span className="font-display font-semibold text-[#7B3FF2] dark:text-violet-300">
               صناعة وحياة
@@ -2078,7 +2078,7 @@ export default function App() {
       {!wallboardMode && !singleScreen && (
         <nav
           aria-label="التنقل السريع للجوال"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#0A2A66]/10 dark:border-slate-800/80 shadow-[0_-2px_10px_rgba(10,42,102,0.05)] pb-safe print:hidden"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#0A2A66]/10 dark:border-slate-800/80 shadow-[0_-2px_10px_rgba(10,42,102,0.05)] pb-safe print:hidden"
         >
           <div className="grid grid-cols-6 h-[62px]">
             {(

@@ -527,7 +527,7 @@ export function ProctorPortalView({
   };
 
   return (
-    <div className="max-w-lg mx-auto space-y-3.5 pb-28">
+    <div className="w-full max-w-lg mx-auto space-y-3.5 pb-32">
       {/* Mobile-First Teacher Hall Header Card */}
       <header className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
@@ -594,7 +594,7 @@ export function ProctorPortalView({
                     {resolvedPeriod.timeRange ? (
                       <>
                         {' · '}
-                        <span dir="ltr" className="font-mono">
+                        <span dir="ltr" className="font-mono whitespace-nowrap">
                           {resolvedPeriod.timeRange}
                         </span>
                       </>
@@ -645,7 +645,7 @@ export function ProctorPortalView({
               id="teacher-hall-select"
               value={committee.id}
               onChange={(e) => onSelectCommittee(e.target.value)}
-              className="flex-1 min-h-[40px] px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+              className="flex-1 w-0 min-w-0 truncate min-h-[40px] px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
             >
               {committees.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -1386,7 +1386,7 @@ export function ProctorPortalView({
       <nav
         aria-label="خدمات مشرف اللجنة"
         className={`fixed inset-x-0 z-30 ${
-          lockedCommittee ? 'bottom-0 pb-safe' : 'bottom-[62px] md:bottom-0'
+          lockedCommittee ? 'bottom-0 pb-safe' : 'bottom-[calc(62px+env(safe-area-inset-bottom,0px))] lg:bottom-0'
         } bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 print:hidden`}
       >
         <div className="max-w-lg mx-auto grid grid-cols-3 gap-2 p-2">

@@ -147,6 +147,29 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Phones: keep every page exactly as wide as the screen, so it stays centered */
+@media (max-width: 1023px) {
+  html {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+}
+
+/* iPhone zooms the page (and shifts it sideways) when a field's text is under 16px */
+@media (max-width: 1023px) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;
