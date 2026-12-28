@@ -1996,8 +1996,6 @@ export default function App() {
             session={state.session}
             committees={state.committees}
             stages={stages}
-            paperClasses={state.paperClasses ?? {}}
-            paperTracking={state.paperTracking ?? {}}
             dayArchives={state.dayArchives ?? {}}
             liveDayId={liveDayId}
             onUpdateSession={updateSession}

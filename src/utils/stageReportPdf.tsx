@@ -4,47 +4,15 @@ import {
   Committee,
   CommitteeDayArchiveMap,
   ExamSession,
-  PaperClassSection,
-  PaperTrackingMap,
-  PaperTrackingRecord,
   StageSchedule,
 } from '../types/control';
 import { getActiveArabicFontFamily } from './brandFont';
 import { resolveControlProfile } from './controlProfile';
-import { getStickerGradeLabel } from './envelopeStickerPdf';
-import { detectPaperGradeBucket } from './paperGrades';
 import { resolveUnifiedGradeForStage } from './questionEnvelopePdf';
 import { drawRcjyFormBranding, drawRcjyLogoInBox, loadRcjyLogoImage } from './rcjyBrand';
 import { ExamDayOption, getExamDaysList } from './schedule';
-import { formatTimeShort } from './time';
 
 const SCHOOL_LINE = 'بمدرسة ابن الجوزي للموهوبين';
-
-type StepField =
-  | 'questionsCopiedAt'
-  | 'receivedFromProctorsAt'
-  | 'essayGradedAt'
-  | 'autoGradedAt'
-  | 'recordedAt'
-  | 'auditedAt'
-  | 'printedAt'
-  | 'matchedAt'
-  | 'answerSheetsReceivedAt'
-  | 'archivedAt';
-
-/** Same ten steps, in the same order, as the papers tracking log. */
-const STEPS: Array<{ field: StepField; label: string }> = [
-  { field: 'questionsCopiedAt', label: 'تصوير\nالأسئلة' },
-  { field: 'receivedFromProctorsAt', label: 'استلام\nالملاحظين' },
-  { field: 'essayGradedAt', label: 'تصحيح\nمقالي' },
-  { field: 'autoGradedAt', label: 'تصحيح\nآلي' },
-  { field: 'recordedAt', label: 'الرصد' },
-  { field: 'auditedAt', label: 'التدقيق' },
-  { field: 'printedAt', label: 'الطباعة' },
-  { field: 'matchedAt', label: 'المطابقة' },
-  { field: 'answerSheetsReceivedAt', label: 'أوراق\nالإجابة' },
-  { field: 'archivedAt', label: 'الحفظ' },
-];
 
 export interface StageReportCommitteeRow {
   name: string;
@@ -53,14 +21,6 @@ export interface StageReportCommitteeRow {
   absent: number;
   late: number;
   submitted: boolean;
-}
-
-export interface StageReportGradingRow {
-  grade: string;
-  subject: string;
-  /** Per step: '' = pending, 'HH:MM' = done, '1/2' = some class sections only. */
-  steps: string[];
-  percent: number;
 }
 
 export interface StageReportData {
@@ -72,8 +32,6 @@ export interface StageReportData {
   committees: StageReportCommitteeRow[];
   totals: StageReportCommitteeRow;
   unmarked: number;
-  grading: StageReportGradingRow[];
-  gradingPercent: number;
   examChair: string;
   principal: string;
 }
@@ -81,8 +39,6 @@ export interface StageReportData {
 export interface StageReportSource {
   session: ExamSession;
   committees: Committee[];
-  paperClasses: Record<string, PaperClassSection[]>;
-  paperTracking: PaperTrackingMap;
   dayArchives: CommitteeDayArchiveMap;
 }
 
@@ -106,7 +62,7 @@ export function buildStageReport(
   stage: StageSchedule,
   dayId: string
 ): StageReportData {
-  const { session, committees, paperClasses, paperTracking, dayArchives } = source;
+  const { session, committees, dayArchives } = source;
   const dayOption = getExamDaysList(session, stage.id).find((d) => d.id === dayId);
   const day = stage.scheduleDays.find((d) => d.id === dayId);
   const late = new Set(dayOption ? session.lateStudents?.[getLateDayKey(dayOption)] ?? [] : []);
@@ -154,55 +110,12 @@ export function buildStageReport(
   const sum = (key: 'total' | 'present' | 'absent' | 'late') =>
     rows.reduce((acc, r) => acc + r[key], 0);
 
-  const grading: StageReportGradingRow[] = [];
-  let doneSteps = 0;
-  let allSteps = 0;
-  const closed = !day || Boolean(day.closed);
-  for (const period of [1, 2] as const) {
-    const slot = period === 1 ? day?.period1 : day?.period2;
-    if (closed || !slot?.enabled) continue;
-    const grades = new Map<
-      string,
-      { label: string; order: number; records: Array<PaperTrackingRecord | undefined> }
-    >();
-    for (const cls of paperClasses[stage.id] ?? []) {
-      const bucket = detectPaperGradeBucket(stage, cls.name);
-      const entry = grades.get(bucket.key) ?? {
-        label: getStickerGradeLabel(`الصف ${bucket.label.replace(/^الصف /, '')}`),
-        order: bucket.order,
-        records: [],
-      };
-      entry.records.push(paperTracking[`${dayId}::p${period}::${stage.id}::${cls.id}`]);
-      grades.set(bucket.key, entry);
-    }
-    for (const g of Array.from(grades.values()).sort((a, b) => a.order - b.order)) {
-      let done = 0;
-      const steps = STEPS.map(({ field }) => {
-        const stamped = g.records.filter((r) => r?.[field]);
-        done += stamped.length;
-        if (stamped.length === 0) return '';
-        if (stamped.length < g.records.length) return `${stamped.length}/${g.records.length}`;
-        const iso = String(stamped[0]?.[field]);
-        return /^\d{2}:\d{2}$/.test(iso) ? iso : formatTimeShort(iso);
-      });
-      const total = g.records.length * STEPS.length;
-      doneSteps += done;
-      allSteps += total;
-      grading.push({
-        grade: g.label,
-        subject: slot.subject,
-        steps,
-        percent: total > 0 ? Math.round((done / total) * 100) : 0,
-      });
-    }
-  }
-
   return {
     stageName: stage.name,
     dayName: dayOption?.dayName || day?.dayName || '',
     dateText: dayOption?.dateText || '',
     termText: `الفصل الدراسي ${profile.semester ?? ''} ${profile.academicYear ?? ''}`.trim(),
-    closed,
+    closed: !day || Boolean(day.closed),
     committees: rows,
     totals: {
       name: 'الإجمالي',
@@ -213,8 +126,6 @@ export function buildStageReport(
       submitted: rows.length > 0 && rows.every((r) => r.submitted),
     },
     unmarked,
-    grading,
-    gradingPercent: allSteps > 0 ? Math.round((doneSteps / allSteps) * 100) : 0,
     examChair: profile.examCommitteeChair,
     principal: profile.schoolPrincipal,
   };
@@ -321,12 +232,8 @@ export async function renderStageReportCanvas(
     105, 87.5, 3.3, TEXT, 'center', W, 600
   );
 
-  // Both tables share the free height so the report always stays on one page
-  const cCount = Math.max(1, data.committees.length) + 1;
-  const gCount = Math.max(1, data.grading.length);
-  const scale = Math.min(1, 123 / (cCount * 8.5 + gCount * 11.5));
-  const cH = 8.5 * scale;
-  const gH = 11.5 * scale;
+  // Rows share the free height so the report always stays on one page
+  const cH = Math.min(12, 140 / (Math.max(1, data.committees.length) + 1));
 
   // Attendance table
   text('الحضور حسب اللجان', R, 95, 4.2, NAVY, 'right');
@@ -344,7 +251,7 @@ export async function renderStageReportCanvas(
   };
   const white = cols.map(() => '#FFFFFF');
   drawRow(['اللجنة', 'الطلاب', 'الحاضرون', 'الغائبون', 'المتأخرون', 'كشف الحضور'], 8, NAVY, white, 3.4);
-  const cSize = Math.min(3.6, cH * 0.5);
+  const cSize = Math.min(4, cH * 0.5);
   data.committees.forEach((c, i) =>
     drawRow(
       [c.name, c.total, c.present, c.absent, c.late, c.submitted ? 'معتمد' : 'لم يعتمد'],
@@ -365,69 +272,9 @@ export async function renderStageReportCanvas(
   );
   box(L, 99, W, y - 99, NAVY, 0.4);
 
-  // Grading progress table
-  y += 9;
-  text('سير عملية التصحيح', R, y, 4.2, NAVY, 'right');
-  if (data.grading.length > 0) {
-    rect(L + 22, y - 1.6, 60, 3.2, '#E2E8F0');
-    rect(L + 22 + 60 * (1 - data.gradingPercent / 100), y - 1.6, 0.6 * data.gradingPercent, 3.2, GREEN);
-    text(`${data.gradingPercent}%`, L + 10, y, 4.2, GREEN);
+  if (data.closed) {
+    text('لا يوجد اختبار لهذه المرحلة في هذا اليوم', 105, y + 7, 3.6, MUTED);
   }
-  y += 4;
-  const gTop = y;
-  const gradeW = 33;
-  const pctW = 14;
-  const stepW = (W - gradeW - pctW) / STEPS.length;
-  rect(L, y, W, 11, NAVY);
-  text('الصف / المادة', R - gradeW / 2, y + 5.7, 3.2, '#FFFFFF', 'center', gradeW - 2);
-  STEPS.forEach((s, i) => {
-    const cx = R - gradeW - stepW * (i + 0.5);
-    const lines = s.label.split('\n');
-    lines.forEach((line, k) =>
-      text(line, cx, y + (lines.length === 1 ? 5.7 : 3.7 + k * 4), 2.8, '#FFFFFF', 'center', stepW - 0.8)
-    );
-  });
-  text('الإنجاز', L + pctW / 2, y + 5.7, 2.9, '#FFFFFF', 'center', pctW - 1);
-  y += 11;
-  data.grading.forEach((g, i) => {
-    rect(L, y, W, gH, i % 2 ? '#F8FAFC' : '#FFFFFF');
-    box(R - gradeW, y, gradeW, gH);
-    text(g.grade, R - gradeW / 2, y + gH * 0.32, Math.min(3.4, gH * 0.32), NAVY, 'center', gradeW - 2);
-    text(g.subject, R - gradeW / 2, y + gH * 0.71, Math.min(3, gH * 0.28), MUTED, 'center', gradeW - 2, 600);
-    g.steps.forEach((value, k) => {
-      const x = R - gradeW - stepW * (k + 1);
-      const partial = value.includes('/');
-      if (value) rect(x, y, stepW, gH, partial ? '#FEF3C7' : '#D1FAE5');
-      box(x, y, stepW, gH);
-      if (value && !partial) {
-        // Check mark drawn as a line so it never depends on the font
-        const cx = x + stepW / 2;
-        const cy = y + gH * 0.32;
-        ctx.strokeStyle = GREEN;
-        ctx.lineWidth = 0.6 * u;
-        ctx.beginPath();
-        ctx.moveTo((cx - 1.5) * u, cy * u);
-        ctx.lineTo((cx - 0.4) * u, (cy + 1.1) * u);
-        ctx.lineTo((cx + 1.7) * u, (cy - 1.2) * u);
-        ctx.stroke();
-      }
-      ctx.direction = 'ltr';
-      text(value || '-', x + stepW / 2, y + gH * (value && !partial ? 0.72 : 0.53), 2.8,
-        value ? (partial ? AMBER : GREEN) : '#94A3B8', 'center', stepW - 1);
-      ctx.direction = 'rtl';
-    });
-    box(L, y, pctW, gH);
-    text(`${g.percent}%`, L + pctW / 2, y + gH * 0.53, 3.3, g.percent === 100 ? GREEN : NAVY);
-    y += gH;
-  });
-  if (data.grading.length === 0) {
-    text(
-      data.closed ? 'لا يوجد اختبار لهذه المرحلة في هذا اليوم' : 'لا توجد فصول مسجلة في سجل سير الأوراق',
-      105, y + gH / 2, 3.4, MUTED
-    );
-    y += gH;
-  }
-  box(L, gTop, W, y - gTop, NAVY, 0.4);
 
   // Signatures
   const sign = (role: string, name: string, x: number) => {

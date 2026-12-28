@@ -40,7 +40,7 @@ function ReportPage({ report }: { report: StageReportData }) {
     <canvas
       ref={canvasRef}
       role="img"
-      aria-label={`تقرير ${report.stageName}: اللجان ${report.committees.length}، الحاضرون ${totals.present}، الغائبون ${totals.absent}، المتأخرون ${totals.late}، إنجاز التصحيح ${report.gradingPercent}%`}
+      aria-label={`تقرير ${report.stageName}: اللجان ${report.committees.length}، الحاضرون ${totals.present}، الغائبون ${totals.absent}، المتأخرون ${totals.late}`}
       className="block w-full h-auto bg-white border border-slate-200 dark:border-slate-700 rounded-lg"
     />
   );
@@ -50,8 +50,6 @@ function ReportPage({ report }: { report: StageReportData }) {
 export function ReportsView({
   session,
   committees,
-  paperClasses,
-  paperTracking,
   dayArchives,
   stages,
   liveDayId,
@@ -68,11 +66,11 @@ export function ReportsView({
   const dayId = day?.id ?? '';
 
   const reports = useMemo(() => {
-    const source = { session, committees, paperClasses, paperTracking, dayArchives };
+    const source = { session, committees, dayArchives };
     return [...stages]
       .sort((a, b) => Number(b.id === 'stage-middle') - Number(a.id === 'stage-middle'))
       .map((stage) => ({ id: stage.id, data: buildStageReport(source, stage, dayId) }));
-  }, [session, committees, paperClasses, paperTracking, dayArchives, stages, dayId]);
+  }, [session, committees, dayArchives, stages, dayId]);
 
   const students = useMemo(() => buildStudentOptions(session, committees), [session, committees]);
   const lateKey = day ? getLateDayKey(day) : '';
@@ -108,7 +106,7 @@ export function ReportsView({
         <div>
           <h1 className="text-lg font-bold text-[#0A2A66] dark:text-white">التقارير</h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-            صفحة لكل مرحلة، تتحدث تلقائياً من كشوف الحضور وسجل سير الأوراق.
+            صفحة لكل مرحلة، تتحدث تلقائياً من كشوف الحضور.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
