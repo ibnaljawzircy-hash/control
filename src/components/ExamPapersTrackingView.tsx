@@ -100,7 +100,7 @@ const STEP_COPY_QUESTIONS: WorkflowStepDef = {
   label: 'تصوير الأسئلة',
   shortLabel: 'تصوير الأسئلة',
   tone: 'red',
-  summaryTextClass: 'text-red-700 dark:text-red-400',
+  summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
 };
 
 const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
@@ -120,7 +120,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'تصحيح مقالي',
     shortLabel: 'تصحيح مقالي',
     tone: 'amber',
-    summaryTextClass: 'text-amber-700 dark:text-amber-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
   {
     field: 'autoGradedAt',
@@ -129,7 +129,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'التصحيح الآلي',
     shortLabel: 'تصحيح آلي',
     tone: 'orange',
-    summaryTextClass: 'text-orange-700 dark:text-orange-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
   {
     field: 'recordedAt',
@@ -165,7 +165,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'المطابقة',
     shortLabel: 'المطابقة',
     tone: 'violet',
-    summaryTextClass: 'text-violet-700 dark:text-violet-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
   {
     field: 'answerSheetsReceivedAt',
@@ -174,7 +174,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'استلام أوراق الإجابة',
     shortLabel: 'أوراق الإجابة',
     tone: 'teal',
-    summaryTextClass: 'text-teal-700 dark:text-teal-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
   {
     field: 'archivedAt',
@@ -183,7 +183,7 @@ const MERGED_WORKFLOW_STEPS: WorkflowStepDef[] = [
     label: 'الحفظ',
     shortLabel: 'الحفظ',
     tone: 'emerald',
-    summaryTextClass: 'text-emerald-700 dark:text-emerald-400',
+    summaryTextClass: 'text-[#0A2A66] dark:text-[#8FB0EC]',
   },
 ];
 
@@ -341,18 +341,14 @@ function findSubjectTeacherForClass(
 }
 
 function getProgressStrokeClass(percent: number): string {
-  if (percent >= 100) return 'stroke-emerald-600 dark:stroke-emerald-500';
-  if (percent >= 70) return 'stroke-[#0A2A66] dark:stroke-[#5B80C4]';
-  if (percent >= 40) return 'stroke-amber-500 dark:stroke-amber-400';
-  if (percent > 0) return 'stroke-red-600 dark:stroke-red-500';
+  if (percent >= 100) return 'stroke-[#0A2A66] dark:stroke-[#8FB0EC]';
+  if (percent > 0) return 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]';
   return 'stroke-slate-300 dark:stroke-slate-700';
 }
 
 function getProgressTextClass(percent: number): string {
-  if (percent >= 100) return 'text-emerald-700 dark:text-emerald-400';
-  if (percent >= 70) return 'text-[#0A2A66] dark:text-[#8FB0EC]';
-  if (percent >= 40) return 'text-amber-700 dark:text-amber-400';
-  if (percent > 0) return 'text-red-700 dark:text-red-400';
+  if (percent >= 100) return 'text-[#0A2A66] dark:text-[#8FB0EC]';
+  if (percent > 0) return 'text-[#3A60A8] dark:text-[#8FB0EC]';
   return 'text-slate-500 dark:text-slate-400';
 }
 
@@ -930,7 +926,7 @@ export function ExamPapersTrackingView({
               <button
                 type="button"
                 onClick={handleLockLog}
-                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100/90 dark:bg-slate-800 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/40 dark:hover:text-red-300 border border-slate-200/90 dark:border-slate-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100/90 dark:bg-slate-800 hover:bg-[#EEF2F9] hover:text-[#0A2A66] dark:hover:bg-[#0A2A66]/40 dark:hover:text-[#8FB0EC] border border-slate-200/90 dark:border-slate-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
                 إخفاء وقفل السجل
@@ -958,7 +954,7 @@ export function ExamPapersTrackingView({
                   onClick={() => setSelectedDayId(day.id)}
                   className={`snap-center flex flex-col items-start px-3 py-1.5 rounded-lg border text-right transition-colors shrink-0 cursor-pointer ${
                     isSelected
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-2xs'
+                      ? 'bg-[#0A2A66] dark:bg-slate-100 text-white dark:text-slate-900 border-[#0A2A66] dark:border-slate-100 shadow-2xs'
                       : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -968,7 +964,7 @@ export function ExamPapersTrackingView({
                       <span
                         className={`text-[10px] font-semibold ${
                           isSelected
-                            ? 'text-amber-300 dark:text-amber-700'
+                            ? 'text-[#B9CCEE] dark:text-[#0A2A66]'
                             : 'text-slate-400 dark:text-slate-500'
                         }`}
                       >
@@ -979,8 +975,8 @@ export function ExamPapersTrackingView({
                       <span
                         className={`text-[10px] font-semibold ${
                           isSelected
-                            ? 'text-red-300 dark:text-red-700'
-                            : 'text-red-700 dark:text-red-400'
+                            ? 'text-[#B9CCEE] dark:text-[#0A2A66]'
+                            : 'text-[#0A2A66] dark:text-[#8FB0EC]'
                         }`}
                       >
                         · اليوم
@@ -1006,7 +1002,7 @@ export function ExamPapersTrackingView({
         </div>
 
         {feedback && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#EEF2F9] dark:bg-[#0A2A66]/40 border border-[#0A2A66]/20 dark:border-[#2C5299]/60 text-xs font-semibold text-[#0A2A66] dark:text-[#8FB0EC]">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{feedback}</span>
           </div>
@@ -1024,7 +1020,7 @@ export function ExamPapersTrackingView({
               {/* Subject & Stage Compact Single-Line Header */}
               <div className="px-3.5 sm:px-5 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-700 text-white text-xs font-bold shrink-0">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0A2A66] text-white text-xs font-bold shrink-0">
                     {group.isClosedOrDisabled ? (
                       <Lock className="w-3.5 h-3.5" />
                     ) : (
@@ -1184,56 +1180,54 @@ function CircularProgressRing({ percent, size = 46 }: { percent: number; size?: 
 }
 
 const STEP_TONE_ICON_BG: Record<StepTone, string> = {
-  red: 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-900/60',
+  red: 'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-[#8FB0EC] border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   slate:
     'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700',
   amber:
-    'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-900/60',
+    'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-[#8FB0EC] border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   orange:
-    'bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border-orange-200/80 dark:border-orange-900/60',
+    'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-[#8FB0EC] border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   blue: 'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   indigo:
     'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   sky: 'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-slate-200 border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   violet:
-    'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200/80 dark:border-violet-900/60',
-  teal: 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200/80 dark:border-teal-900/60',
+    'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-[#8FB0EC] border-[#0A2A66]/20 dark:border-[#2C5299]/60',
+  teal: 'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-[#8FB0EC] border-[#0A2A66]/20 dark:border-[#2C5299]/60',
   emerald:
-    'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-900/60',
+    'bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-[#8FB0EC] border-[#0A2A66]/20 dark:border-[#2C5299]/60',
 };
 
 const STEP_TONE_SEGMENT_STROKE: Record<StepTone, string> = {
-  red: 'stroke-red-600 dark:stroke-red-400',
-  slate: 'stroke-slate-700 dark:stroke-slate-300',
-  amber: 'stroke-amber-500 dark:stroke-amber-400',
-  orange: 'stroke-orange-500 dark:stroke-orange-400',
-  blue: 'stroke-[#0A2A66] dark:stroke-[#5B80C4]',
-  indigo: 'stroke-[#0A2A66] dark:stroke-[#5B80C4]',
-  sky: 'stroke-[#0A2A66] dark:stroke-[#5B80C4]',
-  violet: 'stroke-violet-600 dark:stroke-violet-400',
-  teal: 'stroke-teal-600 dark:stroke-teal-400',
-  emerald: 'stroke-emerald-600 dark:stroke-emerald-400',
+  red: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  slate: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  amber: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  orange: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  blue: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  indigo: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  sky: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  violet: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  teal: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
+  emerald: 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]',
 };
 
 function getOuterGradientStops(percent: number): [string, string] {
-  if (percent >= 100) return ['#059669', '#059669'];
-  if (percent >= 70) return ['#0A2A66', '#0A2A66'];
-  if (percent >= 40) return ['#d97706', '#d97706'];
-  return ['#dc2626', '#dc2626'];
+  if (percent >= 100) return ['#0A2A66', '#0A2A66'];
+  return ['#7C9BD1', '#7C9BD1'];
 }
 
 function getOuterBadgeToneClass(percent: number): string {
   if (percent >= 100) {
-    return 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/90 text-emerald-800 dark:text-emerald-300';
+    return 'border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-[#EEF2F9] dark:bg-[#0A2A66]/40 text-[#0A2A66] dark:text-[#8FB0EC]';
   }
   if (percent >= 70) {
     return 'border-[#0A2A66]/25 dark:border-[#2C5299] bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-[#8FB0EC]';
   }
   if (percent >= 40) {
-    return 'border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400';
+    return 'border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-[#8FB0EC]';
   }
   if (percent > 0) {
-    return 'border-red-200 dark:border-red-900 bg-white dark:bg-slate-900 text-red-700 dark:text-red-400';
+    return 'border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-white dark:bg-slate-900 text-[#0A2A66] dark:text-[#8FB0EC]';
   }
   return 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300';
 }
@@ -1351,7 +1345,7 @@ function GradeCircularDial({
         gradeGroup.isClosedOrDisabled
           ? 'border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50'
           : isComplete
-            ? 'border-emerald-200/90 dark:border-emerald-900/70 bg-emerald-50/20 dark:bg-emerald-950/10'
+            ? 'border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-[#EEF2F9]/20 dark:bg-[#0A2A66]/40'
             : 'border-slate-200/90 dark:border-slate-800 bg-slate-50/35 dark:bg-slate-950/30 hover:border-slate-300 dark:hover:border-slate-700'
       }`}
     >
@@ -1427,7 +1421,7 @@ function GradeCircularDial({
             const d = describeArcSegment(cx, cy, innerRadius, startDeg, endDeg);
 
             const segmentStrokeClass = doneTime
-              ? 'stroke-emerald-500 dark:stroke-emerald-400'
+              ? 'stroke-[#0A2A66] dark:stroke-[#8FB0EC]'
               : isCurrent
                 ? STEP_TONE_SEGMENT_STROKE[step.tone]
                 : 'stroke-slate-200 dark:stroke-slate-800';
@@ -1469,7 +1463,7 @@ function GradeCircularDial({
               disabled={disabled || Boolean(exitingField)}
               onClick={handleTriggerCurrent}
               title={`انقر لتنفيذ «${currentStep.label}» والانتقال للإجراء التالي`}
-              className={`pointer-events-auto group w-[58px] h-[58px] sm:w-[116px] sm:h-[116px] lg:w-[142px] lg:h-[142px] rounded-full border border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-red-300 dark:hover:border-red-700 hover:shadow-md flex flex-col items-center justify-center gap-0.5 sm:gap-1 lg:gap-1.5 px-1 sm:px-2.5 text-center transition-[transform,opacity,border-color,box-shadow] duration-200 ease-out cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/40 ${
+              className={`pointer-events-auto group w-[58px] h-[58px] sm:w-[116px] sm:h-[116px] lg:w-[142px] lg:h-[142px] rounded-full border border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0A2A66]/20 dark:hover:border-[#2C5299]/60 hover:shadow-md flex flex-col items-center justify-center gap-0.5 sm:gap-1 lg:gap-1.5 px-1 sm:px-2.5 text-center transition-[transform,opacity,border-color,box-shadow] duration-200 ease-out cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]/40 ${
                 exitingField === currentStep.field
                   ? 'opacity-0 scale-90 -translate-y-1.5'
                   : 'opacity-100 scale-100 translate-y-0 active:scale-[0.96]'
@@ -1498,26 +1492,26 @@ function GradeCircularDial({
               </span>
 
               {/* Subtle Click Cue (sm+) */}
-              <span className="hidden sm:inline-flex items-center gap-1 text-[9.5px] lg:text-[10px] font-semibold text-slate-400 dark:text-slate-500 group-hover:text-red-700 dark:group-hover:text-red-400 transition-colors">
+              <span className="hidden sm:inline-flex items-center gap-1 text-[9.5px] lg:text-[10px] font-semibold text-slate-400 dark:text-slate-500 group-hover:text-[#0A2A66] dark:group-hover:text-[#8FB0EC] transition-colors">
                 <Check className="w-3 h-3" />
                 اضغط للتأكيد
               </span>
             </button>
           ) : (
-            <div className="pointer-events-auto w-[58px] h-[58px] sm:w-[116px] sm:h-[116px] lg:w-[142px] lg:h-[142px] rounded-full border border-emerald-200 dark:border-emerald-900/80 bg-emerald-50/85 dark:bg-emerald-950/35 flex flex-col items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-3 text-center">
-              <span className="text-[7.5px] sm:text-[10px] font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400 leading-none">
+            <div className="pointer-events-auto w-[58px] h-[58px] sm:w-[116px] sm:h-[116px] lg:w-[142px] lg:h-[142px] rounded-full border border-[#0A2A66]/20 dark:border-[#2C5299]/60 bg-[#EEF2F9]/85 dark:bg-[#0A2A66]/40 flex flex-col items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-3 text-center">
+              <span className="text-[7.5px] sm:text-[10px] font-mono tabular-nums font-bold text-[#0A2A66] dark:text-[#8FB0EC] leading-none">
                 10/10
               </span>
-              <span className="w-5 h-5 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-md sm:rounded-xl bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+              <span className="w-5 h-5 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-md sm:rounded-xl bg-[#0A2A66] text-white inline-flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-5 lg:h-5" />
               </span>
-              <span className="text-[8.5px] sm:text-xs lg:text-[13px] font-bold text-emerald-950 dark:text-emerald-100 leading-tight">
+              <span className="text-[8.5px] sm:text-xs lg:text-[13px] font-bold text-[#0A2A66] dark:text-[#8FB0EC] leading-tight">
                 تم الحفظ
               </span>
               {archivedTime && (
                 <span
                   dir="ltr"
-                  className="hidden sm:inline text-[10px] font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400"
+                  className="hidden sm:inline text-[10px] font-mono tabular-nums font-semibold text-[#0A2A66] dark:text-[#8FB0EC]"
                 >
                   {archivedTime}
                 </span>
@@ -1551,7 +1545,7 @@ function GradeCircularDial({
               disabled={disabled || Boolean(exitingField)}
               onClick={() => onUndoStep(lastCompletedStep.field)}
               title={`تراجع عن «${lastCompletedStep.label}»`}
-              className="inline-flex items-center gap-0.5 sm:gap-1 font-semibold text-slate-500 hover:text-red-700 dark:text-slate-400 dark:hover:text-red-400 transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center gap-0.5 sm:gap-1 font-semibold text-slate-500 hover:text-[#0A2A66] dark:text-slate-400 dark:hover:text-[#8FB0EC] transition-colors cursor-pointer disabled:opacity-40"
             >
               <Undo2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               <span className="sm:hidden">تراجع</span>
@@ -1565,7 +1559,7 @@ function GradeCircularDial({
               disabled={disabled || Boolean(exitingField)}
               onClick={onReset}
               title={`تصفير سجل ${gradeGroup.gradeLabel}`}
-              className="inline-flex items-center gap-0.5 sm:gap-1 font-semibold text-slate-400 hover:text-amber-700 dark:text-slate-500 dark:hover:text-amber-400 transition-colors cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center gap-0.5 sm:gap-1 font-semibold text-slate-400 hover:text-[#0A2A66] dark:text-slate-500 dark:hover:text-[#8FB0EC] transition-colors cursor-pointer disabled:opacity-40"
             >
               <RotateCcw className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               تصفير

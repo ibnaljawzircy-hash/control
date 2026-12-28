@@ -103,26 +103,20 @@ function getStageShortLabel(stage: StageSchedule): string {
 }
 
 function getProgressBarFillClass(percent: number): string {
-  if (percent >= 100) return 'bg-emerald-600 dark:bg-emerald-500';
-  if (percent >= 70) return 'bg-[#0A2A66] dark:bg-[#3A60A8]';
-  if (percent >= 35) return 'bg-amber-500 dark:bg-amber-400';
-  if (percent > 0) return 'bg-red-600 dark:bg-red-500';
+  if (percent >= 100) return 'bg-[#0A2A66] dark:bg-[#5B80C4]';
+  if (percent > 0) return 'bg-[#7C9BD1] dark:bg-[#3A60A8]';
   return 'bg-slate-300 dark:bg-slate-700';
 }
 
 function getRingStrokeClass(percent: number): string {
-  if (percent >= 100) return 'stroke-emerald-600 dark:stroke-emerald-500';
-  if (percent >= 70) return 'stroke-[#0A2A66] dark:stroke-[#5B80C4]';
-  if (percent >= 35) return 'stroke-amber-500 dark:stroke-amber-400';
-  if (percent > 0) return 'stroke-red-600 dark:stroke-red-500';
+  if (percent >= 100) return 'stroke-[#0A2A66] dark:stroke-[#8FB0EC]';
+  if (percent > 0) return 'stroke-[#7C9BD1] dark:stroke-[#5B80C4]';
   return 'stroke-slate-300 dark:stroke-slate-700';
 }
 
 function getPercentTextClass(percent: number): string {
-  if (percent >= 100) return 'text-emerald-700 dark:text-emerald-400';
-  if (percent >= 70) return 'text-[#0A2A66] dark:text-[#8FB0EC]';
-  if (percent >= 35) return 'text-amber-700 dark:text-amber-400';
-  if (percent > 0) return 'text-red-700 dark:text-red-400';
+  if (percent >= 100) return 'text-[#0A2A66] dark:text-[#8FB0EC]';
+  if (percent > 0) return 'text-[#3A60A8] dark:text-[#8FB0EC]';
   return 'text-slate-500 dark:text-slate-400';
 }
 
@@ -473,7 +467,7 @@ export function PapersProgressChart({
       <div className="flex items-center justify-between gap-2 pb-2 sm:pb-3 border-b border-slate-100 dark:border-slate-800">
         {/* Desktop Title (hidden on mobile per user edit) */}
         <div className="hidden sm:flex items-center gap-2 min-w-0">
-          <BarChart3 className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0" />
+          <BarChart3 className="w-4 h-4 text-[#0A2A66] dark:text-[#8FB0EC] shrink-0" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
             نسبة الإنجاز لجميع المواد (تمثيل بياني مباشر)
           </h2>
@@ -528,14 +522,10 @@ export function PapersProgressChart({
             <div
               className={`relative z-10 h-full rounded-full transition-all duration-500 ease-out ${
                 overallPercent >= 100
-                  ? 'bg-emerald-600'
-                  : overallPercent >= 70
-                    ? 'bg-[#0A2A66] dark:bg-[#3A60A8]'
-                    : overallPercent >= 35
-                      ? 'bg-amber-500'
-                      : overallPercent > 0
-                        ? 'bg-red-600'
-                        : 'bg-transparent'
+                  ? 'bg-[#0A2A66] dark:bg-[#5B80C4]'
+                  : overallPercent > 0
+                    ? 'bg-[#7C9BD1] dark:bg-[#3A60A8]'
+                    : 'bg-transparent'
               }`}
               style={{ width: `${Math.max(0, Math.min(100, overallPercent))}%` }}
             />
@@ -604,7 +594,7 @@ export function PapersProgressChart({
                 }}
                 className={`w-[92%] shrink-0 snap-center flex items-center gap-2 px-2.5 py-2 rounded-lg border transition-colors cursor-pointer text-right ${
                   isCurrentlySelected
-                    ? 'border-red-600/80 dark:border-red-500/80 bg-red-50/35 dark:bg-red-950/20 ring-1 ring-red-600/15'
+                    ? 'border-[#0A2A66]/80 dark:border-[#2C5299]/60 bg-[#EEF2F9]/35 dark:bg-[#0A2A66]/40 ring-1 ring-[#0A2A66]/15'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 active:bg-slate-100 dark:active:bg-slate-900'
                 }`}
               >
@@ -612,7 +602,7 @@ export function PapersProgressChart({
                 <div className="w-[66px] shrink-0 min-w-0">
                   <div className="flex items-center gap-1">
                     {isCurrentlySelected && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-red-600 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#0A2A66] shrink-0" />
                     )}
                     <h3 className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
                       {card.shortSubject}
@@ -721,7 +711,7 @@ export function PapersProgressChart({
                   aria-label={`عرض ${card.shortSubject} (${card.primaryDayName})`}
                   className={`h-1.5 rounded-full transition-all cursor-pointer ${
                     isActive
-                      ? 'w-5 bg-red-600 dark:bg-red-500'
+                      ? 'w-5 bg-[#0A2A66] dark:bg-[#3A60A8]'
                       : 'w-1.5 bg-slate-300 dark:bg-slate-700'
                   }`}
                 />
@@ -762,7 +752,7 @@ export function PapersProgressChart({
               }}
               className={`rounded-xl border p-3.5 transition-all cursor-pointer text-right space-y-3 ${
                 isCurrentlySelected
-                  ? 'border-red-600/80 dark:border-red-500/80 bg-red-50/25 dark:bg-red-950/15 ring-1 ring-red-600/20'
+                  ? 'border-[#0A2A66]/80 dark:border-[#2C5299]/60 bg-[#EEF2F9]/25 dark:bg-[#0A2A66]/40 ring-1 ring-[#0A2A66]/20'
                   : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900'
               }`}
             >
@@ -776,7 +766,7 @@ export function PapersProgressChart({
                         : card.subject}
                     </h3>
                     {isCurrentlySelected && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-700 text-white leading-none">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0A2A66] text-white leading-none">
                         الحالية
                       </span>
                     )}
@@ -855,7 +845,7 @@ export function PapersProgressChart({
                           <div className="flex items-center justify-between gap-2 text-[11px]">
                             <span className="text-slate-700 dark:text-slate-300 font-medium truncate flex items-center gap-1">
                               {g.percent >= 100 && (
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <CheckCircle2 className="w-3 h-3 text-[#0A2A66] dark:text-[#8FB0EC] shrink-0" />
                               )}
                               <span>
                                 {g.label} {card.shortSubject}
